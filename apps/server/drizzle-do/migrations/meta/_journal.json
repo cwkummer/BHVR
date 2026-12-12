@@ -29,6 +29,13 @@
       "when": 1797083676523,
       "tag": "0003_sleepy_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797083842418,
+      "tag": "0004_without_rowid",
+      "breakpoints": true
     }
   ]
 }

@@ -31,6 +31,9 @@ export const matchState = sqliteTable("match_state", {
  */
 // The room's tables have no indexes beyond their primary keys: every index entry a write changes is a billed row
 // written, and these tables hold a few dozen rows at most, so reading them whole is cheaper (see docs/decisions.md).
+// They are also WITHOUT ROWID tables (room migration 0004, written by hand: Drizzle cannot express it), so a row is
+// stored in its primary key and an insert writes one row, not two. A generated migration that rebuilds one of these
+// tables would lose that: write it by hand, or add WITHOUT ROWID to it.
 export const roster = sqliteTable("roster", {
   playerId: text("player_id").primaryKey(),
   username: text("username").notNull(),

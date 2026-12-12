@@ -71,7 +71,8 @@ test("a player is looked up by primary key, and the room keeps no other indexes"
       .filter((name) => !name.startsWith("sqlite_autoindex_"))
       .sort(),
   }));
-  expect(plan).toContain("sqlite_autoindex_roster_1");
+  // The tables are WITHOUT ROWID (room migration 0004): a row lives in its primary key, with no separate index.
+  expect(plan).toMatch(/USING PRIMARY KEY/);
   expect(indexes).toEqual([]);
 });
 
