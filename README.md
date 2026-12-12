@@ -266,7 +266,8 @@ biome/                       lint rules that ban direct Cloudflare storage and D
 scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forward main; see docs/ci-scripts.md),
                              check-authors.sh (commit identity check, see docs/contributing.md),
                              do-locations.sh (where deployed Durable Objects run),
-                             remote-bots.sh (prepares dev for a load test against it, see docs/load-tests.md)
+                             remote-bots.sh (prepares dev for a load test against it, see docs/load-tests.md),
+                             cf-analytics.sh (what the deployed Worker, Durable Objects and D1 did)
 docs/                        the detailed documentation (see the table at the top)
 .github/workflows/ci.yml     lint, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
 ```
@@ -520,6 +521,40 @@ the real Google sign-in.
   for a `GameRoom`), data center and first and last hour seen. Analytics keep a limited history, so objects idle for
   long may not appear. The first dev run showed the North America `Lobby` in `DEN` and a match `GameRoom` in `SJC`.
 - **D1:** dev is in WNAM (western North America); Cloudflare does not name the data center.
+
+### Analytics
+
+`bun run cf:analytics` (`scripts/cf-analytics.sh`, read only) reports what the dev Worker, its Durable Objects and its D1
+database did in a time window, from Cloudflare's GraphQL analytics:
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:analytics                        # the last 60 minutes
+CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:analytics 15                     # the last 15 minutes
+CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:analytics 2026-12-12T13:00:00Z 2026-12-12T13:30:00Z
+CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:analytics 60 --json              # the raw result
+```
+
+`CF_WORKER` and `CF_D1_NAME` choose another Worker and database (default the dev ones). It needs `CLOUDFLARE_API_TOKEN`
+and `jq`, and makes three API requests. It prints:
+
+- **Durable objects:** per object, its data center, billed active time and GB-s, CPU, SQLite rows read and written,
+  WebSocket messages sent, the most sockets open at once, peak memory and errors.
+- **Per minute:** the same per object and minute. Active time is what Cloudflare bills: it counts while the object is
+  handling something, waiting on I/O or held awake by a pending timer, and stops once it could hibernate, even with
+  sockets open. About 60 s means awake the whole minute.
+- **Durable object invocations** by type: `http` (socket upgrades; their wall time spans the whole connection),
+  `hibernation` (WebSocket messages from players; they are not in the inbound message count), `alarm` and `jsrpc`
+  (calls from the Worker or another object).
+- **Worker invocations**, and the **D1 queries** that took the most time.
+
+What to know when reading it:
+
+- Billed duration is active time x 128 MB (GB-s). CPU time is not billed for Durable Objects; it is for the Worker.
+- Most datasets are sampled, so small counts are estimates. Analytics arrive a few minutes late.
+- The storage read and write unit fields only cover key-value Durable Objects; these use SQLite, so their storage shows
+  as rows read and written.
+- The first 20-player match on dev (bots, production pace) kept its `GameRoom` active about 40 s of every minute while
+  20 players were in it: busy rooms rarely hibernate. A 2-player match was active about 6 s in total.
 
 ---
 

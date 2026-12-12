@@ -301,3 +301,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** to see matches on Cloudflare itself (latency, hibernation, billed time). The bots mint their own session tokens, and Cloudflare never reveals a secret, so dev's secret has to be replaced, which signs everyone out of dev.
 - **Rejected:** a bot sign-in route enabled by a Worker variable (a server behaviour change that would be a security hole if the variable ever reached prod); signing the bots in through Google (each would need a Google account).
 - **Where:** `apps/server/integration/load/full-match.load.test.ts`, `apps/server/integration/support/server.ts`, `scripts/remote-bots.sh`, `package.json`, `docs/load-tests.md`, `README.md`.
+
+### Cloudflare analytics script
+
+- **Date:** 2026-12-12.
+- **Decision:** `bun run cf:analytics` (`scripts/cf-analytics.sh`) reads one window of Cloudflare's GraphQL analytics for the Worker, its Durable Objects (`durableObjectsPeriodicGroups` per object and per minute, `durableObjectsInvocationsAdaptiveGroups` by type), the Worker's own invocations (`workersInvocationsAdaptive`) and D1 (`d1QueriesAdaptiveGroups`), in one GraphQL request plus two lookups. `cf:do-locations` stays as the longer-range "where did objects run" view.
+- **Why:** to see billed time, hibernation and load on Cloudflare itself after a load test against dev, without dashboards or code in the Worker. The fields were found by introspecting the GraphQL schema.
+- **Where:** `scripts/cf-analytics.sh`, `package.json`, `README.md` (Deployment: Analytics), `docs/load-tests.md`.

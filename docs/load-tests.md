@@ -188,6 +188,8 @@ Differences from a local run:
   `load:remote-bots status` and Cloudflare's analytics instead (`bun run cf:do-locations`).
 - Trip arrival lateness includes the network and any clock difference between the test machine and Cloudflare. Round
   lateness uses the Worker's own clock.
+- Read the run's Cloudflare side with `bun run cf:analytics <from> <to>` (README, Deployment: Analytics): billed
+  active time per minute, invocations, D1 queries.
 - Keep the secret file out of git. A file lost with its machine only means setting a new secret next time.
 
 ## Before you run one
