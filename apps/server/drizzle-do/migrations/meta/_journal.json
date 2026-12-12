@@ -15,6 +15,13 @@
       "when": 1796929815875,
       "tag": "0001_chunky_colonel_america",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797081806318,
+      "tag": "0002_lying_elektra",
+      "breakpoints": true
     }
   ]
 }

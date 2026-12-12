@@ -54,31 +54,25 @@ async function roomWithPlayers(name: string) {
   return stub;
 }
 
-test("the room's hand-written queries use the roster indexes instead of scanning the table", async () => {
+test("a player is looked up by primary key, and the room keeps no other indexes", async () => {
+  // Every index entry a write changes is a billed row written, and a roster or a battles table holds a few dozen rows at
+  // most, so the room scans them instead (see docs/decisions.md, "The room's tables have no indexes").
   const stub = await roomWithPlayers("plan-queries");
-  const plans = await runInDurableObject(stub, async (_room, state) => {
-    const queries: Record<string, [string, unknown[]]> = {
-      travellers: [ROSTER_SQL.travellers, []],
-      dueArrivals: [ROSTER_SQL.dueArrivals, [1]],
-      nextArrival: [ROSTER_SQL.nextArrival, []],
-      absent: [ROSTER_SQL.absentPlayers, []],
-      player: [ROSTER_SQL.playerRow, ["a"]],
-    };
-    const out: Record<string, string> = {};
-    for (const [name, [sql, params]] of Object.entries(queries)) {
-      out[name] = state.storage.sql
-        .exec(`EXPLAIN QUERY PLAN ${sql}`, ...(params as never[]))
-        .toArray()
-        .map((r) => r.detail)
-        .join(" | ");
-    }
-    return out;
-  });
-  expect(plans.travellers).toContain("idx_roster_trips");
-  expect(plans.dueArrivals).toContain("idx_roster_trips");
-  expect(plans.nextArrival).toContain("idx_roster_trips");
-  expect(plans.absent).toContain("idx_roster_absent");
-  expect(plans.player).toContain("sqlite_autoindex_roster_1");
+  const { plan, indexes } = await runInDurableObject(stub, async (_room, state) => ({
+    plan: state.storage.sql
+      .exec(`EXPLAIN QUERY PLAN ${ROSTER_SQL.playerRow}`, "a")
+      .toArray()
+      .map((r) => r.detail)
+      .join(" | "),
+    indexes: state.storage.sql
+      .exec("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('roster', 'battles', 'match_state')")
+      .toArray()
+      .map((r) => r.name as string)
+      .filter((name) => !name.startsWith("sqlite_autoindex_"))
+      .sort(),
+  }));
+  expect(plan).toContain("sqlite_autoindex_roster_1");
+  expect(indexes).toEqual([]);
 });
 
 test("the hand-written queries return exactly what the query builder's rows say", async () => {
