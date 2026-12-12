@@ -48,13 +48,18 @@ export class RoomStats {
   summary(matchId: string, players: number, wsSent: number, now: number) {
     let rowsRead = 0;
     let rowsWritten = 0;
-    // Per statement that wrote anything: how often it ran and the rows it wrote (as the runtime counts them).
+    // Per statement that read or wrote anything: how often it ran and the rows it read or wrote (as the runtime counts them).
     const writesBy: Record<string, { runs: number; rowsWritten: number }> = {};
+    const readsBy: Record<string, { runs: number; rowsRead: number }> = {};
     for (const { sql, cursor } of this.cursors) {
       rowsRead += cursor.rowsRead;
       rowsWritten += cursor.rowsWritten;
-      if (cursor.rowsWritten === 0) continue;
       const key = statementKey(sql);
+      if (cursor.rowsRead > 0) {
+        const read = readsBy[key] ?? { runs: 0, rowsRead: 0 };
+        readsBy[key] = { runs: read.runs + 1, rowsRead: read.rowsRead + cursor.rowsRead };
+      }
+      if (cursor.rowsWritten === 0) continue;
       const entry = writesBy[key] ?? { runs: 0, rowsWritten: 0 };
       writesBy[key] = { runs: entry.runs + 1, rowsWritten: entry.rowsWritten + cursor.rowsWritten };
     }
@@ -68,6 +73,7 @@ export class RoomStats {
       storageRowsRead: rowsRead,
       storageRowsWritten: rowsWritten,
       writesBy,
+      readsBy,
       trips: this.trips,
       duels: this.duels,
       rounds: this.rounds,

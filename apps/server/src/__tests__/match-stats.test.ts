@@ -88,6 +88,7 @@ describe("the room's counters", () => {
       storageRowsWritten: 6,
       // Statements that wrote, keyed by their text with whitespace collapsed; reads are left out.
       writesBy: { "UPDATE t SET a = ?": { runs: 2, rowsWritten: 6 } },
+      readsBy: { "SELECT 1": { runs: 1, rowsRead: 5 }, "UPDATE t SET a = ?": { runs: 2, rowsRead: 4 } },
       trips: 3,
       duels: 2,
       rounds: 5,

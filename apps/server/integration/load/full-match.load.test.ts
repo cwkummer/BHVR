@@ -304,17 +304,34 @@ describe.skipIf(!enabled)(
           number
         >;
         const summaries = [...all.matchAll(/\[match-stats\] (\{.*\})/g)].map(
-          (m) => JSON.parse(m[1]) as RoomSummary & { writesBy?: Record<string, { runs: number; rowsWritten: number }> },
+          (m) =>
+            JSON.parse(m[1]) as RoomSummary & {
+              writesBy?: Record<string, { runs: number; rowsWritten: number }>;
+              readsBy?: Record<string, { runs: number; rowsRead: number }>;
+            },
         );
-        // Rows written per statement, totalled over the matches (most first).
-        const writesBy = new Map<string, { runs: number; rowsWritten: number }>();
+        // Rows written and read per statement, totalled over the matches (most first).
+        type PerStatement = Map<string, { runs: number; rows: number }>;
+        const writesBy: PerStatement = new Map();
+        const readsBy: PerStatement = new Map();
+        const add = (into: PerStatement, sql: string, runs: number, n: number) => {
+          const total = into.get(sql) ?? { runs: 0, rows: 0 };
+          into.set(sql, { runs: total.runs + runs, rows: total.rows + n });
+        };
         for (const s of summaries) {
-          for (const [sql, w] of Object.entries(s.writesBy ?? {})) {
-            const total = writesBy.get(sql) ?? { runs: 0, rowsWritten: 0 };
-            writesBy.set(sql, { runs: total.runs + w.runs, rowsWritten: total.rowsWritten + w.rowsWritten });
-          }
+          for (const [sql, w] of Object.entries(s.writesBy ?? {})) add(writesBy, sql, w.runs, w.rowsWritten);
+          for (const [sql, r] of Object.entries(s.readsBy ?? {})) add(readsBy, sql, r.runs, r.rowsRead);
         }
         const perGame = (n: number) => (summaries.length === 0 ? 0 : Math.round(n / summaries.length));
+        const perStatementLines = (what: string, by: PerStatement) => [
+          `    ${what} by statement (per game: rows, runs, rows per run):`,
+          ...[...by]
+            .sort((a, b) => b[1].rows - a[1].rows)
+            .map(
+              ([sql, w]) =>
+                `      ${String(perGame(w.rows)).padStart(6)} ${String(perGame(w.runs)).padStart(6)} ${(w.rows / w.runs).toFixed(1).padStart(5)}  ${sql}`,
+            ),
+        ];
         const avg = (key: keyof RoomSummary) =>
           summaries.length === 0 ? 0 : Math.round(summaries.reduce((a, s) => a + s[key], 0) / summaries.length);
         const d1Reads = (all.match(/\[d1\] read/g) ?? []).length;
@@ -357,13 +374,8 @@ describe.skipIf(!enabled)(
                 `  per game, counted by the rooms (${summaries.length} matches, averaged):`,
                 `    messages sent to players:     ${avg("wsSent")}   received from players (pings excluded): ${avg("wsReceived")}`,
                 `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")}`,
-                "    rows written by statement (per game: rows, runs, rows per run):",
-                ...[...writesBy]
-                  .sort((a, b) => b[1].rowsWritten - a[1].rowsWritten)
-                  .map(
-                    ([sql, w]) =>
-                      `      ${String(perGame(w.rowsWritten)).padStart(6)} ${String(perGame(w.runs)).padStart(6)} ${(w.rowsWritten / w.runs).toFixed(1).padStart(5)}  ${sql}`,
-                  ),
+                ...perStatementLines("rows written", writesBy),
+                ...perStatementLines("rows read", readsBy),
                 `    trips ${avg("trips")}, duels ${avg("duels")}, rounds ${avg("rounds")}, ${avg("seconds")} s from creation to the end`,
                 `  per game, D1 statements:      ${(d1Reads / TOTAL).toFixed(1)} reads, ${(d1Writes / TOTAL).toFixed(1)} writes (joins, match start, the result, leaving)`,
               ]
