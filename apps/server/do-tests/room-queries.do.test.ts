@@ -79,6 +79,8 @@ test("the hand-written queries return exactly what the query builder's rows say"
   const stub = await roomWithPlayers("rows-queries");
   await runInDurableObject(stub, async (_room, state) => {
     const sql = state.storage.sql;
+    // Each question gets a fresh cache, so it reads the rows this test has just changed with raw SQL (the room itself
+    // changes rows only through room/queries.ts, which keeps its cache in step).
     // a and b are on trips that arrive together (at 500), c is inside building 2 and away, d is inside
     // building 2 in a duel, e is out of the match.
     sql.exec(
@@ -99,22 +101,22 @@ test("the hand-written queries return exactly what the query builder's rows say"
     const byId = (rows: { playerId: string }[]) => [...rows].sort((x, y) => x.playerId.localeCompare(y.playerId));
     const alive = all.filter((r) => r.place === null);
 
-    expect(byId(travellers(sql))).toEqual(byId(alive.filter((r) => r.travelTo !== null)));
-    expect(byId(absentPlayers(sql))).toEqual(byId(alive.filter((r) => r.absentSince !== null)));
+    expect(byId(travellers(sql, new RosterCache()))).toEqual(byId(alive.filter((r) => r.travelTo !== null)));
+    expect(byId(absentPlayers(sql, new RosterCache()))).toEqual(byId(alive.filter((r) => r.absentSince !== null)));
     expect(byId(insideAnyBuilding(sql, new RosterCache()))).toEqual(byId(alive.filter((r) => r.travelTo === null)));
     expect(byId(insideBuildings(sql, new RosterCache(), [2, 7]))).toEqual(
       byId(alive.filter((r) => r.travelTo === null && [2, 7].includes(r.buildingId))),
     );
     expect(insideBuildings(sql, new RosterCache(), [])).toEqual([]);
-    expect(dueArrivals(sql, 499).map((r) => r.playerId)).toEqual([]);
+    expect(dueArrivals(sql, new RosterCache(), 499).map((r) => r.playerId)).toEqual([]);
     // Together: by player id (not in the order the rows were written in, which is b first).
-    expect(dueArrivals(sql, 500).map((r) => r.playerId)).toEqual(["a", "b"]);
+    expect(dueArrivals(sql, new RosterCache(), 500).map((r) => r.playerId)).toEqual(["a", "b"]);
     sql.exec("UPDATE roster SET arrives_at = 300 WHERE player_id = 'b'");
-    expect(dueArrivals(sql, 400).map((r) => r.playerId)).toEqual(["b"]);
-    expect(dueArrivals(sql, 900).map((r) => r.playerId)).toEqual(["b", "a"]); // in the order they arrive
-    expect(nextArrival(sql)).toBe(300);
+    expect(dueArrivals(sql, new RosterCache(), 400).map((r) => r.playerId)).toEqual(["b"]);
+    expect(dueArrivals(sql, new RosterCache(), 900).map((r) => r.playerId)).toEqual(["b", "a"]); // in the order they arrive
+    expect(nextArrival(sql, new RosterCache())).toBe(300);
     sql.exec("UPDATE roster SET arrives_at = 500 WHERE player_id = 'b'");
-    expect(nextArrival(sql)).toBe(500);
+    expect(nextArrival(sql, new RosterCache())).toBe(500);
     for (const r of all) expect(playerRow(sql, new RosterCache(), r.playerId)).toEqual(r);
     expect(playerRow(sql, new RosterCache(), "nobody")).toBeUndefined();
     // A duel's player has a duel id and hit points; a player who has connected has a boolean flag.

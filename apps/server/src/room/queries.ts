@@ -1,9 +1,11 @@
 /**
- * The questions the room asks all the time, as plain SQL with `?` parameters: building the same statements with the
- * query builder made up a large part of the room's processor time, more than running them. Each one has a condition
- * that a partial index on the roster (see `db/do-schema.ts`) covers, so the database reads only the rows the question
- * is about and not the whole roster. The statements are exported so that a test can ask the database how it would run
- * each, and compare the rows with what the query builder returns.
+ * The questions the room asks all the time, and its writes, as plain SQL with `?` parameters: building the same
+ * statements with the query builder made up a large part of the room's processor time, more than running them.
+ * Questions about the roster as a whole (who is travelling, who arrives next, who is away, who is inside a building)
+ * are answered from the roster cache (`roster-cache.ts`), filled with one read of the whole roster: the tables have no
+ * indexes (see `db/do-schema.ts`), so asking SQLite would read every roster row each time, and rows read are billed.
+ * Every write still goes to SQLite, which stays the source of truth. The statements are exported so that a test can
+ * compare the rows with what the query builder returns.
  */
 import type { BattleRow, RosterRow } from "../db/do-schema";
 import type { RosterCache } from "./roster-cache";
@@ -14,10 +16,6 @@ const ROSTER_COLUMNS =
   "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, battle_id";
 
 export const ROSTER_SQL = {
-  travellers: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE place IS NULL AND travel_to IS NOT NULL`,
-  dueArrivals: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE place IS NULL AND travel_to IS NOT NULL AND arrives_at <= ? ORDER BY arrives_at ASC, player_id ASC`,
-  nextArrival: "SELECT MIN(arrives_at) AS next FROM roster WHERE place IS NULL AND travel_to IS NOT NULL",
-  absentPlayers: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE place IS NULL AND absent_since IS NOT NULL`,
   allRows: `SELECT ${ROSTER_COLUMNS} FROM roster`,
   playerRow: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE player_id = ?`,
   nextRoundEnd: "SELECT MIN(round_ends_at) AS next FROM battles WHERE status = 'ACTIVE'",
@@ -75,18 +73,6 @@ const rows = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]): Ros
 const single = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]): number | null =>
   (sql.exec(query, ...params).toArray()[0]?.next as number | null | undefined) ?? null;
 
-/** Players who are alive and on a trip. */
-export const travellers = (sql: SqlStorage) => rows(sql, ROSTER_SQL.travellers);
-
-/** Trips that have reached their destination by `now`, in the order they arrived. */
-export const dueArrivals = (sql: SqlStorage, now: number) => rows(sql, ROSTER_SQL.dueArrivals, now);
-
-/** When the next trip ends (null when nobody is travelling). */
-export const nextArrival = (sql: SqlStorage) => single(sql, ROSTER_SQL.nextArrival);
-
-/** Alive players who are away from the match: the only ones who can forfeit. */
-export const absentPlayers = (sql: SqlStorage) => rows(sql, ROSTER_SQL.absentPlayers);
-
 /** Every roster row, read once and then kept in the cache (see `roster-cache.ts`). */
 const allRows = (sql: SqlStorage, cache: RosterCache): RosterRow[] => {
   const cached = cache.all();
@@ -95,6 +81,36 @@ const allRows = (sql: SqlStorage, cache: RosterCache): RosterRow[] => {
   cache.fill(read);
   return read;
 };
+
+/** Players who are alive and on a trip. */
+export const travellers = (sql: SqlStorage, cache: RosterCache) =>
+  allRows(sql, cache).filter((r) => r.place === null && r.travelTo !== null);
+
+/** Compares player ids as SQLite does (by code unit), so ties sort as they did when SQL ordered them. */
+const byId = (a: RosterRow, b: RosterRow) => (a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0);
+
+/** Trips that have reached their destination by `now`, in the order they arrived (ties by player id). */
+export const dueArrivals = (sql: SqlStorage, cache: RosterCache, now: number) =>
+  travellers(sql, cache)
+    .filter((r) => r.arrivesAt <= now)
+    .sort((a, b) => a.arrivesAt - b.arrivesAt || byId(a, b));
+
+/** When the next trip ends (null when nobody is travelling). */
+export const nextArrival = (sql: SqlStorage, cache: RosterCache): number | null => {
+  let next: number | null = null;
+  for (const r of travellers(sql, cache)) if (next === null || r.arrivesAt < next) next = r.arrivesAt;
+  return next;
+};
+
+/** How many players the roster has, and how many of them are still alive. */
+export const rosterSize = (sql: SqlStorage, cache: RosterCache) => {
+  const all = allRows(sql, cache);
+  return { alive: all.filter((r) => r.place === null).length, total: all.length };
+};
+
+/** Alive players who are away from the match: the only ones who can forfeit. */
+export const absentPlayers = (sql: SqlStorage, cache: RosterCache) =>
+  allRows(sql, cache).filter((r) => r.place === null && r.absentSince !== null);
 
 /** Alive players inside the given buildings (not on a trip), in a duel or not: the ones who may be paired there. */
 export const insideBuildings = (sql: SqlStorage, cache: RosterCache, buildingIds: number[]) =>

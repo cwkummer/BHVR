@@ -10,6 +10,8 @@ import { buildingMapFor, stepsBetween } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm, storageGetAlarm, storageList } from "../src/cf-async";
 import type { GameRoom, MatchSpec } from "../src/game-room";
+import { connect } from "../src/room/queries";
+import type { RosterCache } from "../src/room/roster-cache";
 import { useFakeClock } from "./clock";
 
 const clock = useFakeClock();
@@ -681,7 +683,14 @@ describe("looking for silent sockets", () => {
 
 describe("fewer statements", () => {
   const readsPlayerRow = (q: string) => /FROM roster WHERE player_id = \?/.test(q);
-  const readsAbsent = (q: string) => /absent_since IS NOT NULL/.test(q);
+  // Any read of roster rows (the room answers questions about the roster from its cache once it has read it).
+  const readsRoster = (q: string) => /^\s*select\b[\s\S]*\bfrom "?roster"?/i.test(q);
+  /** Every player connects, through the same code the room runs when a socket connects. */
+  const connectAll = (stub: DurableObjectStub<GameRoom>) =>
+    runInDurableObject(stub, (room) => {
+      const r = room as unknown as { sql: SqlStorage; rosterCache: RosterCache };
+      for (const id of ["a", "b", "c"]) connect(r.sql, r.rosterCache, id);
+    });
   const rowOf = (stub: DurableObjectStub<GameRoom>, id: string) =>
     runInDurableObject(stub, (room) => (room as unknown as Spied).rosterRow(id) as object);
   /** What a player would be told about themselves if the room read their row now. */
@@ -719,44 +728,42 @@ describe("fewer statements", () => {
     expect(statements.filter(readsPlayerRow)).toEqual([]);
   });
 
-  test("nobody is looked for as absent once everyone has connected", async () => {
+  test("once everyone has connected, nobody is absent and the roster is not read again", async () => {
     const { stub } = await parkedMatch(120);
-    // As if all three had connected: the room does not see a change made with SQL until it next looks.
-    await runInDurableObject(stub, (_room, state) => {
-      state.storage.sql.exec("UPDATE roster SET absent_since = NULL, has_connected = 1");
+    await connectAll(stub);
+    await recording(stub, (room) => room.syncNextAlarm());
+    const second = await recording(stub, async (room) => {
+      expect(room.absentPlayers()).toEqual([]);
+      await room.syncNextAlarm();
     });
-    const first = await recording(stub, (room) => room.syncNextAlarm());
-    expect(first.statements.filter(readsAbsent)).toHaveLength(1); // it looks once, and finds nobody
-    const second = await recording(stub, (room) => room.syncNextAlarm());
-    expect(second.statements.filter(readsAbsent)).toEqual([]);
+    expect(second.statements.filter(readsRoster)).toEqual([]);
     await travel(stub, "a", 1);
     clock.advance(5_000);
     const third = await recordingFromOutside(stub, () => runDurableObjectAlarm(stub));
-    expect(third.statements.filter(readsAbsent)).toEqual([]);
+    expect(third.statements.filter(readsRoster)).toEqual([]);
   });
 
-  test("a player who drops is looked for again, and their forfeit is scheduled", async () => {
+  test("a player who drops is found as absent, and their forfeit is scheduled", async () => {
     const { stub } = await parkedMatch(120);
-    await runInDurableObject(stub, (_room, state) => {
-      state.storage.sql.exec("UPDATE roster SET absent_since = NULL, has_connected = 1");
-    });
-    await recording(stub, (room) => room.syncNextAlarm()); // finds nobody: the room stops asking
+    await connectAll(stub);
+    await recording(stub, (room) => room.syncNextAlarm()); // finds nobody away
     const droppedAt = Date.now();
     await recording(stub, async (room) => {
       room.markAbsent("b", droppedAt);
       await room.syncNextAlarm();
     });
-    const { statements } = await recording(stub, (room) => room.syncNextAlarm());
-    expect(statements.filter(readsAbsent)).toHaveLength(1);
+    const away = await runInDurableObject(stub, (room) =>
+      (room as unknown as Spied).absentPlayers().map((r) => (r as { playerId: string }).playerId),
+    );
+    expect(away).toEqual(["b"]);
     expect((await inspect(stub)).alarm).toBe(droppedAt + 60_000); // the absence limit (60 s), not the match end
   });
 
-  test("a room that comes back from a restart looks for absent players again", async () => {
+  test("a room that comes back from a restart finds its absent players again", async () => {
     const { stub } = await parkedMatch(120);
-    await runInDurableObject(stub, (_room, state) => {
-      state.storage.sql.exec("UPDATE roster SET absent_since = NULL, has_connected = 1");
-    });
+    await connectAll(stub);
     await recording(stub, (room) => room.syncNextAlarm());
+    const restartedAt = Date.now();
     await evictDurableObject(stub); // nobody has a socket, so everyone is away again
     const away = await runInDurableObject(
       stub,
@@ -764,8 +771,9 @@ describe("fewer statements", () => {
         state.storage.sql.exec("SELECT COUNT(*) AS n FROM roster WHERE absent_since IS NOT NULL").toArray()[0].n,
     );
     expect(away).toBe(3);
-    const { statements } = await recording(stub, (room) => room.syncNextAlarm());
-    expect(statements.filter(readsAbsent)).toHaveLength(1);
+    await recording(stub, (room) => room.syncNextAlarm());
+    // The restarted room read the roster afresh and scheduled their forfeit, not just the end of the match.
+    expect((await inspect(stub)).alarm).toBe(restartedAt + 60_000);
   });
 });
 

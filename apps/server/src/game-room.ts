@@ -26,7 +26,7 @@
  *  - There are no rewards. The only thing written to D1 is the finished match's result, retried until it succeeds.
  */
 import { DurableObject } from "cloudflare:workers";
-import { count, eq, isNull } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { type BuildingMap, buildingMapFor, FLEE_STEPS, isBuildingId, stepsBetween } from "shared/building-map";
@@ -85,6 +85,7 @@ import {
   nextRound,
   nextRoundEnd,
   playerRow,
+  rosterSize,
   setAction,
   setBattle,
   startTrip,
@@ -299,8 +300,11 @@ export class GameRoom extends DurableObject<Env> {
 
   private rosterCounts(): { alive: number; total: number } {
     // The roster is fixed and only an elimination changes who is alive, so both numbers are kept until one does.
-    this.cachedTotal ??= this.db.select({ n: count() }).from(roster).get()?.n ?? 0;
-    this.cachedAlive ??= this.db.select({ n: count() }).from(roster).where(isNull(roster.place)).get()?.n ?? 0;
+    if (this.cachedTotal === null || this.cachedAlive === null) {
+      const size = rosterSize(this.sql, this.rosterCache);
+      this.cachedTotal = size.total;
+      this.cachedAlive = size.alive;
+    }
     return { alive: this.cachedAlive, total: this.cachedTotal };
   }
 
@@ -356,7 +360,7 @@ export class GameRoom extends DurableObject<Env> {
 
   /** Everyone who is travelling right now: the only thing about other players that is public. */
   private currentTrips(): Trip[] {
-    const rows = travellers(this.sql);
+    const rows = travellers(this.sql, this.rosterCache);
     return rows.map(toTrip).filter((t): t is Trip => t !== null);
   }
 
@@ -389,7 +393,7 @@ export class GameRoom extends DurableObject<Env> {
   /** Alive players who are away from the match; no question is asked while none can be. */
   private absentPlayers(): RosterRow[] {
     if (!this.mayHaveAbsent) return [];
-    const rows = absentPlayers(this.sql);
+    const rows = absentPlayers(this.sql, this.rosterCache);
     this.mayHaveAbsent = rows.length > 0;
     return rows;
   }
@@ -591,7 +595,7 @@ export class GameRoom extends DurableObject<Env> {
    * building (and queued there by arrival time), and any duel that arrival makes possible starts at once.
    */
   private completeArrivals(now: number): void {
-    const due = dueArrivals(this.sql, now);
+    const due = dueArrivals(this.sql, this.rosterCache, now);
     for (const p of due) {
       completeArrival(this.sql, this.rosterCache, p.playerId, p.travelTo!, p.arrivesAt);
       this.sendSelf(p.playerId, { ...p, buildingId: p.travelTo!, travelTo: null, arrivedAt: p.arrivesAt });
@@ -942,7 +946,7 @@ export class GameRoom extends DurableObject<Env> {
    */
   private async syncNextAlarm() {
     const nextRound = nextRoundEnd(this.sql);
-    const nextTrip = nextArrival(this.sql);
+    const nextTrip = nextArrival(this.sql, this.rosterCache);
 
     const match = this.getMatch();
     const finished = match?.status === "FINISHED";
