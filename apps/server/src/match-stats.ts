@@ -1,7 +1,7 @@
 /**
  * Optional diagnostics, off unless `MATCH_STATS=1`. When on, each room counts what it did and logs one
  * `[match-stats]` line as the match ends (messages sent and received, Durable Object storage rows read and written,
- * trips, duels and rounds), and every D1 statement logs a `[d1] read` or `[d1] write` line. The load tests read these
+ * in total and per SQL statement, trips, duels and rounds), and every D1 statement logs a `[d1] read` or `[d1] write` line. The load tests read these
  * lines to report what a game costs. Nothing here changes how the game behaves.
  */
 export type StatsEnv = { MATCH_STATS?: string };
@@ -16,7 +16,7 @@ export class RoomStats {
   duels = 0;
   rounds = 0;
   private statements = 0;
-  private readonly cursors: { rowsRead: number; rowsWritten: number }[] = [];
+  private readonly cursors: { sql: string; cursor: { rowsRead: number; rowsWritten: number } }[] = [];
 
   /** The storage with every SQL statement counted: its cursor is kept, and its rows are totalled when asked for. */
   wrap(storage: DurableObjectStorage): DurableObjectStorage {
@@ -28,7 +28,7 @@ export class RoomStats {
           return (...args: Parameters<typeof exec>) => {
             const cursor = exec(...args);
             this.statements++;
-            this.cursors.push(cursor);
+            this.cursors.push({ sql: String(args[0]), cursor });
             return cursor;
           };
         }
@@ -48,9 +48,15 @@ export class RoomStats {
   summary(matchId: string, players: number, wsSent: number, now: number) {
     let rowsRead = 0;
     let rowsWritten = 0;
-    for (const c of this.cursors) {
-      rowsRead += c.rowsRead;
-      rowsWritten += c.rowsWritten;
+    // Per statement that wrote anything: how often it ran and the rows it wrote (as the runtime counts them).
+    const writesBy: Record<string, { runs: number; rowsWritten: number }> = {};
+    for (const { sql, cursor } of this.cursors) {
+      rowsRead += cursor.rowsRead;
+      rowsWritten += cursor.rowsWritten;
+      if (cursor.rowsWritten === 0) continue;
+      const key = statementKey(sql);
+      const entry = writesBy[key] ?? { runs: 0, rowsWritten: 0 };
+      writesBy[key] = { runs: entry.runs + 1, rowsWritten: entry.rowsWritten + cursor.rowsWritten };
     }
     return {
       matchId,
@@ -61,11 +67,17 @@ export class RoomStats {
       storageStatements: this.statements,
       storageRowsRead: rowsRead,
       storageRowsWritten: rowsWritten,
+      writesBy,
       trips: this.trips,
       duels: this.duels,
       rounds: this.rounds,
     };
   }
+}
+
+/** A statement's text with its whitespace collapsed, cut to 100 characters: enough to tell the room's statements apart. */
+export function statementKey(sql: string): string {
+  return sql.replace(/\s+/g, " ").trim().slice(0, 100);
 }
 
 /** Logs one line per D1 statement: a read or a write. */

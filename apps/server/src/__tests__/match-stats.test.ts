@@ -70,7 +70,8 @@ describe("the room's counters", () => {
     const wrapped = stats.wrap(storage);
     wrapped.sql.exec("SELECT 1");
     wrapped.sql.exec("UPDATE t SET a = ?", 1);
-    expect(calls).toEqual([["SELECT 1"], ["UPDATE t SET a = ?", 1]]);
+    wrapped.sql.exec("UPDATE t\n  SET a = ?", 2);
+    expect(calls).toEqual([["SELECT 1"], ["UPDATE t SET a = ?", 1], ["UPDATE t\n  SET a = ?", 2]]);
     stats.trips = 3;
     stats.duels = 2;
     stats.rounds = 5;
@@ -82,9 +83,11 @@ describe("the room's counters", () => {
       seconds: 12.3,
       wsSent: 100,
       wsReceived: 9,
-      storageStatements: 2,
-      storageRowsRead: 7,
-      storageRowsWritten: 3,
+      storageStatements: 3,
+      storageRowsRead: 9,
+      storageRowsWritten: 6,
+      // Statements that wrote, keyed by their text with whitespace collapsed; reads are left out.
+      writesBy: { "UPDATE t SET a = ?": { runs: 2, rowsWritten: 6 } },
       trips: 3,
       duels: 2,
       rounds: 5,

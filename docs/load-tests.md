@@ -134,7 +134,7 @@ The `games running at once` line samples the games running once a second, from w
 
 ## Per-game statistics
 
-The full-match test also turns on `MATCH_STATS=1` (off by default and usable in any environment). Each room then logs one `[match-stats]` line as it ends, with the messages sent and received, the Durable Object storage rows read and written, and the trips, duels and rounds. Every D1 statement logs a `[d1] read` or `[d1] write` line. The report shows the per-game averages.
+The full-match test also turns on `MATCH_STATS=1` (off by default and usable in any environment). Each room then logs one `[match-stats]` line as it ends, with the messages sent and received, the Durable Object storage rows read and written (in total, and per SQL statement that wrote anything: how often it ran and the rows it wrote), and the trips, duels and rounds. Every D1 statement logs a `[d1] read` or `[d1] write` line. The report shows the per-game averages, and lists the statements by rows written per game, so you can see which ones to make cheaper (rows written are what Durable Object SQLite storage bills most for).
 
 In a 50-match run on one machine, a 20-player game averaged about 2,900 messages sent to players, 370 received, 6,000 Durable Object rows read, 1,400 rows written, and 107 D1 reads and 42 D1 writes. The bots play about 7 times faster than real players, so a real game costs less.
 
