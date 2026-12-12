@@ -67,6 +67,9 @@ wrong identity cannot reach `main`. To check before pushing:
 ALLOWED_COMMIT_EMAILS="<allowed emails>" bun run check:authors origin/bhvr-dev..HEAD
 ```
 
+In a shallow clone (as some cloud checkouts are) the script warns and checks only the commits present; run
+`git fetch --unshallow` first to check the whole history as CI does.
+
 A new contributor, or a tool that commits for the repository (such as GitHub's web editor, which commits as
 `noreply@github.com`, or a dependency-update bot), needs its email added to the variable first. A commit that fails
 the check has to be rewritten with the right identity (`git commit --amend --reset-author` for the last unpushed

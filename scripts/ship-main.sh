@@ -59,9 +59,13 @@ printf '%s\n' "$pushed" | tail -2
 n=0
 total=$(checks "$count_all") || exit 1
 while [ "$total" -lt 4 ] && [ "$n" -lt 12 ]; do pause 5; n=$((n + 1)); total=$(checks "$count_all") || exit 1; done
-[ "$total" -ge 4 ] || echo "No new main run appeared within a minute: showing the runs that exist."
 echo "Main CI for $SHA:"
-sh "$dir/ci-watch.sh" "$SHA" || exit 1
+if [ "$total" -ge 4 ]; then
+  sh "$dir/ci-watch.sh" "$SHA" main || exit 1
+else
+  echo "No new main run appeared within a minute: showing the runs that exist."
+  sh "$dir/ci-watch.sh" "$SHA" || exit 1
+fi
 git fetch -q origin main
 echo "origin/main is $(git rev-parse origin/main); commit is $SHA"
 [ "$(git rev-parse origin/main)" = "$SHA" ] && echo "main is up to date with the commit."

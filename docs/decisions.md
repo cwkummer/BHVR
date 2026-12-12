@@ -278,3 +278,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** a machine-wide git config set a different identity, and commits were pushed with it unnoticed. A per-repository setting is lost when a checkout is recreated, so CI is the backstop: `main` only moves after a green branch CI, so a wrong identity cannot reach it.
 - **Rejected:** a committed local git hook (not installed on clone, and it would have to name the allowed or banned addresses in the repository); committing the allowed list (it would publish the addresses).
 - **Where:** `scripts/check-authors.sh`, `.github/workflows/ci.yml`, `package.json`, `docs/contributing.md`, `README.md`.
+
+### ci:watch can watch one branch's run
+
+- **Date:** 2026-12-12.
+- **Decision:** `ci:watch <sha> [branch]` takes an optional branch and then watches only that branch's newest workflow run of the commit (matched by its check suite). `ci:ship` uses it with `main` after pushing `main`.
+- **Why:** after a force-push put a commit already green on `bhvr-dev` onto `main`, `ci:watch` reported the finished branch jobs at once instead of waiting for the `main` run, because check runs for a commit span every branch.
+- **Where:** `scripts/ci-watch.sh`, `scripts/ship-main.sh`, `docs/ci-scripts.md`, `package.json`.

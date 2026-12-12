@@ -67,7 +67,7 @@ Bun monorepo for a multiplayer match game. `apps/client` is React 19, Tailwind 4
 
 ## CI
 
-One workflow, `.github/workflows/ci.yml`, runs on every push. Jobs: "Typecheck and unit tests" (lint, typecheck, unit tests, Durable Object tests, client build, Worker dry runs) and "Integration tests". On `main`, each job is skipped when the same commit already passed it on a branch. A newer push to the same ref cancels the older run. Watch CI with `bun run ci:watch <sha>`, or `bun run ci:ship <sha>` to also fast-forward `main` when the branch CI is green; see `docs/ci-scripts.md`.
+One workflow, `.github/workflows/ci.yml`, runs on every push. Jobs: "Typecheck and unit tests" (commit identity check, lint, typecheck, unit tests, Durable Object tests, client build, Worker dry runs) and "Integration tests". On `main`, each job is skipped when the same commit already passed it on a branch. A newer push to the same ref cancels the older run. Watch CI with `bun run ci:watch <sha> [branch]` (name the branch when the commit is on more than one), or `bun run ci:ship <sha>` to also fast-forward `main` when the branch CI is green; see `docs/ci-scripts.md`.
 
 ## Server settings
 

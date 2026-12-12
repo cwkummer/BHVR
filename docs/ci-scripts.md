@@ -2,10 +2,10 @@
 
 Two shell scripts in `scripts/` watch CI for a commit after a push. Both only read from GitHub through the `gh` CLI's REST API (`gh api`), so they work where GraphQL is blocked. Run them as background tasks: they wait for CI, which takes up to a few minutes.
 
-| Script                 | Run with                 | What it does                                                                                                                           |
-| ---------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/ci-watch.sh`  | `bun run ci:watch <sha>` | Waits for every CI check on a commit, then prints each job's result and times.                                                         |
-| `scripts/ship-main.sh` | `bun run ci:ship <sha>`  | Waits for the branch CI. If it is all green and `main` can be fast-forwarded, pushes the commit to `main`, then watches the `main` CI. |
+| Script                 | Run with                          | What it does                                                                                                                           |
+| ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/ci-watch.sh`  | `bun run ci:watch <sha> [branch]` | Waits for every CI check on a commit (or only that branch's run), then prints each job's result and times.                             |
+| `scripts/ship-main.sh` | `bun run ci:ship <sha>`           | Waits for the branch CI. If it is all green and `main` can be fast-forwarded, pushes the commit to `main`, then watches the `main` CI. |
 
 ## Before you start
 
@@ -53,7 +53,14 @@ Integration tests: success  2026-12-12T00:04:10Z -> 2026-12-12T00:04:16Z
 
 If a commit reaches `main` before its branch run has finished, `main` runs every job in full.
 
-The `main` run adds two more check runs, so a commit that went through both shows four lines. The script prints the earlier branch lines as well.
+The `main` run adds two more check runs, so a commit that went through both shows four lines. To see one branch's run only, name the branch:
+
+```sh
+bun run ci:watch "$sha" main      # only the main run
+bun run ci:watch "$sha" bhvr-dev  # only the branch run
+```
+
+With a branch, the script waits up to a minute for that branch's run of the commit to appear (its newest run, if there are several), then watches only that run's jobs. Without one, a commit already on another branch would report that branch's finished jobs at once, before the new run has even started. If no run for the commit appears on the branch, it says so and exits 1. `ci:ship` watches the `main` run this way after pushing `main`.
 
 ## Shipping to `main`: `ci:ship`
 
@@ -98,11 +105,11 @@ Do not run `ci:watch` and `ci:ship` on the same commit at once. `ci:ship` alread
 
 ## Which one to use
 
-| Situation                                                    | Use        |
-| ------------------------------------------------------------ | ---------- |
-| You pushed a branch and want to see the results              | `ci:watch` |
-| You pushed a branch and want `main` to follow if CI is green | `ci:ship`  |
-| You pushed `main` by hand and want its result                | `ci:watch` |
+| Situation                                                    | Use                   |
+| ------------------------------------------------------------ | --------------------- |
+| You pushed a branch and want to see the results              | `ci:watch`            |
+| You pushed a branch and want `main` to follow if CI is green | `ci:ship`             |
+| You pushed `main` by hand and want its result                | `ci:watch <sha> main` |
 
 ## Running in the background
 
@@ -116,7 +123,7 @@ Read `/tmp/ci-ship.out` when the job ends. Or run it as a background task and re
 
 ## Exit status
 
-- `ci:watch` exits 0 once the checks have completed, whatever their results. Read the printed lines to see whether any failed. It exits 1 if GitHub requests keep failing (see below) and 2 if no sha is given.
+- `ci:watch` exits 0 once the checks have completed, whatever their results. Read the printed lines to see whether any failed. It exits 1 if GitHub requests keep failing (see below) or, with a branch, if no run of the commit appears on that branch within a minute, and 2 if no sha is given.
 - `ci:ship` takes a short or a full sha, and resolves it to the full one before it compares anything. It exits 1 if it stopped before pushing, if GitHub requests keep failing (see below) or if the push to `main` is refused, and 2 if no sha is given or the sha is not a commit. After a push, its status comes from the last line: 0 when `origin/main` equals the commit, 1 if it does not.
 
 ### When GitHub requests fail
