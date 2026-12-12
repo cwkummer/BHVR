@@ -337,3 +337,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** room migration `0004` (written by hand, as Drizzle's schema cannot express it) rebuilds `roster`, `battles` and `match_state` as `WITHOUT ROWID` tables, so each row is stored in its primary key instead of in a table plus a separate index for its text key. A generated migration that rebuilds one of these tables would drop `WITHOUT ROWID`, so such a migration must be written by hand or edited (noted in `db/do-schema.ts`). The Durable Object test of the player lookup now expects the plan to use the primary key rather than `sqlite_autoindex_roster_1`, which no longer exists.
 - **Why:** each insert wrote 2 rows (row and key index). In the quick load test inserts now write 1: a roster join and a new duel each save a row, about 56 rows a match. Rows written per match across this round of changes: 2,168 (indexes dropped) to 1,944.
 - **Where:** `apps/server/drizzle-do/migrations/0004_without_rowid.sql`, `apps/server/src/db/do-schema.ts`, `apps/server/do-tests/room-queries.do.test.ts`.
+
+### No further cuts to room writes for now
+
+- **Date:** 2026-12-12.
+- **Decision:** after the changes above (about 1,950 rows written per 20-player match in the quick load test, three quarters of them trip starts and arrivals), the remaining ways to write less are declined: not writing arrivals (about -36%), keeping duel choices in memory (about -9%), and keeping movement in memory or in WebSocket attachments (about -70%).
+- **Why:** each one trades game state that survives a restart, hibernation or a deploy for fractions of a cent per match. Not writing arrivals also risks a move skipping the duel its arrival should start; choices in memory turn a choice made just before a restart into Attack; movement in memory or attachments loses positions on every deploy and on hibernation. Revisit only at a volume where rows written cost real money (past the 50 million included each month, about 25,000 matches).
+- **Where:** `apps/server/src/room/`, `apps/server/src/db/do-schema.ts`.
