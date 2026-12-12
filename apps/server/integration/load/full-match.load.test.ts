@@ -24,6 +24,10 @@
  *   LOAD_TICK_MS   MATCH_ALARM_TICK_MS for the run (default: the Worker's own default, 0 = no coalescing)
  *   LOAD_MAX_P95_MS  the 95th-percentile round lateness the test accepts (default 1000; with many matches on one local
  *                  core rounds run later, so raise it, e.g. 50 matches: 3000)
+ *   LOAD_TARGET    the https URL of a deployed Worker to play against instead of starting a local one (see
+ *                  docs/load-tests.md). Needs LOAD_JWT_SECRET (that Worker's JWT_SECRET) and the bot users in its
+ *                  D1 database (scripts/remote-bots.sh seed). It always plays at the production pace with the Worker's own
+ *                  settings, and the checks and report lines that read the local Worker's database, logs or CPU are left out
  *
  * The bots travel one step (80%) or two steps (20%) at a time, wait in each building for 1 to 2 s (one time in five) or 3 to 8 s,
  * fight (one choice in ten is Flee), and three of them drop their connection and come back (30 s into a match and 2 s later, at the fast pace; 5 minutes in and 20 s later, at the production pace). Five minutes into a match
@@ -51,7 +55,7 @@ import {
 import { formatTrace, TRACE_ALIVE } from "../support/bot-trace";
 import { type GameClient, post, waitUntil } from "../support/client";
 import { FAST_PACE, paceAt } from "../support/pace";
-import { startServer, type TestServer } from "../support/server";
+import { remoteServer, type ServerEndpoint, startServer, type TestServer } from "../support/server";
 import { describeUsage, reportPath, saveReport, saveTrace, startUsageLog, tracePath } from "../support/usage-log";
 
 const SERVER_DIR = resolve(import.meta.dir, "../..");
@@ -68,8 +72,11 @@ const LEAVE_WHEN_OUT = (process.env.LOAD_LEAVE ?? "lose") !== "end";
 const BUILDINGS_PER_PLAYER = intEnv("LOAD_BUILDINGS_PER_PLAYER", GAME_BUILDINGS_PER_PLAYER, 1, 8);
 const SEED = intEnv("LOAD_SEED", 1, 1, 2 ** 31);
 
-/** Fast pacing by default, so a whole match takes minutes at most; LOAD_PACE=production plays at real speed. */
-const PRODUCTION_PACE = process.env.LOAD_PACE === "production";
+/** A deployed Worker to play against (LOAD_TARGET), or none to start a local one. */
+const TARGET = process.env.LOAD_TARGET || undefined;
+/** Fast pacing by default, so a whole match takes minutes at most; LOAD_PACE=production plays at real speed. A deployed
+ * Worker runs its production timers, so playing against one always uses the production pace. */
+const PRODUCTION_PACE = process.env.LOAD_PACE === "production" || TARGET !== undefined;
 /** The fast pace runs every timer at a tenth of its production length (the integration suite's pace too). */
 const PACE = PRODUCTION_PACE ? paceAt(1) : FAST_PACE;
 const { graceMs: GRACE_MS } = PACE;
@@ -80,12 +87,22 @@ const MAX_P95_LATE_MS = intEnv("LOAD_MAX_P95_MS", 1_000, 1, 600_000);
 const DROPPERS = Math.min(3, PLAYERS - 1);
 const TRACE_ALL = process.env.LOAD_TRACE === "all";
 
-const users = botUsers(PLAYERS * TOTAL, "load");
-let server: TestServer;
+// The bot users seeded in a deployed Worker's D1 are named loadbot0, loadbot1… (scripts/remote-bots.sh).
+const users = botUsers(PLAYERS * TOTAL, TARGET ? "loadbot" : "load");
+/** The local Worker; undefined when playing against a deployed one. */
+let server: TestServer | undefined;
+/** The Worker the bots play against: the local one or LOAD_TARGET. */
+let endpoint: ServerEndpoint;
 const clients: GameClient[] = [];
 
 beforeAll(async () => {
   if (!enabled) return;
+  if (TARGET) {
+    const secret = process.env.LOAD_JWT_SECRET;
+    if (!secret) throw new Error("LOAD_TARGET needs LOAD_JWT_SECRET, the deployed Worker's JWT_SECRET");
+    endpoint = remoteServer(TARGET, secret);
+    return;
+  }
   server = await startServer(users, {
     pace: PACE,
     vars: {
@@ -99,6 +116,7 @@ beforeAll(async () => {
     },
     keepAllLogs: true,
   });
+  endpoint = server;
 }, 180_000);
 afterAll(async () => {
   await Promise.all(clients.map((c) => c.close()));
@@ -159,7 +177,7 @@ describe.skipIf(!enabled)(
         }, 50);
 
         const run = startBotMatches({
-          server,
+          server: endpoint,
           pace: PACE,
           users,
           players: PLAYERS,
@@ -189,16 +207,18 @@ describe.skipIf(!enabled)(
             avgAlive: now.avgAlive,
           });
         }, 1_000);
-        const usageLog = startUsageLog({
-          testName: "full-match",
-          serverDir: SERVER_DIR,
-          serverPid: server.pid,
-          columns: ["games", "joining", "ended", "queued", "players_left"],
-          extra: () => {
-            const now = run.snapshot();
-            return [now.running, now.joining, now.ended, now.queued, Number(now.avgAlive.toFixed(1))];
-          },
-        });
+        const usageLog = !server
+          ? null
+          : startUsageLog({
+              testName: "full-match",
+              serverDir: SERVER_DIR,
+              serverPid: server.pid,
+              columns: ["games", "joining", "ended", "queued", "players_left"],
+              extra: () => {
+                const now = run.snapshot();
+                return [now.running, now.joining, now.ended, now.queued, Number(now.avgAlive.toFixed(1))];
+              },
+            });
         await run.done;
         run.stop();
         clearInterval(sampler);
@@ -211,17 +231,21 @@ describe.skipIf(!enabled)(
         // match usually runs to its time limit, and then every survivor shares first place.
         const resultsByRoom = expectMatchesFinished(rooms, PLAYERS, ["last_standing", "time_limit"]);
 
-        // The room records each result in D1 and wipes itself.
-        await waitUntil(
-          () =>
-            server.db.query("SELECT COUNT(*) AS n FROM matches WHERE status = 'FINISHED'").get()?.["n" as never] ===
-            TOTAL,
-          30_000,
-          "every match to be recorded as finished",
-        );
+        // The room records each result in D1 and wipes itself (a deployed Worker's D1 is checked with
+        // scripts/remote-bots.sh status instead).
+        const local = server;
+        if (local) {
+          await waitUntil(
+            () =>
+              local.db.query("SELECT COUNT(*) AS n FROM matches WHERE status = 'FINISHED'").get()?.["n" as never] ===
+              TOTAL,
+            30_000,
+            "every match to be recorded as finished",
+          );
+        }
 
         // Unless players leave as they lose, they all go back to the lobby now, as after a match.
-        if (!LEAVE_WHEN_OUT) await Promise.all(clients.map((c) => post(server, "/api/match/leave", c.userId)));
+        if (!LEAVE_WHEN_OUT) await Promise.all(clients.map((c) => post(endpoint, "/api/match/leave", c.userId)));
 
         // No socket was closed by anything but a duel loss, the end of the match, or the bot's own drop.
         expect(unexpectedCloseCodes(clients)).toEqual([]);
@@ -266,7 +290,7 @@ describe.skipIf(!enabled)(
           .join("\n\n");
         const withProduction = (s: number) => `${s.toFixed(1)} s (${(s / PACE.scale / 60).toFixed(1)} min)`;
         // What the rooms and D1 counted themselves (MATCH_STATS=1), averaged over the matches.
-        const all = server.logs();
+        const all = server?.logs() ?? "";
         type RoomSummary = Record<
           | "wsSent"
           | "wsReceived"
@@ -284,7 +308,7 @@ describe.skipIf(!enabled)(
           summaries.length === 0 ? 0 : Math.round(summaries.reduce((a, s) => a + s[key], 0) / summaries.length);
         const d1Reads = (all.match(/\[d1\] read/g) ?? []).length;
         const d1Writes = (all.match(/\[d1\] write/g) ?? []).length;
-        expect(summaries).toHaveLength(TOTAL);
+        if (server) expect(summaries).toHaveLength(TOTAL);
         const perType = new Map<string, number>();
         for (const c of clients) for (const m of c.messages) perType.set(m.type, (perType.get(m.type) ?? 0) + 1);
         const totalMessages = [...perType.values()].reduce((a, b) => a + b, 0);
@@ -300,7 +324,7 @@ describe.skipIf(!enabled)(
             .join(", ") || "the run was shorter than 5 minutes";
         const lines = [
           "",
-          `Load report: ${TOTAL} match(es), ${MATCHES} at a time, x ${PLAYERS} players, seed ${SEED}`,
+          `Load report: ${TOTAL} match(es), ${MATCHES} at a time, x ${PLAYERS} players, seed ${SEED}${TARGET ? `, against ${new URL(TARGET).host}` : ""}`,
           `  games running at once:        ${MATCHES} wanted; reached after ${steadyFrom === 0 ? "never" : `${((steadyFrom - matchStart) / 1000).toFixed(0)} s`}; ${
             sampled.length === 0
               ? "no batch was launched after that, so there is nothing to sample"
@@ -317,11 +341,18 @@ describe.skipIf(!enabled)(
           `  length of a match:            p50 ${percentile(matchSeconds, 0.5).toFixed(0)} s, p95 ${percentile(matchSeconds, 0.95).toFixed(0)} s, max ${matchSeconds.at(-1)?.toFixed(0)} s`,
           ...TRACKED_COUNTS.map(timeAtLine),
           `  test process timer lag:       p50 ${percentile(lags, 0.5).toFixed(0)} ms, p95 ${percentile(lags, 0.95).toFixed(0)} ms, max ${(lags.at(-1) ?? 0).toFixed(0)} ms (the bots' own load)`,
-          `  per game, counted by the rooms (${summaries.length} matches, averaged):`,
-          `    messages sent to players:     ${avg("wsSent")}   received from players (pings excluded): ${avg("wsReceived")}`,
-          `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")}`,
-          `    trips ${avg("trips")}, duels ${avg("duels")}, rounds ${avg("rounds")}, ${avg("seconds")} s from creation to the end`,
-          `  per game, D1 statements:      ${(d1Reads / TOTAL).toFixed(1)} reads, ${(d1Writes / TOTAL).toFixed(1)} writes (joins, match start, the result, leaving)`,
+          ...(server
+            ? [
+                `  per game, counted by the rooms (${summaries.length} matches, averaged):`,
+                `    messages sent to players:     ${avg("wsSent")}   received from players (pings excluded): ${avg("wsReceived")}`,
+                `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")}`,
+                `    trips ${avg("trips")}, duels ${avg("duels")}, rounds ${avg("rounds")}, ${avg("seconds")} s from creation to the end`,
+                `  per game, D1 statements:      ${(d1Reads / TOTAL).toFixed(1)} reads, ${(d1Writes / TOTAL).toFixed(1)} writes (joins, match start, the result, leaving)`,
+              ]
+            : [
+                "  room and D1 counts, Worker logs and CPU: not available for a deployed Worker (see Cloudflare analytics)",
+                "  trip arrival lateness includes the network and any clock difference between this machine and Cloudflare",
+              ]),
           `  results: ${resultsByRoom.map((r) => `${r.placements.length} placed, winner ${r.winnerId}`).join("; ")}`,
           usage ? `  report saved to:             ${reportPath(usage.file)}` : "",
           usage ? `  bot trace of the slowest games: ${tracePath(usage.file)}` : "",
@@ -334,7 +365,7 @@ describe.skipIf(!enabled)(
         // Rounds resolve close to their deadline, and the Worker did not crash or run out of resources.
         expect(late.length).toBeGreaterThan(0);
         expect(percentile(late, 0.95)).toBeLessThan(MAX_P95_LATE_MS);
-        expect(server.logs()).not.toMatch(/Uncaught|Unhandled|exceeded|out of memory/i);
+        if (server) expect(server.logs()).not.toMatch(/Uncaught|Unhandled|exceeded|out of memory/i);
       },
       Math.ceil(TOTAL / MATCHES) * MATCH_TIMEOUT_MS + 120_000 + TOTAL * 10_000,
     );

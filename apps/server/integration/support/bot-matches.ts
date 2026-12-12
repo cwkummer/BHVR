@@ -10,7 +10,7 @@ import { playBot, Worlds } from "./bot";
 import type { BotTraceEvent } from "./bot-trace";
 import { GameClient, post } from "./client";
 import type { Pace } from "./pace";
-import type { SeedUser, TestServer } from "./server";
+import type { SeedUser, ServerEndpoint } from "./server";
 
 /** `count` players named `<prefix>0`, `<prefix>1`… (their usernames are the same with a capital letter). */
 export function botUsers(count: number, prefix: string): SeedUser[] {
@@ -48,7 +48,7 @@ export function botServerVars(options: {
 }
 
 export type BotMatchesOptions = {
-  server: TestServer;
+  server: ServerEndpoint;
   pace: Pace;
   /** `players * total` users, in the order they are put into matches. */
   users: SeedUser[];

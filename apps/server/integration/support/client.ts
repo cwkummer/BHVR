@@ -2,7 +2,7 @@
  * A scripted game client over the real HTTP API and WebSocket protocol, plus small polling helpers.
  */
 import type { BattleState, ClientMessage, DuelAction, SelfState, ServerMessage, Trip } from "shared/protocol";
-import type { TestServer } from "./server";
+import type { ServerEndpoint } from "./server";
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -18,7 +18,7 @@ export async function waitUntil(cond: () => boolean, timeoutMs: number, label: s
 export type ApiResult = { status: number; json: any };
 
 /** POSTs JSON to an API route with the user's session token (no body unless one is given). */
-export async function post(server: TestServer, path: string, userId: string, body?: unknown): Promise<ApiResult> {
+export async function post(server: ServerEndpoint, path: string, userId: string, body?: unknown): Promise<ApiResult> {
   const res = await fetch(server.baseUrl + path, {
     method: "POST",
     headers: { Authorization: `Bearer ${await server.token(userId)}`, "content-type": "application/json" },
@@ -32,7 +32,7 @@ export async function post(server: TestServer, path: string, userId: string, bod
  * requests the server refuses (any success would be a 101 that `fetch` cannot represent).
  */
 export async function upgradeStatus(
-  server: TestServer,
+  server: ServerEndpoint,
   roomId: string,
   ticket: string,
   extraHeaders: Record<string, string> = {},
@@ -52,7 +52,7 @@ export const DEFAULT_STATS: ChosenStats = { attack: 5, defense: 4, stamina: 3 };
  * polls carry no body.
  */
 export async function waitForMatch(
-  server: TestServer,
+  server: ServerEndpoint,
   userId: string,
   timeoutMs = 20_000,
   stats: ChosenStats = DEFAULT_STATS,
@@ -108,7 +108,7 @@ export class GameClient {
   private readonly changeListeners = new Set<() => void>();
 
   constructor(
-    private readonly server: TestServer,
+    private readonly server: ServerEndpoint,
     readonly userId: string,
   ) {}
 
@@ -117,7 +117,7 @@ export class GameClient {
    * connects to it. A match needs another player to start, so queue the others at the same time (see `joinMatch`).
    */
   static async join(
-    server: TestServer,
+    server: ServerEndpoint,
     userId: string,
     timeoutMs = 20_000,
     stats: ChosenStats = DEFAULT_STATS,
@@ -130,7 +130,7 @@ export class GameClient {
 
   /** Queues every listed player at once and returns their connected clients, in the same order. */
   static joinMatch(
-    server: TestServer,
+    server: ServerEndpoint,
     userIds: string[],
     statsById: Record<string, ChosenStats> = {},
   ): Promise<GameClient[]> {

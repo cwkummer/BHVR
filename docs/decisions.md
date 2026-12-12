@@ -293,3 +293,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** signing needs a key set up on every machine that commits, including cloud checkouts. The label does not affect CI or fast-forwarding `main`.
 - **Rejected for now:** commit signing (SSH or GPG) with "Require signed commits" on the branches. Revisit if the repository gains other contributors or needs verified provenance.
 - **Where:** `docs/contributing.md` (Commit identity).
+
+### Load tests can play against the deployed dev Worker
+
+- **Date:** 2026-12-12.
+- **Decision:** the full-match load test takes `LOAD_TARGET` (a deployed Worker's URL) and `LOAD_JWT_SECRET`, and plays at that Worker's production pace instead of starting a local one. `scripts/remote-bots.sh` (`bun run load:remote-bots`) prepares dev only: it replaces dev's `JWT_SECRET` with a generated value kept in a file outside the repository, and adds, counts or deletes the `loadbot` users in dev D1. Checks that need the local Worker's database, logs or CPU are left out of a remote run.
+- **Why:** to see matches on Cloudflare itself (latency, hibernation, billed time). The bots mint their own session tokens, and Cloudflare never reveals a secret, so dev's secret has to be replaced, which signs everyone out of dev.
+- **Rejected:** a bot sign-in route enabled by a Worker variable (a server behaviour change that would be a security hole if the variable ever reached prod); signing the bots in through Google (each would need a Google account).
+- **Where:** `apps/server/integration/load/full-match.load.test.ts`, `apps/server/integration/support/server.ts`, `scripts/remote-bots.sh`, `package.json`, `docs/load-tests.md`, `README.md`.

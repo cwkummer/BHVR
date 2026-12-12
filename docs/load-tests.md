@@ -44,6 +44,8 @@ All settings are environment variables.
 | `LOAD_TICK_MS`              | the Worker's own default (0)                  | `MATCH_ALARM_TICK_MS` for the run.                                                                                                                                                                                                                                                                   |
 | `LOAD_MAX_P95_MS`           | 1000                                          | The 95th-percentile round lateness the test accepts. Raise it when many matches share one core (for example 3000 for 50 matches).                                                                                                                                                                    |
 | `LOAD_LOG`                  | `apps/server/load-logs/full-match-<time>.log` | The usage log file, which the saved report follows. `off` turns both off.                                                                                                                                                                                                                            |
+| `LOAD_TARGET`               | (none: a local Worker)                        | The https URL of a deployed Worker to play against. See [Against the deployed dev Worker](#against-the-deployed-dev-worker).                                                                                                                                                                         |
+| `LOAD_JWT_SECRET`           | (none)                                        | With `LOAD_TARGET`: that Worker's `JWT_SECRET`, which the bots sign their own session tokens with.                                                                                                                                                                                                   |
 
 ### Pace
 
@@ -151,9 +153,46 @@ Each line has the numbers the test supplies first (for the full-match test: game
 - `worker_cpu_pct` counts every thread of the Worker.
 - `worker_main_cpu_pct` counts only its main thread, where workerd's event loop runs. It shows how close the Worker is to its one-thread limit.
 
+## Against the deployed dev Worker
+
+`LOAD_TARGET` plays the full-match test against the deployed dev Worker instead of a local one, to see how matches behave on
+Cloudflare itself (latency, Durable Object hibernation and billed time). Every step that changes dev needs the owner's
+approval, as for any remote change.
+
+The bots sign in by minting their own session tokens, so the test needs the Worker's `JWT_SECRET`. Cloudflare never shows a
+secret's value, so the only way to get one is to set a new one, which signs out everyone signed in to dev. They sign in
+with Google again. The bots must also exist as users in dev D1. `bun run load:remote-bots` (`scripts/remote-bots.sh`, dev
+only, needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) does both:
+
+```sh
+# 1. Replace dev's JWT_SECRET and keep the new value in a file outside the repository (mode 600).
+bun run load:remote-bots secret ~/.bhvr-dev-jwt-secret
+# 2. Add the bot users loadbot0..loadbot19 (players x matches in all).
+bun run load:remote-bots seed 20
+# 3. Play one 20-player match on dev (production pace: up to about 20 minutes).
+LOAD_TARGET=https://bhvr-rpg-game.cwkummer.workers.dev LOAD_JWT_SECRET="$(cat ~/.bhvr-dev-jwt-secret)" \
+  LOAD_LOG=off bun run test:load:match
+# 4. Check the matches were recorded, then delete the bots (their finished matches stay in the matches table).
+bun run load:remote-bots status
+bun run load:remote-bots clear
+```
+
+Differences from a local run:
+
+- It always plays at the production pace, with the Worker's own settings: the 15 s lobby countdown, 2.75 s rounds, 5 s
+  travel steps and the 20-minute limit. Nothing from `LOAD_PACE`, `LOAD_TICK_MS` or `LOAD_BUILDINGS_PER_PLAYER` reaches it.
+- With fewer than 20 players a match starts when the 15 s countdown ends, with whoever has queued; the test then fails
+  if not every bot made it into the match.
+- The checks and report lines that read the local Worker's database, logs or CPU are left out (the finished-matches
+  count, the rooms' own statistics, the D1 statement counts, the crash check and the usage log). Use
+  `load:remote-bots status` and Cloudflare's analytics instead (`bun run cf:do-locations`).
+- Trip arrival lateness includes the network and any clock difference between the test machine and Cloudflare. Round
+  lateness uses the Worker's own clock.
+- Keep the secret file out of git. A file lost with its machine only means setting a new secret next time.
+
 ## Before you run one
 
-- Ask first. In this repository load tests are run only with the owner's approval, because they take minutes and use the CPU.
+- Ask first. In this repository load tests are run only with the owner's approval, because they take minutes and use the CPU. A run against a deployed Worker also needs approval for each change it makes there (the secret, the bot users).
 - Run them as a background task and read the report at the end.
 - Do not edit repository files while a run is going, above all anything under `apps/server/src/` or `shared/`. `wrangler dev` watches the Worker's source and reloads it when a file changes, even a comment. Every room is restarted at once, the bots stop hearing from their matches, and the run fails with `match … to finish` after the bots time out. In the per-second log it shows as Worker memory dropping by about half and Worker CPU falling to 0 with every game still "running".
 - Compare runs only with the same settings, and on the same machine.

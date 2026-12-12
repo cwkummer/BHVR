@@ -265,7 +265,8 @@ shared/
 biome/                       lint rules that ban direct Cloudflare storage and D1 calls
 scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forward main; see docs/ci-scripts.md),
                              check-authors.sh (commit identity check, see docs/contributing.md),
-                             do-locations.sh (where deployed Durable Objects run)
+                             do-locations.sh (where deployed Durable Objects run),
+                             remote-bots.sh (prepares dev for a load test against it, see docs/load-tests.md)
 docs/                        the detailed documentation (see the table at the top)
 .github/workflows/ci.yml     lint, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
 ```
@@ -343,7 +344,8 @@ match ends with each player placed once, that no socket closes unexpectedly, tha
 and that the Worker logs no crash. `test:load:lobby` has a crowd queue and poll like the real client and checks that
 everyone is matched exactly once, that D1 agrees with what the players were told, that no request fails and that polls stay
 fast. Both write a usage log with one line a second, and both print a report. Local numbers only compare one change with
-another; they say little about Cloudflare's real latency. The settings, scripts, examples, report format and the
+another; they say little about Cloudflare's real latency. For that, `test:load:match` can also play against the deployed
+dev Worker (`LOAD_TARGET`, prepared with `bun run load:remote-bots`). The settings, scripts, examples, report format and the
 per-game statistics are in [`docs/load-tests.md`](docs/load-tests.md), and why the bots act as they do is in
 [`docs/bots.md`](docs/bots.md).
 

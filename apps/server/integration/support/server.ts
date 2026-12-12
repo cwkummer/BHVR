@@ -29,11 +29,15 @@ export type SeedUser = {
   armorBonus?: number;
 };
 
-export type TestServer = {
+/** What bots need to play against a Worker: where it is and how to sign in as a seeded user. */
+export type ServerEndpoint = {
   baseUrl: string;
   wsUrl: string;
   /** A valid session token for a seeded user. */
   token(userId: string): Promise<string>;
+};
+
+export type TestServer = ServerEndpoint & {
   /** A valid WebSocket ticket for `userId` and `roomId`, minted directly (the API only hands out a player's own). */
   wsTicket(userId: string, roomId: string): Promise<string>;
   /** Direct access to the Worker's local D1 database (for assertions and for changing a user's gear). */
@@ -175,5 +179,20 @@ export async function startServer(
       if (proc.exitCode === null) proc.kill("SIGKILL");
       rmSync(stateDir, { recursive: true, force: true });
     },
+  };
+}
+
+/**
+ * A deployed Worker to play against instead of a local one (the load test's `LOAD_TARGET`). Tokens are signed with
+ * `secret`, which must be the Worker's own `JWT_SECRET`, and the users must already exist in its D1 database
+ * (`scripts/remote-bots.sh seed`).
+ */
+export function remoteServer(baseUrl: string, secret: string): ServerEndpoint {
+  const url = new URL(baseUrl);
+  if (url.protocol !== "https:") throw new Error(`LOAD_TARGET must be an https URL: ${baseUrl}`);
+  return {
+    baseUrl: url.origin,
+    wsUrl: `wss://${url.host}`,
+    token: (userId) => mintSessionToken(secret, userId, userId),
   };
 }
