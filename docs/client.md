@@ -29,6 +29,8 @@ There is no canvas and no game loop on the client: the map and the duel are ordi
 5. **In the lobby queue**: `LobbyScreen`, with the countdown, "Change build" (which opens `StatChoiceScreen` while staying queued) and "Leave queue".
 6. **In a match**: the match view. A header with the player's name, where they are (`PlaceLine`), HP, connection status and the kill feed; the map (`BuildingMap`); and, while a duel runs, `BattleModal` with the round bar and Attack and Flee. When a duel ends, `BattleResultModal` shows how it went until the player closes it.
 
+The lobby and build screens fill most of the window: their panels grow to `max-w-3xl` (lobby) and `max-w-5xl` (build, three columns from the `lg` breakpoint) with larger text. The build panel scrolls on short windows.
+
 `ErrorBoundary` keeps a failure in the map from taking down the page. `SignOutConfirm` asks before signing out of a running match.
 
 ## Sessions

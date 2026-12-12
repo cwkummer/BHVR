@@ -52,39 +52,39 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
       <div
         role="status"
         aria-live="polite"
-        className="bg-slate-900 border border-amber-400/50 rounded-xl p-6 w-full max-w-sm text-center shadow-2xl"
+        className="bg-slate-900 border border-amber-400/50 rounded-xl p-8 sm:p-12 w-full max-w-3xl text-center shadow-2xl"
       >
-        <h1 className="text-xl font-bold text-amber-400">Waiting for players</h1>
-        <p className="mt-4 text-3xl font-mono">
+        <h1 className="text-3xl sm:text-4xl font-bold text-amber-400">Waiting for players</h1>
+        <p className="mt-8 text-6xl font-mono">
           {lobby.queued}
-          <span className="text-slate-500 text-lg"> / {lobby.maxPlayers}</span>
+          <span className="text-slate-500 text-3xl"> / {lobby.maxPlayers}</span>
         </p>
-        <p className="text-xs text-slate-400">players in the lobby</p>
-        <p className="mt-4 text-sm text-slate-200">
+        <p className="text-base text-slate-400">players in the lobby</p>
+        <p className="mt-8 text-xl text-slate-200">
           {secondsLeft !== null
             ? `Game starts in ${secondsLeft}s`
             : `Waiting for ${needed} more player${needed === 1 ? "" : "s"} to start`}
         </p>
         {build && (
-          <p className="mt-3 text-xs font-mono text-slate-300">
+          <p className="mt-6 text-lg font-mono text-slate-300">
             Your build: ATK {build.attack} · DEF {build.defense} · STA {build.stamina}
           </p>
         )}
-        <p className="mt-1 text-xs text-slate-500">The last player standing wins. Lose a duel and you are out.</p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-4 text-base text-slate-500">The last player standing wins. Lose a duel and you are out.</p>
+        <p className="mt-2 text-base text-slate-500">
           Keep this tab open and visible. If it sits in the background you may be removed from the queue.
         </p>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-rose-400">
+          <p role="alert" className="mt-4 text-base text-rose-400">
             {error}
           </p>
         )}
-        <div className="mt-5 flex items-center justify-center gap-2">
+        <div className="mt-8 flex items-center justify-center gap-3">
           <button
             type="button"
             onClick={onChangeBuild}
             disabled={leaving}
-            className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 text-sm border border-slate-600 cursor-pointer"
+            className="px-5 py-3 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 text-base border border-slate-600 cursor-pointer"
           >
             Change build
           </button>
@@ -92,7 +92,7 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
             type="button"
             onClick={() => void leave()}
             disabled={leaving}
-            className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 text-sm border border-slate-600 cursor-pointer"
+            className="px-5 py-3 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-100 text-base border border-slate-600 cursor-pointer"
           >
             {leaving ? "Leaving..." : "Leave queue"}
           </button>
@@ -100,7 +100,7 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
         <button
           type="button"
           onClick={onSignOut}
-          className="mt-4 text-sm text-slate-400 hover:text-slate-200 cursor-pointer"
+          className="mt-6 text-base text-slate-400 hover:text-slate-200 cursor-pointer"
         >
           Sign out
         </button>

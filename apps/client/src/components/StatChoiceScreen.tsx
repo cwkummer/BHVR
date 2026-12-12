@@ -52,17 +52,17 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-slate-950 flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="stat-title"
-        className="bg-slate-900 border border-amber-400/50 rounded-xl p-6 w-full max-w-lg text-white shadow-2xl"
+        className="bg-slate-900 border border-amber-400/50 rounded-xl p-6 sm:p-10 w-full max-w-5xl max-h-full overflow-y-auto text-white shadow-2xl"
       >
-        <h2 id="stat-title" className="text-xl font-bold text-amber-400">
+        <h2 id="stat-title" className="text-3xl font-bold text-amber-400">
           {onCancel ? "Change your build" : "Choose your build"}
         </h2>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-2 text-base text-slate-400">
           This build is for this game only; you choose again next time. Stamina sets your health and damage reduction.
         </p>
         {notice && (
@@ -74,7 +74,11 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
           </p>
         )}
         {username !== undefined && onRename && <NameEditor username={username} onRename={onRename} />}
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Builds">
+        <div
+          className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"
+          role="radiogroup"
+          aria-label="Builds"
+        >
           {builds.map((b, i) => (
             // biome-ignore lint/a11y/useSemanticElements: a card-style radio built from a button inside a radiogroup is valid ARIA
             <button
@@ -83,28 +87,28 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
               role="radio"
               aria-checked={selected === i}
               onClick={() => setSelected(i)}
-              className={`text-left rounded-lg border p-3 cursor-pointer ${selected === i ? "border-amber-400 bg-slate-800" : "border-slate-700 bg-slate-900 hover:bg-slate-800"}`}
+              className={`text-left rounded-lg border p-5 cursor-pointer ${selected === i ? "border-amber-400 bg-slate-800" : "border-slate-700 bg-slate-900 hover:bg-slate-800"}`}
             >
-              <div className="font-mono text-sm">
+              <div className="font-mono text-lg">
                 ATK {b.attack} · DEF {b.defense} · STA {b.stamina}
               </div>
-              <div className="text-xs text-slate-400 mt-1">
+              <div className="text-sm text-slate-400 mt-2">
                 HP {hp(b.stamina)} · Damage reduction {dr(b.stamina)}
               </div>
             </button>
           ))}
         </div>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-rose-400">
+          <p role="alert" className="mt-4 text-base text-rose-400">
             {error}
           </p>
         )}
-        <div className="mt-5 flex items-center justify-between">
+        <div className="mt-8 flex items-center justify-between">
           {onCancel ? (
             <button
               type="button"
               onClick={onCancel}
-              className="text-sm text-slate-400 hover:text-slate-200 cursor-pointer"
+              className="text-base text-slate-400 hover:text-slate-200 cursor-pointer"
             >
               Back to lobby
             </button>
@@ -112,7 +116,7 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
             <button
               type="button"
               onClick={onSignOut}
-              className="text-sm text-slate-400 hover:text-slate-200 cursor-pointer"
+              className="text-base text-slate-400 hover:text-slate-200 cursor-pointer"
             >
               Sign out
             </button>
@@ -121,7 +125,7 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
             type="button"
             disabled={!build || busy}
             onClick={() => void confirm()}
-            className="py-2 px-6 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-sm cursor-pointer"
+            className="py-3 px-8 rounded bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-base cursor-pointer"
           >
             {busy ? (onCancel ? "Saving..." : "Joining...") : onCancel ? "Save build" : "Join lobby"}
           </button>
