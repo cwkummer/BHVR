@@ -263,3 +263,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** the dev Worker is deployed at `bhvr-rpg-game.cwkummer.workers.dev` with its secrets set and its origin on the Google OAuth client; prod is not set up yet. After a deploy, run the smoke test in the README. When Cloudflare answers with error 971, wait out the full `Retry-After` time and rerun `deploy:dev`; do not skip its migration step to get around it.
 - **Why:** a two-account sign-in and a full match confirmed the deployment end to end. A retry inside the `Retry-After` window failed with the same error, and skipping migrations would bypass the guarantee that the schema is current before code that needs it goes live.
 - **Where:** `README.md` (Deployment), `docs/troubleshooting.md`.
+
+### Durable Object locations come from Cloudflare's analytics
+
+- **Date:** 2026-12-12.
+- **Decision:** `bun run cf:do-locations` (`scripts/do-locations.sh`) reports where deployed Durable Objects ran by reading `coloCode` from Cloudflare's GraphQL analytics (`durableObjectsPeriodicGroups`). The Worker has no location endpoint of its own.
+- **Why:** Cloudflare does not otherwise show which data center holds a Durable Object, and the analytics answer needs no code change or deploy. The first check confirmed the location hint in a real deployment: the North America `Lobby` ran in `DEN` and a match `GameRoom` in `SJC`.
+- **Where:** `scripts/do-locations.sh`, `package.json`, `README.md` (Deployment: Where it runs).

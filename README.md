@@ -263,7 +263,8 @@ shared/
   duel-playback.ts           pure helpers for showing a duel: HP after rounds, the round timer
   username.ts                the naming rules (server enforces, client gives feedback)
 biome/                       lint rules that ban direct Cloudflare storage and D1 calls
-scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forward main; see docs/ci-scripts.md)
+scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forward main; see docs/ci-scripts.md),
+                             do-locations.sh (where deployed Durable Objects run)
 docs/                        the detailed documentation (see the table at the top)
 .github/workflows/ci.yml     lint, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
 ```
@@ -499,12 +500,31 @@ curl -X POST -H 'content-type: application/json' -d '{"idToken":"a.b.c"}' \
 Then sign in with two Google accounts in two browser profiles and play a match: this is the only check of
 the real Google sign-in.
 
+### Where it runs
+
+- **Worker:** in the Cloudflare data center nearest each request, so it differs per player. To see yours, open
+  https://bhvr-rpg-game.cwkummer.workers.dev/cdn-cgi/trace (dev; prod is the same path on its own URL) and read
+  `colo=`, an airport code such as `SJC`. The suffix of the `cf-ray` response header shows the same code.
+- **Durable Objects:** each `Lobby` and `GameRoom` lives in one data center, chosen when it is first created, near
+  its continent's location hint. To see where they ran (read only, from Cloudflare's analytics):
+
+  ```sh
+  CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:do-locations      # last 7 days
+  CLOUDFLARE_ACCOUNT_ID=<account id> bun run cf:do-locations 30   # last 30 days
+  ```
+
+  It needs `CLOUDFLARE_API_TOKEN` and `jq`, and prints each object's class, name (the region for a `Lobby`, the match
+  for a `GameRoom`), data center and first and last hour seen. Analytics keep a limited history, so objects idle for
+  long may not appear. The first dev run showed the North America `Lobby` in `DEN` and a match `GameRoom` in `SJC`.
+- **D1:** dev is in WNAM (western North America); Cloudflare does not name the data center.
+
 ---
 
 ## Status and known limitations
 
-- **Not yet tested:** a real Cloudflare deployment (continent routing and Durable Object location hints have only
-  run locally), real Google sign-in, and a real D1 outage. These are covered by mocks and local simulations only.
+- **Not yet tested:** continent routing and Durable Object location hints outside North America (the dev deployment
+  has only had North American players), a prod deployment, and a real D1 outage. These are covered by mocks and local
+  simulations only.
 - **Gameplay:** there are no rewards, and gear doesn't change yet (gear bonuses are stored, all 0). Any two players in a building
   battle automatically, without a consent step. Players start in buildings spread evenly across the map. While a player is away (up to the
   forfeit limit) their character stays on the map and can be fought.
