@@ -242,3 +242,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `ci:watch` and `ci:ship` read the repository from `repository` in `package.json` (`github:owner/name`), then fall back to the `origin` remote. `REPO=owner/name` still overrides both. Renaming the repository means updating that field.
 - **Why:** a recreated checkout brought back the old `origin` URL after the rename, and every request through it failed. The name in `package.json` is committed with the code, so it cannot drift per checkout.
 - **Where:** `package.json`, `scripts/ci-watch.sh`, `scripts/ship-main.sh`, `docs/ci-scripts.md`, `docs/troubleshooting.md`.
+
+### Wrangler authenticates with CLOUDFLARE_API_TOKEN, not a proxy-injected header
+
+- **Date:** 2026-12-12.
+- **Decision:** deploys authenticate wrangler with `CLOUDFLARE_API_TOKEN` (and pick the account with `CLOUDFLARE_ACCOUNT_ID`). Do not deploy through a proxy that injects its own `Authorization` header for `api.cloudflare.com`.
+- **Why:** the first dev deploy failed with 401 at the asset upload. The proxy's header replaced the short-lived upload token wrangler sends for that step. With the injection removed and the token in the environment, the same deploy succeeded.
+- **Where:** `README.md` (Deployment), `docs/troubleshooting.md`.

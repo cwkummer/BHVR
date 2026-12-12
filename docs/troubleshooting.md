@@ -34,6 +34,12 @@ Problems you may meet while setting up or running the project locally, and what 
 
 **`bun run lint` fails on a storage or D1 call.** Direct Cloudflare storage and D1 calls are banned outside `apps/server/src/cf-async.ts`, so a forgotten `await` is caught. Use its helpers, and wrap Drizzle D1 queries in `d1Query` (see "Async Cloudflare calls" in the [README](../README.md#async-cloudflare-calls)).
 
+## Deploying
+
+**`deploy:dev` stops at typecheck with `Cannot find type definition file for '@cloudflare/workers-types'`.** Dependencies are not installed. Run `bun install --frozen-lockfile` and deploy again.
+
+**`wrangler deploy` fails at "Starting asset upload" with `401 Unauthorized` on `.../workers/assets/upload`.** The asset upload does not use your API token: wrangler gets a short-lived upload token from Cloudflare and sends that instead. A proxy or gateway that adds its own `Authorization` header to every `api.cloudflare.com` request replaces the upload token, and Cloudflare rejects it. Turn off that injection and authenticate wrangler with `CLOUDFLARE_API_TOKEN` in the environment. Every other wrangler call can work through such a proxy, so only the asset upload fails.
+
 ## CI scripts
 
 **`ci:watch` or `ci:ship` prints "GitHub request for <repo> failed" and exits 1.** The script could not get an answer from the GitHub API three times in a row; the line after it is `gh`'s own message. If the message says the repository was renamed or transferred, update `repository` in `package.json` to the new name, or set `REPO=owner/name` for one run. Pushing and fetching may still need `git remote set-url origin https://github.com/<owner>/<new-name>`. Otherwise check `gh auth status`. A checkout that is restored or recreated can bring back the old `origin` URL, so look at `git remote -v` when this appears after a rename.

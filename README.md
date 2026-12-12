@@ -459,7 +459,19 @@ bun run deploy:prod   # same, plus integration tests, against prod
 bun run preview:prod  # build and run locally with the prod config
 ```
 
-The client is built into `apps/client/dist` and served by the same Worker, so one deploy ships both.
+The client is built into `apps/client/dist` and served by the same Worker, so one deploy ships both. The dev
+Worker is served at https://bhvr-rpg-game.cwkummer.workers.dev.
+
+Run `bun install` first in a fresh checkout. Wrangler authenticates with `CLOUDFLARE_API_TOKEN` (or
+`wrangler login` on a desktop), and `CLOUDFLARE_ACCOUNT_ID` picks the account. Pass `VITE_GOOGLE_CLIENT_ID` on the
+same command line so the client build includes it:
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=<account id> VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com bun run deploy:dev
+```
+
+Deploy from a network that passes wrangler's own `Authorization` header through unchanged; see "Deploying" in
+[docs/troubleshooting.md](docs/troubleshooting.md#deploying).
 
 ---
 
