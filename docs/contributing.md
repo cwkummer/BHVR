@@ -75,6 +75,8 @@ A new contributor, or a tool that commits for the repository (such as GitHub's w
 the check has to be rewritten with the right identity (`git commit --amend --reset-author` for the last unpushed
 commit); rewriting pushed history needs the owner's agreement.
 
+Commits are not signed, so GitHub shows them as "Unverified"; this is accepted for now (see [decisions.md](decisions.md)).
+
 ## Remote systems
 
 Deploys (`bun run deploy:dev`, `bun run deploy:prod`) and remote migrations (`bun run db:migrate:dev`, `bun run db:migrate:prod`) change shared systems: agree before running one. Dry runs and local migrations (`bun run db:migrate:local`) are safe at any time.

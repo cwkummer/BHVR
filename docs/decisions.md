@@ -285,3 +285,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `ci:watch <sha> [branch]` takes an optional branch and then watches only that branch's newest workflow run of the commit (matched by its check suite). `ci:ship` uses it with `main` after pushing `main`.
 - **Why:** after a force-push put a commit already green on `bhvr-dev` onto `main`, `ci:watch` reported the finished branch jobs at once instead of waiting for the `main` run, because check runs for a commit span every branch.
 - **Where:** `scripts/ci-watch.sh`, `scripts/ship-main.sh`, `docs/ci-scripts.md`, `package.json`.
+
+### Unsigned commits are accepted for now
+
+- **Date:** 2026-12-12.
+- **Decision:** commits are not signed, and GitHub shows them as "Unverified". This is accepted for now. Identity is enforced by the `ALLOWED_COMMIT_EMAILS` check in CI instead.
+- **Why:** signing needs a key set up on every machine that commits, including cloud checkouts. The label does not affect CI or fast-forwarding `main`.
+- **Rejected for now:** commit signing (SSH or GPG) with "Require signed commits" on the branches. Revisit if the repository gains other contributors or needs verified provenance.
+- **Where:** `docs/contributing.md` (Commit identity).
