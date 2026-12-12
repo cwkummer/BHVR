@@ -683,7 +683,7 @@ export class GameRoom extends DurableObject<Env> {
 
     this.ctx.storage.transactionSync(() => {
       insertBattle(this.sql, battle);
-      for (const id of [p1.id, p2.id]) setBattle(this.sql, this.rosterCache, id, battle.id);
+      for (const id of [p1.id, p2.id]) setBattle(this.rosterCache, id, battle.id);
     });
 
     for (const id of [p1.id, p2.id]) {

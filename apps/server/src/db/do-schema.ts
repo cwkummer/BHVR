@@ -58,8 +58,6 @@ export const roster = sqliteTable("roster", {
   arrivesAt: integer("arrives_at").notNull().default(0),
   // Hit points in half-points: they start at the maximum and carry from duel to duel (they never regenerate).
   hpHalf: integer("hp_half").notNull().default(0),
-  // The duel the player is in, if any.
-  battleId: text("battle_id"),
 });
 
 export const battles = sqliteTable("battles", {
@@ -84,5 +82,10 @@ export const battles = sqliteTable("battles", {
 });
 
 export type MatchStateRow = typeof matchState.$inferSelect;
-export type RosterRow = typeof roster.$inferSelect;
+/**
+ * A roster row as the room uses it: the stored columns, and the duel the player is in, if any. The duel is not stored
+ * on the roster (that would be one more row written for each fighter at the start of every duel): the battles table
+ * already names both fighters, and `room/queries.ts` reads it from there.
+ */
+export type RosterRow = typeof roster.$inferSelect & { battleId: string | null };
 export type BattleRow = typeof battles.$inferSelect;

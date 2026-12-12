@@ -22,6 +22,13 @@
       "when": 1797081806318,
       "tag": "0002_lying_elektra",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797083676523,
+      "tag": "0003_sleepy_nova",
+      "breakpoints": true
     }
   ]
 }

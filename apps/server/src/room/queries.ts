@@ -12,8 +12,9 @@ import type { RosterCache } from "./roster-cache";
 
 type Row = Record<string, SqlStorageValue>;
 
+// The roster's columns, and the active duel each player is in, taken from the battles table (the roster does not store it).
 const ROSTER_COLUMNS =
-  "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, battle_id";
+  "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
 
 export const ROSTER_SQL = {
   allRows: `SELECT ${ROSTER_COLUMNS} FROM roster`,
@@ -28,9 +29,8 @@ export const WRITE_SQL = {
   startTrip: "UPDATE roster SET travel_to = ?, departed_at = ?, arrives_at = ? WHERE player_id = ?",
   completeArrival: "UPDATE roster SET building_id = ?, travel_to = NULL, arrived_at = ? WHERE player_id = ?",
   markAbsent: "UPDATE roster SET absent_since = ? WHERE player_id = ? AND absent_since IS NULL AND place IS NULL",
-  setBattle: "UPDATE roster SET battle_id = ? WHERE player_id = ?",
-  leaveDuel: "UPDATE roster SET battle_id = NULL, hp_half = ? WHERE player_id = ?",
-  eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, battle_id = NULL, travel_to = NULL WHERE player_id = ?",
+  leaveDuel: "UPDATE roster SET hp_half = ? WHERE player_id = ?",
+  eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL WHERE player_id = ?",
   insertBattle:
     "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   setAction1: "UPDATE battles SET action1 = ? WHERE id = ?",
@@ -179,13 +179,15 @@ export const markAbsent = (sql: SqlStorage, cache: RosterCache, playerId: string
   if (row && row.absentSince === null && row.place === null) cache.patch(playerId, { absentSince: now });
 };
 
-/** Marks a player as being in a duel. */
-export const setBattle = (sql: SqlStorage, cache: RosterCache, playerId: string, battleId: string) => {
-  run(sql, WRITE_SQL.setBattle, battleId, playerId);
+/**
+ * Marks a player as being in a duel, in the cache only: the duel's row (`insertBattle`) is what stores it, and a
+ * roster row read later takes its duel from there.
+ */
+export const setBattle = (cache: RosterCache, playerId: string, battleId: string) => {
   cache.patch(playerId, { battleId });
 };
 
-/** Takes a player out of their duel and keeps the hit points they have left. */
+/** Takes a player out of their duel and keeps the hit points they have left (delete the duel's row too). */
 export const leaveDuel = (sql: SqlStorage, cache: RosterCache, playerId: string, hpHalf: number) => {
   run(sql, WRITE_SQL.leaveDuel, hpHalf, playerId);
   cache.patch(playerId, { battleId: null, hpHalf });

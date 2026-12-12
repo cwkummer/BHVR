@@ -287,7 +287,8 @@ const whereabouts = (stub: DurableObjectStub<GameRoom>) =>
     players: (
       state.storage.sql
         .exec(
-          "SELECT player_id AS id, building_id AS building, travel_to AS travelTo, arrives_at AS arrivesAt, arrived_at AS arrivedAt, battle_id AS battleId, hp_half AS hp FROM roster ORDER BY player_id",
+          // A player's duel is not stored on the roster: it is the active duel in the battles table that names them.
+          "SELECT player_id AS id, building_id AS building, travel_to AS travelTo, arrives_at AS arrivesAt, arrived_at AS arrivedAt, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id)) AS battleId, hp_half AS hp FROM roster ORDER BY player_id",
         )
         .toArray() as Placed[]
     ).map((p) => ({ ...p })),
@@ -335,13 +336,19 @@ describe("where players start", () => {
 });
 
 describe("recovery of duel references", () => {
-  test("a room that comes back clears a duel reference whose duel is gone", async () => {
+  test("a room that comes back leaves nobody in a duel whose row is gone", async () => {
     const { stub } = await newMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
     await runInDurableObject(stub, (_room, state) => {
-      state.storage.sql.exec("UPDATE roster SET battle_id = 'gone' WHERE player_id = 'a'");
+      state.storage.sql.exec("DELETE FROM battles");
     });
     await evictDurableObject(stub);
     expect((await whereabouts(stub)).players.map((p) => p.battleId)).toEqual([null, null, null]);
+    // And the room itself, reading its roster afresh, agrees: a is free to travel again.
+    const a = await runInDurableObject(stub, (room) => (room as unknown as Internals).rosterRow("a"));
+    expect(a).toMatchObject({ battleId: null });
   });
 
   test("a duel whose fighter is no longer in the match is dropped, and the other fighter freed", async () => {

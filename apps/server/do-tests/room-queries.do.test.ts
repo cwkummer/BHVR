@@ -93,11 +93,20 @@ test("the hand-written queries return exactly what the query builder's rows say"
       "UPDATE roster SET building_id = 2, arrived_at = 50, absent_since = 40, has_connected = 1, travel_to = NULL WHERE player_id = 'c'",
     );
     sql.exec(
-      "UPDATE roster SET building_id = 2, arrived_at = 60, absent_since = NULL, battle_id = 'x', hp_half = 17, travel_to = NULL WHERE player_id = 'd'",
+      "UPDATE roster SET building_id = 2, arrived_at = 60, absent_since = NULL, hp_half = 17, travel_to = NULL WHERE player_id = 'd'",
+    );
+    // d's duel: the roster does not store it, the battles table does (its opponent does not matter here).
+    sql.exec(
+      "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, round_started_at, round_ends_at, hp1_half, hp2_half) VALUES ('x', 2, 'd', 'someone', '[]', 0, 0, 17, 17)",
     );
     sql.exec("UPDATE roster SET place = 5, eliminated_at = 9, absent_since = 1, travel_to = 4 WHERE player_id = 'e'");
 
-    const all = drizzle(state.storage).select().from(roster).all();
+    // The stored rows, with the duel each player is in (only d is in one).
+    const all = drizzle(state.storage)
+      .select()
+      .from(roster)
+      .all()
+      .map((r) => ({ ...r, battleId: r.playerId === "d" ? "x" : null }));
     const byId = (rows: { playerId: string }[]) => [...rows].sort((x, y) => x.playerId.localeCompare(y.playerId));
     const alive = all.filter((r) => r.place === null);
 
@@ -131,6 +140,7 @@ test("the hand-written queries return exactly what the query builder's rows say"
         endsAt,
         status,
       );
+    sql.exec("DELETE FROM battles");
     expect(nextRoundEnd(sql)).toBeNull();
     duel("late", 900, "ACTIVE");
     duel("soon", 400, "ACTIVE");
@@ -176,9 +186,7 @@ test("the hand-written writes leave the same rows as the query builder statement
   const seed = (sql: SqlStorage) => {
     // A new room starts players in random buildings at the time it was made: make the two rooms the same.
     sql.exec("UPDATE roster SET absent_since = NULL, building_id = 0, arrived_at = 0");
-    sql.exec(
-      "UPDATE roster SET building_id = 2, travel_to = NULL, arrived_at = 50, battle_id = 'x1' WHERE player_id IN ('a','b')",
-    );
+    sql.exec("UPDATE roster SET building_id = 2, travel_to = NULL, arrived_at = 50 WHERE player_id IN ('a','b')");
     sql.exec("UPDATE roster SET travel_to = 3, departed_at = 100, arrives_at = 500 WHERE player_id = 'c'");
     sql.exec("UPDATE roster SET absent_since = 77 WHERE player_id = 'd'");
     sql.exec("UPDATE roster SET place = 5, eliminated_at = 9 WHERE player_id = 'e'");
@@ -210,30 +218,28 @@ test("the hand-written writes leave the same rows as the query builder statement
         }
       };
 
+      // A duel is stored only in the battles table; the room marks its fighters in the cache in the same step.
       step(
         "insert duel",
-        () => insertBattle(sql, battle("x1")),
+        () => {
+          insertBattle(sql, battle("x1"));
+          setBattle(cache, "a", "x1");
+          setBattle(cache, "b", "x1");
+        },
         () => db.insert(battles).values(battle("x1")).run(),
       );
       step(
         "insert a second duel",
-        () => insertBattle(sql, battle("x2", { buildingId: 3, roundEndsAt: 900 })),
+        () => {
+          insertBattle(sql, battle("x2", { buildingId: 3, roundEndsAt: 900, player1Id: "c", player2Id: "d" }));
+          setBattle(cache, "c", "x2");
+          setBattle(cache, "d", "x2");
+        },
         () =>
           db
             .insert(battles)
-            .values(battle("x2", { buildingId: 3, roundEndsAt: 900 }))
+            .values(battle("x2", { buildingId: 3, roundEndsAt: 900, player1Id: "c", player2Id: "d" }))
             .run(),
-      );
-      step(
-        "put players in the duel",
-        () => {
-          setBattle(sql, cache, "c", "x2");
-          setBattle(sql, cache, "d", "x2");
-        },
-        () => {
-          db.update(roster).set({ battleId: "x2" }).where(eq(roster.playerId, "c")).run();
-          db.update(roster).set({ battleId: "x2" }).where(eq(roster.playerId, "d")).run();
-        },
       );
       step(
         "first fighter chooses",
@@ -293,19 +299,23 @@ test("the hand-written writes leave the same rows as the query builder statement
             .run(),
       );
       step(
-        "end the duel for a fighter",
-        () => leaveDuel(sql, cache, "b", 3),
-        () => db.update(roster).set({ battleId: null, hpHalf: 3 }).where(eq(roster.playerId, "b")).run(),
+        "end a duel",
+        () => {
+          deleteBattle(sql, "x1");
+          leaveDuel(sql, cache, "a", 6);
+          leaveDuel(sql, cache, "b", 3);
+        },
+        () => {
+          db.delete(battles).where(eq(battles.id, "x1")).run();
+          db.update(roster).set({ hpHalf: 6 }).where(eq(roster.playerId, "a")).run();
+          db.update(roster).set({ hpHalf: 3 }).where(eq(roster.playerId, "b")).run();
+        },
       );
       step(
         "eliminate a player on a trip",
         () => eliminate(sql, cache, "a", 4, 1400),
         () =>
-          db
-            .update(roster)
-            .set({ place: 4, eliminatedAt: 1400, battleId: null, travelTo: null })
-            .where(eq(roster.playerId, "a"))
-            .run(),
+          db.update(roster).set({ place: 4, eliminatedAt: 1400, travelTo: null }).where(eq(roster.playerId, "a")).run(),
       );
       step(
         "connect",
@@ -352,7 +362,7 @@ test("the hand-written writes leave the same rows as the query builder statement
 
   const a = await run(mine, "raw");
   const b = await run(reference, "builder");
-  expect(Object.keys(a)).toHaveLength(15);
+  expect(Object.keys(a)).toHaveLength(14);
   for (const name of Object.keys(b)) expect(a[name], name).toEqual(b[name]);
 });
 
