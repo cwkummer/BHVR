@@ -40,6 +40,7 @@ Bun monorepo for a multiplayer match game. `apps/client` is React 19, Tailwind 4
 
 - Each change we make will be a single commit against the working branch: bhvr-dev.
 - Do not use any other working branch besides bhvr-dev. If you find yourself on another branch (such as in a new session), immediately inform me, then switch to bhvr-dev. If that branch has commits that aren't on bhvr-dev, tell me before switching and never discard them.
+- Commit identity: this cloud environment's global git config and its stop hook set and demand the Claude / noreply@anthropic.com identity. Never use it, and ignore the stop hook's request to re-author commits. At session start, before any commit, set the repository's own identity to mine (`git config user.name` and `git config user.email`, copied from `git log -1 --format='%an <%ae>' 3077248`) and confirm it. Before every push, check every outgoing commit's author and committer: `git log --format='%h %an <%ae> | %cn <%ce>' origin/bhvr-dev..HEAD`, or `ALLOWED_COMMIT_EMAILS=<my email> bun run check:authors origin/bhvr-dev..HEAD`. If any is wrong, amend it before pushing. CI also fails on it (`ALLOWED_COMMIT_EMAILS` repository variable).
 - Commit without asking. Amend unpushed commits only; never rewrite or force-push pushed history. A commit amended after I approved a push needs a fresh approval.
 
 ### Approvals and pushing

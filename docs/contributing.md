@@ -45,6 +45,33 @@ The integration tests (about 2 minutes) and load tests (minutes to hours) are sl
 - The subject says what changed, in plain words. The body says why, when that is not obvious.
 - Never commit secrets (`.dev.vars`, `.env.local`, tokens) or details of private infrastructure.
 
+### Commit identity
+
+Every commit's author and committer email must be on the allowed list. Before your first commit in a new checkout,
+set the identity for this repository and check it, because a machine-wide git config (for example on a shared or
+cloud machine) may set someone else's:
+
+```sh
+git config user.name "<your name>"
+git config user.email "<an allowed email>"
+git config user.email   # confirm
+```
+
+CI enforces this: the first step of "Typecheck and unit tests" runs `scripts/check-authors.sh` over the whole history
+and fails on any author or committer email that is not in the `ALLOWED_COMMIT_EMAILS` repository variable (GitHub:
+Settings, Secrets and variables, Actions, Variables; emails separated by spaces or commas). The list lives there, not
+in the repository, so no address is committed. Because `main` only moves after a green branch CI, a commit with the
+wrong identity cannot reach `main`. To check before pushing:
+
+```sh
+ALLOWED_COMMIT_EMAILS="<allowed emails>" bun run check:authors origin/bhvr-dev..HEAD
+```
+
+A new contributor, or a tool that commits for the repository (such as GitHub's web editor, which commits as
+`noreply@github.com`, or a dependency-update bot), needs its email added to the variable first. A commit that fails
+the check has to be rewritten with the right identity (`git commit --amend --reset-author` for the last unpushed
+commit); rewriting pushed history needs the owner's agreement.
+
 ## Remote systems
 
 Deploys (`bun run deploy:dev`, `bun run deploy:prod`) and remote migrations (`bun run db:migrate:dev`, `bun run db:migrate:prod`) change shared systems: agree before running one. Dry runs and local migrations (`bun run db:migrate:local`) are safe at any time.

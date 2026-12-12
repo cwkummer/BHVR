@@ -270,3 +270,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `bun run cf:do-locations` (`scripts/do-locations.sh`) reports where deployed Durable Objects ran by reading `coloCode` from Cloudflare's GraphQL analytics (`durableObjectsPeriodicGroups`). The Worker has no location endpoint of its own.
 - **Why:** Cloudflare does not otherwise show which data center holds a Durable Object, and the analytics answer needs no code change or deploy. The first check confirmed the location hint in a real deployment: the North America `Lobby` ran in `DEN` and a match `GameRoom` in `SJC`.
 - **Where:** `scripts/do-locations.sh`, `package.json`, `README.md` (Deployment: Where it runs).
+
+### CI checks every commit's author and committer email
+
+- **Date:** 2026-12-12.
+- **Decision:** the "Typecheck and unit tests" job first runs `scripts/check-authors.sh` over the full history. It fails on any author or committer email not in the `ALLOWED_COMMIT_EMAILS` GitHub Actions repository variable. Contributors set their identity per repository (`git config user.name/user.email`) before their first commit. Three pushed commits made with a machine's default identity were rewritten with the owner's identity, and `bhvr-dev` and `main` were force-pushed once, with the owner's approval.
+- **Why:** a machine-wide git config set a different identity, and commits were pushed with it unnoticed. A per-repository setting is lost when a checkout is recreated, so CI is the backstop: `main` only moves after a green branch CI, so a wrong identity cannot reach it.
+- **Rejected:** a committed local git hook (not installed on clone, and it would have to name the allowed or banned addresses in the repository); committing the allowed list (it would publish the addresses).
+- **Where:** `scripts/check-authors.sh`, `.github/workflows/ci.yml`, `package.json`, `docs/contributing.md`, `README.md`.

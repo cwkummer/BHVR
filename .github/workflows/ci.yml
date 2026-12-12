@@ -1,4 +1,4 @@
-# Runs on every push: lint, typecheck + unit tests, the Durable Object tests (inside the Workers runtime, under
+# Runs on every push: a commit identity check, lint, typecheck + unit tests, the Durable Object tests (inside the Workers runtime, under
 # vitest), a client build and Worker dry runs (dev and prod), and the integration suite against a real local Worker, Durable Object and D1 (`wrangler dev`, no Cloudflare
 # account or secrets needed). Neither job is repeated on `main` for a commit that already passed it on a branch.
 #
@@ -47,8 +47,18 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Typecheck and unit tests already passed for ${{ github.sha }} on another branch; not repeating them."
           fi
+      # Full history, so the commit identity check below sees every commit.
       - if: steps.prior.outputs.skip != 'true'
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Every commit's author and committer email must be on the ALLOWED_COMMIT_EMAILS repository variable (kept out
+      # of the repository). Runs before anything else so a wrong identity fails fast and never reaches `main`.
+      - name: Check commit identities
+        if: steps.prior.outputs.skip != 'true'
+        env:
+          ALLOWED_COMMIT_EMAILS: ${{ vars.ALLOWED_COMMIT_EMAILS }}
+        run: sh scripts/check-authors.sh
       - if: steps.prior.outputs.skip != 'true'
         uses: oven-sh/setup-bun@v2
         with:
