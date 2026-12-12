@@ -438,14 +438,19 @@ There are two environments in `apps/server/wrangler.jsonc`: the default (dev, Wo
    another region later, so choose the region when you create it. A database id is not a secret, so it is
    committed. If you deploy to a different Cloudflare account, create `rpg-global-db-dev` there too and replace
    the dev id.
-2. **Set the Worker secrets** for each environment:
+2. **Set the Worker secrets** for each environment. Deploy the Worker first: `secret put` needs it to exist.
+   Generate `JWT_SECRET` and pipe it straight in, so it is never printed or saved:
 
    ```sh
-   bunx wrangler secret put JWT_SECRET
-   bunx wrangler secret put GOOGLE_CLIENT_ID
-   bunx wrangler secret put JWT_SECRET --env prod
+   openssl rand -base64 48 | tr -d '\n' | bunx wrangler secret put JWT_SECRET --env=""
+   bunx wrangler secret put GOOGLE_CLIENT_ID --env=""
+   openssl rand -base64 48 | tr -d '\n' | bunx wrangler secret put JWT_SECRET --env prod
    bunx wrangler secret put GOOGLE_CLIENT_ID --env prod
    ```
+
+   `--env=""` selects the default (dev) environment and silences wrangler's warning about multiple environments.
+   Changing `JWT_SECRET` later signs every player out. `bunx wrangler secret list --env=""` shows which secrets
+   are set, without their values.
 3. **Set `VITE_GOOGLE_CLIENT_ID`** in the environment where the client is built, and add each deployed origin to
    the Google OAuth client's authorized JavaScript origins.
 4. **Check the rate-limit `namespace_id`s** (1001 and 1002 for dev, 2001 and 2002 for prod) don't clash with
@@ -472,6 +477,27 @@ CLOUDFLARE_ACCOUNT_ID=<account id> VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercon
 
 Deploy from a network that passes wrangler's own `Authorization` header through unchanged; see "Deploying" in
 [docs/troubleshooting.md](docs/troubleshooting.md#deploying).
+
+### Environment status
+
+|                     | Dev                                                                 | Prod                              |
+| ------------------- | ------------------------------------------------------------------- | --------------------------------- |
+| Worker              | `bhvr-rpg-game`, live at https://bhvr-rpg-game.cwkummer.workers.dev | not deployed                      |
+| D1                  | `rpg-global-db-dev`, WNAM, migration `0000` applied                 | not created (id is a placeholder) |
+| Secrets             | `JWT_SECRET`, `GOOGLE_CLIENT_ID` set                                | none                              |
+| Google OAuth origin | listed                                                              | not listed                        |
+| Checked             | two Google accounts signed in and played a match                    |                                   |
+
+### Smoke test after a deploy
+
+```sh
+curl https://bhvr-rpg-game.cwkummer.workers.dev/api/health    # 200 {"ok":true,...}
+curl -X POST -H 'content-type: application/json' -d '{"idToken":"a.b.c"}' \
+  https://bhvr-rpg-game.cwkummer.workers.dev/api/auth/google  # 401, not 500: the secrets are readable
+```
+
+Then sign in with two Google accounts in two browser profiles and play a match: this is the only check of
+the real Google sign-in.
 
 ---
 

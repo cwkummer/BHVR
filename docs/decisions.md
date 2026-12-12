@@ -256,3 +256,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `apps/server/wrangler.jsonc` sets `workers_dev: true` and `preview_urls: false` at the top level and again in `env.prod`.
 - **Why:** wrangler warned that both were unset and defaulted to on. Neither environment has a custom domain, so `workers.dev` is the only URL and must stay on regardless of future defaults. Preview URLs would fail Google sign-in (unlisted origins) and write to the live D1 database. Prod switches `workers_dev` off once it has a custom domain.
 - **Where:** `apps/server/wrangler.jsonc`, `docs/configuration.md`.
+
+### The dev environment is live; deploys wait out Cloudflare throttling
+
+- **Date:** 2026-12-12.
+- **Decision:** the dev Worker is deployed at `bhvr-rpg-game.cwkummer.workers.dev` with its secrets set and its origin on the Google OAuth client; prod is not set up yet. After a deploy, run the smoke test in the README. When Cloudflare answers with error 971, wait out the full `Retry-After` time and rerun `deploy:dev`; do not skip its migration step to get around it.
+- **Why:** a two-account sign-in and a full match confirmed the deployment end to end. A retry inside the `Retry-After` window failed with the same error, and skipping migrations would bypass the guarantee that the schema is current before code that needs it goes live.
+- **Where:** `README.md` (Deployment), `docs/troubleshooting.md`.
