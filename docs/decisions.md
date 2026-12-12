@@ -249,3 +249,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** deploys authenticate wrangler with `CLOUDFLARE_API_TOKEN` (and pick the account with `CLOUDFLARE_ACCOUNT_ID`). Do not deploy through a proxy that injects its own `Authorization` header for `api.cloudflare.com`.
 - **Why:** the first dev deploy failed with 401 at the asset upload. The proxy's header replaced the short-lived upload token wrangler sends for that step. With the injection removed and the token in the environment, the same deploy succeeded.
 - **Where:** `README.md` (Deployment), `docs/troubleshooting.md`.
+
+### workers.dev on, preview URLs off, in both environments
+
+- **Date:** 2026-12-12.
+- **Decision:** `apps/server/wrangler.jsonc` sets `workers_dev: true` and `preview_urls: false` at the top level and again in `env.prod`.
+- **Why:** wrangler warned that both were unset and defaulted to on. Neither environment has a custom domain, so `workers.dev` is the only URL and must stay on regardless of future defaults. Preview URLs would fail Google sign-in (unlisted origins) and write to the live D1 database. Prod switches `workers_dev` off once it has a custom domain.
+- **Where:** `apps/server/wrangler.jsonc`, `docs/configuration.md`.

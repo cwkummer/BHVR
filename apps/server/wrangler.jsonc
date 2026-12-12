@@ -3,6 +3,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Default Worker name deployed to Cloudflare Workers.
   "name": "bhvr-rpg-game",
+  // Serve the Worker at bhvr-rpg-game.<subdomain>.workers.dev: there is no custom domain, so this is its only URL.
+  "workers_dev": true,
+  // No per-version preview URLs: Google sign-in rejects their origins and they would share the live D1 data.
+  "preview_urls": false,
   // Main Worker fetch and scheduled/DO export entry point.
   "main": "src/index.ts",
   // Workers runtime compatibility date. Changed by hand, never by a dependency update: it selects which runtime
@@ -47,6 +51,9 @@
   "env": {
     "prod": {
       "name": "bhvr-rpg-game-prod",
+      // Not inherited from the top level. Set workers_dev to false here once prod has a custom domain.
+      "workers_dev": true,
+      "preview_urls": false,
       "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
       "observability": {
         "enabled": true

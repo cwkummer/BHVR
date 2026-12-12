@@ -67,6 +67,10 @@ The other duel numbers (stat arrays, damage, hit points) are in `shared/duel-con
 
 Rate-limit bindings are not inherited by environments, so the `prod` section repeats them with its own `namespace_id`s. Both limiters fail open: if the limiter itself errors, the request is allowed.
 
+## URLs
+
+Both environments set `workers_dev: true` and `preview_urls: false`, each in its own section because environments do not inherit them. With no custom domain or route, the `workers.dev` address is the only URL: `bhvr-rpg-game.cwkummer.workers.dev` for dev and `bhvr-rpg-game-prod.cwkummer.workers.dev` for prod. Per-version preview URLs stay off: Google sign-in rejects origins that are not listed on the OAuth client, and a preview would use the live D1 database. When prod gets a custom domain, set its `workers_dev` to `false` so it has one address.
+
 ## Where the test settings come from
 
 The integration and load tests start the Worker with shortened timers, from `apps/server/integration/support/pace.ts`. The fast pace is a tenth of production with floors on timers that would break below them. When you add a timer to the server, give it a variable here, scale it in `paceAt` and pass it through `startServer`, or the tests will run it at production speed. The load-test settings (`LOAD_*`) are in [load-tests.md](load-tests.md).
