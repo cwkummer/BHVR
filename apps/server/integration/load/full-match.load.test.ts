@@ -27,7 +27,9 @@
  *   LOAD_TARGET    the https URL of a deployed Worker to play against instead of starting a local one (see
  *                  docs/load-tests.md). Needs LOAD_JWT_SECRET (that Worker's JWT_SECRET) and the bot users in its
  *                  D1 database (scripts/remote-bots.sh seed). It always plays at the production pace with the Worker's own
- *                  settings, and the checks and report lines that read the local Worker's database, logs or CPU are left out
+ *                  settings, and the checks and report lines that read the local Worker's database, logs or CPU are left out.
+ *                  People may join the bots' matches there (it is a shared Worker): they are placed once like the bots, and the
+ *                  report lists them, but the number of players per match, and who wins, are not checked
  *
  * The bots travel one step (80%) or two steps (20%) at a time, wait in each building for 1 to 2 s (one time in five) or 3 to 8 s,
  * fight (one choice in ten is Flee), and three of them drop their connection and come back (30 s into a match and 2 s later, at the fast pace; 5 minutes in and 20 s later, at the production pace). Five minutes into a match
@@ -86,6 +88,9 @@ const MAX_P95_LATE_MS = intEnv("LOAD_MAX_P95_MS", 1_000, 1, 600_000);
 /** Bots that drop their connection once and reconnect. */
 const DROPPERS = Math.min(3, PLAYERS - 1);
 const TRACE_ALL = process.env.LOAD_TRACE === "all";
+/** A deployed Worker is shared: people may queue while the bots do and be put in a bot match, which then has more players
+ * than the bots (a match can even be won by one of them). The checks and the report allow for that. */
+const OTHERS_MAY_JOIN = TARGET !== undefined;
 
 // The bot users seeded in a deployed Worker's D1 are named loadbot0, loadbot1… (scripts/remote-bots.sh).
 const users = botUsers(PLAYERS * TOTAL, TARGET ? "loadbot" : "load");
@@ -189,6 +194,7 @@ describe.skipIf(!enabled)(
           droppers: DROPPERS,
           traceAlive: TRACE_ALL ? PLAYERS : undefined,
           clients,
+          allowOthers: OTHERS_MAY_JOIN,
         });
         const { rooms, roomStart, roomAtCount, roomEnd, roomTrace } = run;
         const matchStart = run.startedAt;
@@ -225,11 +231,15 @@ describe.skipIf(!enabled)(
         clearInterval(lagTimer);
         const usage = usageLog?.stop() ?? null;
         const playedMs = Date.now() - matchStart;
-        expect([...rooms.values()].map((r) => r.length)).toEqual(Array(TOTAL).fill(PLAYERS));
+        // Every bot is in a match. With other players around a match may not hold a whole batch of bots, so only the total is known.
+        if (OTHERS_MAY_JOIN) expect([...rooms.values()].reduce((n, r) => n + r.length, 0)).toBe(PLAYERS * TOTAL);
+        else expect([...rooms.values()].map((r) => r.length)).toEqual(Array(TOTAL).fill(PLAYERS));
 
         // Every match produced one set of results, with every player placed once and a single winner. At real pace a
         // match usually runs to its time limit, and then every survivor shares first place.
-        const resultsByRoom = expectMatchesFinished(rooms, PLAYERS, ["last_standing", "time_limit"]);
+        const resultsByRoom = expectMatchesFinished(rooms, PLAYERS, ["last_standing", "time_limit"], OTHERS_MAY_JOIN);
+        const botIds = new Set(clients.map((c) => c.userId));
+        const others = resultsByRoom.flatMap((r) => r.placements).filter((p) => !botIds.has(p.playerId));
 
         // The room records each result in D1 and wipes itself (a deployed Worker's D1 is checked with
         // scripts/remote-bots.sh status instead).
@@ -361,6 +371,11 @@ describe.skipIf(!enabled)(
           `  time to play (all matches):   ${(playedMs / 1000).toFixed(1)} s`,
           `  games ended:                  ${milestones((x) => `${x.ended}`)}; first ended after ${(series.find((x) => x.ended > 0)?.seconds ?? 0).toFixed(0)} s`,
           `  players left per running game: ${milestones((x) => x.avgAlive.toFixed(1))}; average over the run ${(aliveSamples.reduce((a, x) => a + x.avgAlive, 0) / Math.max(1, aliveSamples.length)).toFixed(1)}, lowest ${Math.min(...aliveSamples.map((x) => x.avgAlive)).toFixed(1)}`,
+          ...(OTHERS_MAY_JOIN
+            ? [
+                `  other players in the bots' matches: ${others.length}${others.length === 0 ? "" : ` (${others.map((p) => `${p.username} placed ${p.place}`).join(", ")})`}`,
+              ]
+            : []),
           describeUsage(usage),
           `  messages received in total:   ${totalMessages} (${(totalMessages / clients.length).toFixed(0)} per player, ${(totalMessages / (playedMs / 1000)).toFixed(0)} per second)`,
           ...[...perType].sort((a, b) => b[1] - a[1]).map(([t, n]) => `    ${t.padEnd(16)} ${n}`),

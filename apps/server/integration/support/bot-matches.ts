@@ -69,6 +69,11 @@ export type BotMatchesOptions = {
   traceAlive?: number;
   /** Every client created is added here, so the caller can close them all. */
   clients: GameClient[];
+  /**
+   * Whether other players (people on a deployed Worker) may be in the bots' matches. A room is then running from the moment
+   * its first bot is in (the lobby only creates a match with its whole roster), and its roster may be larger than `players`.
+   */
+  allowOthers?: boolean;
 };
 
 /** The player counts whose time to the end of the game is recorded for each match. */
@@ -134,7 +139,7 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
     const members = rooms.get(c.roomId) ?? [];
     rooms.set(c.roomId, members);
     members.push(c);
-    if (members.length === o.players) roomStart.set(c.roomId, Date.now());
+    if (members.length === (o.allowOthers ? 1 : o.players)) roomStart.set(c.roomId, Date.now());
     await playBot(c, worlds.join(c), {
       pace: o.pace,
       seed: o.seed * 1000 + batch * 100 + i,
@@ -163,12 +168,15 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
       });
     }
   };
-  const running = () => [...rooms].filter(([id, m]) => m.length === o.players && !roomOver.has(id)).length;
+  // Whether all the bots a game is waiting for are in. With other players around the bots cannot know how many of them a
+  // room holds, but a room only exists once its whole roster is queued, so its first bot means it is running.
+  const complete = (members: GameClient[]) => (o.allowOthers ? members.length >= 1 : members.length === o.players);
+  const running = () => [...rooms].filter(([id, m]) => complete(m) && !roomOver.has(id)).length;
   const snapshot = (): BotMatchesSnapshot => {
     const n = running();
     let alive = 0;
     for (const [id, members] of rooms) {
-      if (roomOver.has(id) || members.length < o.players) continue;
+      if (roomOver.has(id) || !complete(members)) continue;
       // Players only drop out, and a player who is out hears no more, so the lowest count anyone has is the latest.
       alive += Math.min(...members.map((c) => c.playersAlive ?? o.players));
     }
@@ -182,7 +190,7 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
   };
   const watcher = setInterval(() => {
     for (const [id, members] of rooms) {
-      if (roomOver.has(id) || members.length < o.players) continue;
+      if (roomOver.has(id) || !complete(members)) continue;
       const left = Math.min(...members.map((c) => c.playersAlive ?? o.players));
       for (const [n, at] of roomAtCount) if (left <= n && !at.has(id)) at.set(id, Date.now());
       if (members.some((c) => c.gameOver)) {
@@ -211,11 +219,16 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
 /**
  * Checks that every match produced one set of results with every player placed once and a consistent winner, and that
  * the places players heard of match the results. `endings` lists how a match may end. Returns each match's results.
+ *
+ * With `allowOthers` (a deployed Worker, where people may join the bots' matches) the roster may be larger than `players`:
+ * every bot must still be placed exactly once, and the others must be placed once each too, but how many there are and
+ * whether one of them won is not checked.
  */
 export function expectMatchesFinished(
   rooms: Map<string, GameClient[]>,
   players: number,
   endings: MatchResults["endedBy"][],
+  allowOthers = false,
 ): MatchResults[] {
   const resultsByRoom: MatchResults[] = [];
   for (const [room, members] of rooms) {
@@ -224,8 +237,13 @@ export function expectMatchesFinished(
     const { results } = over;
     resultsByRoom.push(results);
     expect(endings).toContain(results.endedBy);
-    expect(results.placements).toHaveLength(players);
-    expect(new Set(results.placements.map((p) => p.playerId)).size).toBe(players);
+    const placed = results.placements.map((p) => p.playerId);
+    expect(new Set(placed).size, `match ${room}: every player is placed once`).toBe(placed.length);
+    if (allowOthers) {
+      for (const c of members) expect(placed, `match ${room}: ${c.userId} is placed`).toContain(c.userId);
+    } else {
+      expect(results.placements).toHaveLength(players);
+    }
     const firsts = results.placements.filter((p) => p.place === 1);
     if (results.endedBy === "last_standing") {
       expect(firsts).toHaveLength(1);

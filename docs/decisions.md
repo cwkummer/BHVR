@@ -181,6 +181,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** it exercises the absent timer, the liveness checks and reconnecting during a duel or a trip, at the proportion real play shows.
 - **Where:** `support/bot.ts` (`dropAtMs`, `reconnectDelayMs`).
 
+### Bot matches on a deployed Worker allow other players
+
+- **Date:** 2026-12-13.
+- **Decision:** when the load test plays against a deployed Worker (`LOAD_TARGET`), people may be in the bots' matches. `expectMatchesFinished` takes `allowOthers`: every bot must be placed exactly once and everyone else once too, but the roster size and the winner are not checked. `startBotMatches` takes `allowOthers` as well: a room counts as running from its first bot, because a match only exists once its whole roster has queued, and the bots in a room need not add up to a batch. The test then checks the bots' total across rooms instead of each room, and the report lists the other players and their places. A local run is as strict as before.
+- **Why:** the 9-bot match on dev on 2026-12-13 played to the end but failed the test, because the owner had joined the lobby and the results held 10 players, not 9. A deployed Worker is shared and its lobby cannot tell a bot from a person, so the test must not fail because of who else queued.
+- **Rejected:** a bot-only lobby on dev (it would need another Worker setting and a different lobby from the one being measured), and skipping the roster check on dev altogether (a bot missing from the results would then go unnoticed).
+- **Where:** `apps/server/integration/support/bot-matches.ts`, `apps/server/integration/load/full-match.load.test.ts`, `apps/server/src/__tests__/bot-matches.test.ts`, `docs/load-tests.md`.
+
 ## CI and releases
 
 ### The integration job is skipped on `main` for a commit that already passed

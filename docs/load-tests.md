@@ -183,6 +183,12 @@ Differences from a local run:
   travel steps and the 20-minute limit. Nothing from `LOAD_PACE`, `LOAD_TICK_MS` or `LOAD_BUILDINGS_PER_PLAYER` reaches it.
 - With fewer than 20 players a match starts when the 15 s countdown ends, with whoever has queued; the test then fails
   if not every bot made it into the match.
+- **People may join the bots' match.** The dev Worker is shared, and its lobby puts anyone who queues in the next match, so a
+  person can end up in a bot match (a 9-bot run on dev once had 10 players, because the owner joined). The test allows for
+  this: every bot must still be placed once, the bots' total across matches must be right, and everyone else in the results
+  is placed once too, but the number of players per match, and whether one of them wins, are not checked. The report lists
+  the other players and where they placed (`other players in the bots' matches`). A match's running time and a bot's
+  hunting also count them, as they are players. To keep people out, run when nobody else is playing.
 - The checks and report lines that read the local Worker's database, logs or CPU are left out (the finished-matches
   count, the rooms' own statistics, the D1 statement counts, the crash check and the usage log). Use
   `load:remote-bots status` and Cloudflare's analytics instead (`bun run cf:do-locations`).
