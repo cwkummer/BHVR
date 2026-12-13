@@ -2,7 +2,7 @@
  * Region codes and match ids, which the Worker router, the lobby and the room share.
  */
 import { describe, expect, test } from "bun:test";
-import { CONTINENTS, isContinent, newMatchId, parseMatchId } from "shared/shard-config";
+import { CONTINENTS, isContinent, newMatchId, parseMatchId, randomHex } from "shared/shard-config";
 import { MATCH_CONFIG, matchConfigFromEnv } from "../match-config";
 
 describe("isContinent", () => {
@@ -126,5 +126,13 @@ describe("matchConfigFromEnv", () => {
       alarmTickMs: 0,
       orderedStart: false,
     });
+  });
+});
+
+describe("randomHex", () => {
+  test("gives the asked number of lowercase hex digits, different each time", () => {
+    expect(randomHex(8)).toMatch(/^[0-9a-f]{8}$/);
+    expect(randomHex(12)).toMatch(/^[0-9a-f]{12}$/);
+    expect(randomHex(12)).not.toBe(randomHex(12));
   });
 });

@@ -18,7 +18,7 @@ import { d1Batch, d1Run, storageDeleteAlarm, storageGet, storagePut, storageSetA
 import type { Env } from "./index";
 import { matchConfigFromEnv } from "./match-config";
 import { logD1 } from "./match-stats";
-import type { PlayerDuelStats } from "./player-identity";
+import type { PlayerDuelStats, RosterPlayer } from "./player-identity";
 import { locationHintFor } from "./regions";
 
 /** A queued player who has not polled for this long has left. Clients poll every second. */
@@ -26,12 +26,15 @@ export const LOBBY_STALE_MS = 3_000;
 const START_RETRY_MS = 2_000;
 
 type QueueEntry = { userId: string; username: string; stats: PlayerDuelStats };
-type Pending = { matchId: string; players: (PlayerDuelStats & { id: string; username: string })[] };
+type Pending = { matchId: string; players: RosterPlayer[] };
 /** What the lobby answers a queued player: where it stands, and `matched` when this very call started their match. */
 export type LobbyReply = LobbyStatus & { matched?: true };
 type LobbyState = { region: Continent; queue: QueueEntry[]; startsAt: number | null; pending: Pending | null };
 
 export class Lobby extends DurableObject<Env> {
+  // The match settings: the defaults with this deployment's overrides (read once: the environment never changes while
+  // the object runs).
+  private readonly config = matchConfigFromEnv(this.env);
   private loaded: LobbyState | null = null;
   // When each queued player last asked. Kept in memory only: it changes on every poll, and saving it would write the
   // whole queue to storage once a second per player. After a restart a saved player with no record counts as just seen (see
@@ -170,11 +173,10 @@ export class Lobby extends DurableObject<Env> {
   }
 
   private status(state: LobbyState): LobbyStatus {
-    const config = matchConfigFromEnv(this.env);
     return {
       queued: state.queue.length,
-      minPlayers: config.minPlayers,
-      maxPlayers: config.maxPlayers,
+      minPlayers: this.config.minPlayers,
+      maxPlayers: this.config.maxPlayers,
       startsAt: state.startsAt,
       serverNow: Date.now(),
     };
@@ -185,22 +187,21 @@ export class Lobby extends DurableObject<Env> {
    * countdown and starts a match when it is due, then saves and arms the alarm for whatever happens next.
    */
   private async advance(state: LobbyState, now: number): Promise<void> {
-    const config = matchConfigFromEnv(this.env);
     let retry = false;
 
     if (state.pending && !(await this.commit(state))) retry = true;
 
     while (!retry) {
       state.queue = state.queue.filter((e) => now - this.seenAt(e, now) <= LOBBY_STALE_MS);
-      if (state.queue.length < config.minPlayers) {
+      if (state.queue.length < this.config.minPlayers) {
         state.startsAt = null;
         break;
       }
-      state.startsAt ??= now + config.startWaitSeconds * 1000;
-      if (state.queue.length < config.maxPlayers && now < state.startsAt) break;
+      state.startsAt ??= now + this.config.startWaitSeconds * 1000;
+      if (state.queue.length < this.config.maxPlayers && now < state.startsAt) break;
 
-      const chosen = state.queue.slice(0, config.maxPlayers);
-      state.queue = state.queue.slice(config.maxPlayers);
+      const chosen = state.queue.slice(0, this.config.maxPlayers);
+      state.queue = state.queue.slice(this.config.maxPlayers);
       state.startsAt = null;
       state.pending = {
         matchId: newMatchId(state.region),
@@ -242,7 +243,6 @@ export class Lobby extends DurableObject<Env> {
   private async commit(state: LobbyState): Promise<boolean> {
     const pending = state.pending;
     if (!pending) return true;
-    const config = matchConfigFromEnv(this.env);
     try {
       await this.refreshNames(pending);
       const room = this.env.GAME_ROOM.get(this.env.GAME_ROOM.idFromName(pending.matchId), {
@@ -252,7 +252,7 @@ export class Lobby extends DurableObject<Env> {
         matchId: pending.matchId,
         region: state.region,
         players: pending.players,
-        maxMinutes: config.maxMinutes,
+        maxMinutes: this.config.maxMinutes,
       });
       const statements = [
         {

@@ -118,6 +118,23 @@ export function pickUpFromBuilding(
   return { taken, carry: now };
 }
 
+/**
+ * The half-points a heal of `kind` restores to a fighter missing `missingHalf`: its dice (`HEAL_DICE`, whole hit points)
+ * rolled, doubled, and never more than is missing. Call only for a heal, and only when something is missing (a heal at
+ * full health is refused and keeps the item, so no dice are rolled).
+ */
+export function rollHealHalf(
+  kind: ConsumableKind,
+  missingHalf: number,
+  rng: ItemRandom,
+  config: ItemConfig = ITEM_CONFIG,
+): number {
+  const dice = config.HEAL_DICE[kind] ?? 0;
+  let points = 0;
+  for (let i = 0; i < dice; i++) points += 1 + rng.nextInt(config.HEAL_DIE_SIDES);
+  return Math.min(missingHalf, 2 * points);
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Looting a defeated player
 // ---------------------------------------------------------------------------------------------------------

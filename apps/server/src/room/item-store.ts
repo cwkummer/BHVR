@@ -53,11 +53,6 @@ export class ItemStore {
     return [...this.all().values()].filter((i) => i.ownerId === playerId);
   }
 
-  /** One item by id. */
-  get(id: number): ItemRow | undefined {
-    return this.all().get(id);
-  }
-
   /** Writes the loot of a new match (call once, when the room is created). */
   insertAll(items: readonly ItemRow[]): void {
     for (let i = 0; i < items.length; i += ROWS_PER_INSERT) {

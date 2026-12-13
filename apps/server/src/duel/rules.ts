@@ -1,7 +1,6 @@
 /**
  * One-on-one duel rules: derived stats, attack resolution and combat rounds. Pure functions with no
- * storage or sockets, like `combat.ts`; all randomness comes from an injected
- * `RandomSource` and all numbers from `DuelConfig`.
+ * storage or sockets; all randomness comes from an injected `RandomSource` and all numbers from `DuelConfig`.
  *
  * Hit points and damage are whole **half-points** (`hpHalf = HP × 2`), because damage reduction can be
  * fractional (Stamina 3 gives DR 0.5). No floating point is used in the rules; `hpForDisplay` converts back.
@@ -10,12 +9,11 @@
  */
 
 import { isValidStatArray, statArrays } from "shared/duel-config";
+import type { DuelAction } from "shared/protocol";
 import { type CoreStats, DUEL_CONFIG, type DuelConfig } from "./config";
+import type { RandomSource } from "./random";
 
 export { isValidStatArray, statArrays };
-
-import type { DuelAction } from "shared/protocol";
-import type { RandomSource } from "./random";
 
 /** A character's combat stats. Attack, Defense and Stamina are a permutation of one of `STAT_ARRAYS`. */
 export type DuelStats = {

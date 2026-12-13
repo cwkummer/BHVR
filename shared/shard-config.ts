@@ -18,10 +18,15 @@ export function isContinent(value: string): value is Continent {
 /** Number of random hex digits in a match id. */
 export const MATCH_ID_HEX_LENGTH = 12;
 
+/** `length` random lowercase hex digits (an even number), from `crypto.getRandomValues`. */
+export function randomHex(length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length / 2));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** A fresh match id for `continent` (random, so it cannot be guessed or collide in practice). */
 export function newMatchId(continent: Continent): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(MATCH_ID_HEX_LENGTH / 2));
-  return `${continent}-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  return `${continent}-${randomHex(MATCH_ID_HEX_LENGTH)}`;
 }
 
 /** Parses a match id into its region, or returns null for anything that is not a well-formed match id. */

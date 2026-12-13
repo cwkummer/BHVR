@@ -22,7 +22,6 @@ export type ConsumableKind = (typeof CONSUMABLE_KINDS)[number];
 export const ITEM_KINDS = [...GEAR_KINDS, ...CONSUMABLE_KINDS] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
-export const isGearKind = (kind: string): kind is GearKind => (GEAR_KINDS as readonly string[]).includes(kind);
 export const isConsumableKind = (kind: string): kind is ConsumableKind =>
   (CONSUMABLE_KINDS as readonly string[]).includes(kind);
 

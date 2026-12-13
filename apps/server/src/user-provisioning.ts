@@ -9,6 +9,7 @@
 
 import { eq } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
+import { randomHex } from "shared/shard-config";
 import { USERNAME_MAX_LENGTH } from "shared/username";
 import { d1Query } from "./cf-async";
 import { type UserProfile, users } from "./db/d1-schema";
@@ -44,8 +45,7 @@ export type UserStore = {
 
 /** Eight random lowercase hex characters. */
 export function randomHexSuffix(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(SUFFIX_HEX_LENGTH / 2));
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return randomHex(SUFFIX_HEX_LENGTH);
 }
 
 /**

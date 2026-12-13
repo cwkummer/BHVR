@@ -13,7 +13,9 @@
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 20;
 
-const ALLOWED = /^[\p{L}\p{M}\p{Nd} _.'-]+$/u;
+/** One character a name may contain. */
+const ALLOWED_CHAR = /[\p{L}\p{M}\p{Nd} _.'-]/u;
+const ALLOWED = new RegExp(`^${ALLOWED_CHAR.source}+$`, "u");
 const EDGE = /^[\p{L}\p{Nd}]/u;
 const EDGE_END = /[\p{L}\p{M}\p{Nd}]$/u;
 
@@ -52,7 +54,7 @@ export function checkUsername(raw: unknown): UsernameResult {
 export function usernameFromGoogleName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const kept = Array.from(tidyUsername(raw))
-    .map((ch) => (/[\p{L}\p{M}\p{Nd} _.'-]/u.test(ch) ? ch : " "))
+    .map((ch) => (ALLOWED_CHAR.test(ch) ? ch : " "))
     .join("");
   const cut = Array.from(tidyUsername(kept)).slice(0, USERNAME_MAX_LENGTH).join("");
   // Cutting may leave punctuation or a space at the end; take it off, and anything awkward at the start.

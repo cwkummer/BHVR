@@ -34,6 +34,37 @@ export function duelConfigFromEnv(
   };
 }
 
+/** What the consumables used this round do to it, per fighter: haste strikes first, chicken flees untouched. */
+export function roundEffects(uses: readonly Pick<DuelItemUse, "playerId" | "kind">[]): RoundEffects {
+  const effects: Record<string, { haste?: boolean; chicken?: boolean }> = {};
+  for (const u of uses) {
+    if (u.kind === "haste") effects[u.playerId] = { ...effects[u.playerId], haste: true };
+    if (u.kind === "chicken") effects[u.playerId] = { ...effects[u.playerId], chicken: true };
+  }
+  return effects;
+}
+
+/** A fighter's name, as the duel's players know it ("A fighter" for an id that is not in the duel). */
+export function fighterName(fighters: readonly Pick<DuelFighter, "id" | "username">[], id: string): string {
+  return fighters.find((f) => f.id === id)?.username ?? "A fighter";
+}
+
+/**
+ * The result line of a duel that has just ended, sent to both fighters: who defeated whom and in how many rounds, or
+ * who fled.
+ */
+export function duelEndLog(
+  fighters: readonly Pick<DuelFighter, "id" | "username">[],
+  end: { winnerId: string | null; defeatedId: string | null; fledIds: readonly string[]; rounds: number },
+): string {
+  if (end.defeatedId && end.winnerId) {
+    const rounds = `${end.rounds} round${end.rounds === 1 ? "" : "s"}`;
+    return `${fighterName(fighters, end.winnerId)} defeated ${fighterName(fighters, end.defeatedId)} in ${rounds}!`;
+  }
+  if (end.fledIds.length === 2) return "Both fighters fled the duel.";
+  return `${fighterName(fighters, end.fledIds[0])} fled the duel.`;
+}
+
 /** When a round that ends (for the players) at `roundEndsAt` is resolved: after the grace for late choices. */
 export function roundResolveAt(roundEndsAt: number, config: Pick<DuelConfig, "ACTION_GRACE_MS">): number {
   return roundEndsAt + config.ACTION_GRACE_MS;

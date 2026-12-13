@@ -3,16 +3,20 @@
  * rate limiting, per-battle queueing, alarm scheduling and live duel rounds.
  */
 import { describe, expect, test } from "bun:test";
+import { isDuelAction } from "shared/protocol";
 import { DUEL_CONFIG } from "../duel/config";
 import { seededRandom } from "../duel/random";
 import { AlarmScheduler, earliestTime } from "../room/alarm-schedule";
 import {
   createDuelFighters,
   duelConfigFromEnv,
+  duelEndLog,
+  fighterName,
   isActionOnTime,
   maxHpHalfFor,
   publicFighter,
   resolveDuelRound,
+  roundEffects,
   roundResolveAt,
 } from "../room/duels";
 import { KeyedSerialQueue } from "../room/keyed-queue";
@@ -330,5 +334,58 @@ describe("alarm scheduling", () => {
     await s.schedule(750, 800); // already past: not delayed to a tick
     expect(calls.at(-1)).toBe("set:750");
     expect(s.hasFutureAlarm(749)).toBe(true);
+  });
+});
+
+describe("roundEffects", () => {
+  test("marks haste and chicken per user, and ignores heals", () => {
+    expect(roundEffects([])).toEqual({});
+    expect(
+      roundEffects([
+        { playerId: "a", kind: "haste" },
+        { playerId: "b", kind: "chicken" },
+        { playerId: "b", kind: "heal_minor" },
+      ]),
+    ).toEqual({ a: { haste: true }, b: { chicken: true } });
+    expect(
+      roundEffects([
+        { playerId: "a", kind: "haste" },
+        { playerId: "a", kind: "chicken" },
+      ]),
+    ).toEqual({ a: { haste: true, chicken: true } });
+  });
+});
+
+describe("duelEndLog", () => {
+  const fighters = [
+    { id: "a", username: "Ann" },
+    { id: "b", username: "Bob" },
+  ];
+  test("says who defeated whom and in how many rounds", () => {
+    expect(duelEndLog(fighters, { winnerId: "a", defeatedId: "b", fledIds: [], rounds: 3 })).toBe(
+      "Ann defeated Bob in 3 rounds!",
+    );
+    expect(duelEndLog(fighters, { winnerId: "b", defeatedId: "a", fledIds: [], rounds: 1 })).toBe(
+      "Bob defeated Ann in 1 round!",
+    );
+  });
+  test("says who fled", () => {
+    expect(duelEndLog(fighters, { winnerId: null, defeatedId: null, fledIds: ["b"], rounds: 2 })).toBe(
+      "Bob fled the duel.",
+    );
+    expect(duelEndLog(fighters, { winnerId: null, defeatedId: null, fledIds: ["a", "b"], rounds: 2 })).toBe(
+      "Both fighters fled the duel.",
+    );
+  });
+  test("a fighter not in the duel is named generically", () => {
+    expect(fighterName(fighters, "zed")).toBe("A fighter");
+  });
+});
+
+describe("isDuelAction", () => {
+  test("accepts only Attack and Flee", () => {
+    expect(isDuelAction("ATTACK")).toBe(true);
+    expect(isDuelAction("FLEE")).toBe(true);
+    for (const bad of [null, undefined, "", "attack", "DEFEND", 1]) expect(isDuelAction(bad)).toBe(false);
   });
 });

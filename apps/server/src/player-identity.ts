@@ -4,21 +4,13 @@
  * the player's username and stats for this game from its roster.
  */
 import { DUEL_CONFIG } from "./duel/config";
-import { isValidStatArray } from "./duel/rules";
-
-export type PlayerIdentity = {
-  id: string;
-  username: string;
-};
+import { type DuelStats, isValidStatArray } from "./duel/rules";
 
 /** The numbers a duel needs: the stats chosen for this game plus the account's gear. */
-export type PlayerDuelStats = {
-  attack: number;
-  defense: number;
-  stamina: number;
-  weaponBonus: number;
-  armorBonus: number;
-};
+export type PlayerDuelStats = DuelStats;
+
+/** A player of a new match as the lobby hands them to its room: who they are, their stats for this game and their gear. */
+export type RosterPlayer = PlayerDuelStats & { id: string; username: string };
 
 const MAX_ID_LENGTH = 64;
 

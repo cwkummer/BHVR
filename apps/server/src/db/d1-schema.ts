@@ -44,5 +44,3 @@ export const matches = sqliteTable("matches", {
   // `MatchResults` (shared/protocol.ts) as JSON; null until the match is finished.
   resultsJson: text("results_json"),
 });
-
-export type MatchRow = typeof matches.$inferSelect;

@@ -10,7 +10,7 @@
  */
 
 import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
+import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { MatchResults } from "shared/protocol";
@@ -65,11 +65,48 @@ function getRoomStub(env: Env, matchId: string, continent: Parameters<typeof loc
   return env.GAME_ROOM.get(env.GAME_ROOM.idFromName(matchId), { locationHint: locationHintFor(continent) });
 }
 
+/** This region's lobby (one Durable Object per region), for the region the request came from. */
+function getLobbyStub(c: Context<{ Bindings: Env }>) {
+  const continent = resolveContinent(c.req.raw.cf?.continent);
+  const lobby = c.env.LOBBY.get(c.env.LOBBY.idFromName(continent), { locationHint: locationHintFor(continent) });
+  return { continent, lobby };
+}
+
 /** Verifies the bearer token of a request; returns the user id, or null when it is missing, invalid or expired. */
 async function authenticate(c: Context<{ Bindings: Env }>): Promise<{ secret: string; userId: string } | null> {
   const secret = requireJwtSecret(c.env);
   const userId = await verifySessionToken(c.req.header("Authorization"), secret);
   return userId ? { secret, userId } : null;
+}
+
+/**
+ * The start of every signed-in route: the caller's session (401 without a valid one), then their rate limit under
+ * `${limitPrefix}:<user id>` (429 once used up). Returns the session, or the response to send instead.
+ */
+// The return type is inferred on purpose: the 401 and 429 answers stay typed, so the client's RPC types keep working.
+async function authorize(c: Context<{ Bindings: Env }>, limitPrefix: string) {
+  const auth = await authenticate(c);
+  if (!auth) return c.json({ error: "Invalid or expired session token" }, 401);
+  if (!(await isWithinRateLimit(c.env.TICKET_LIMITER, `${limitPrefix}:${auth.userId}`))) {
+    return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": RATE_LIMIT_RETRY_AFTER_SEC });
+  }
+  return auth;
+}
+
+/** The match a player is assigned to (`users.match_id`), or undefined when there is no such player. */
+async function assignedMatch(d1: DrizzleD1Database, userId: string): Promise<{ matchId: string | null } | undefined> {
+  const [user] = await d1Query(d1.select({ matchId: users.matchId }).from(users).where(eq(users.id, userId)));
+  return user;
+}
+
+/** Frees a player from `matchId`, unless they have meanwhile been assigned to another match. */
+async function releaseMatch(d1: DrizzleD1Database, userId: string, matchId: string): Promise<void> {
+  await d1Query(
+    d1
+      .update(users)
+      .set({ matchId: null })
+      .where(and(eq(users.id, userId), eq(users.matchId, matchId))),
+  );
 }
 
 const baseApp = new Hono<{ Bindings: Env }>();
@@ -153,12 +190,9 @@ const app = baseApp
   // of a match that has ended, or the regional lobby queue. Polled while waiting in the lobby, and used again to
   // get a fresh ticket after a disconnect.
   .post("/api/join", async (c) => {
-    const auth = await authenticate(c);
-    if (!auth) return c.json({ error: "Invalid or expired session token" }, 401);
+    const auth = await authorize(c, "join");
+    if (auth instanceof Response) return auth;
     const { secret, userId } = auth;
-    if (!(await isWithinRateLimit(c.env.TICKET_LIMITER, `join:${userId}`))) {
-      return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": RATE_LIMIT_RETRY_AFTER_SEC });
-    }
 
     // Stats chosen for this game arrive when the player joins a lobby; later polls carry no body.
     let rawBody: unknown = null;
@@ -174,9 +208,7 @@ const app = baseApp
     // A poll from a player the lobby already holds (no body: they are not choosing stats) is answered by the lobby
     // alone, without reading their account. Anyone else takes the full route below.
     if (rawBody === null) {
-      const continent = resolveContinent(c.req.raw.cf?.continent);
-      const lobby = c.env.LOBBY.get(c.env.LOBBY.idFromName(continent), { locationHint: locationHintFor(continent) });
-      const queued = await lobby.poll(auth.userId);
+      const queued = await getLobbyStub(c).lobby.poll(userId);
       // A poll that started the player's match falls through: their account now names the match.
       if (queued && !queued.matched) return c.json({ status: "lobby" as const, lobby: queued }, 200);
     }
@@ -206,12 +238,7 @@ const app = baseApp
         const wsTicket = await mintWsTicket(secret, userId, match.id, Date.now());
         return c.json({ status: "match" as const, roomId: match.id, wsTicket }, 200);
       }
-      await d1Query(
-        d1
-          .update(users)
-          .set({ matchId: null })
-          .where(and(eq(users.id, userId), eq(users.matchId, matchId))),
-      );
+      await releaseMatch(d1, userId, matchId);
       return null;
     };
 
@@ -232,14 +259,13 @@ const app = baseApp
       }
     }
 
-    const continent = resolveContinent(c.req.raw.cf?.continent);
-    const lobby = c.env.LOBBY.get(c.env.LOBBY.idFromName(continent), { locationHint: locationHintFor(continent) });
+    const { continent, lobby } = getLobbyStub(c);
     const reply = await lobby.join(continent, { userId, username: user.username }, stats);
     // Not queued and no stats given: the player picks their stats for this game first, unless a match was made for
     // them while this request was in flight (the lobby removed them from the queue after we read their assignment above).
     // The same goes for a player whose own call started their match: they go straight to it.
     if (!reply || reply.matched) {
-      const [now] = await d1Query(d1.select({ matchId: users.matchId }).from(users).where(eq(users.id, userId)));
+      const now = await assignedMatch(d1, userId);
       if (now?.matchId) {
         const response = await respondForMatch(now.matchId);
         if (response) return response;
@@ -253,12 +279,9 @@ const app = baseApp
   // be unused by anyone else, ignoring capitals. It cannot change while the player is in a match: a match shows the
   // names it started with, and the results record them.
   .post("/api/username", async (c) => {
-    const auth = await authenticate(c);
-    if (!auth) return c.json({ error: "Invalid or expired session token" }, 401);
+    const auth = await authorize(c, "username");
+    if (auth instanceof Response) return auth;
     const { userId } = auth;
-    if (!(await isWithinRateLimit(c.env.TICKET_LIMITER, `username:${userId}`))) {
-      return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": RATE_LIMIT_RETRY_AFTER_SEC });
-    }
 
     let body: { username?: unknown };
     try {
@@ -270,7 +293,7 @@ const app = baseApp
     if (!checked.ok) return c.json({ error: checked.error, code: "INVALID_USERNAME" as const }, 400);
 
     const d1 = drizzle(c.env.DB, d1DrizzleOptions(c.env));
-    const [user] = await d1Query(d1.select({ matchId: users.matchId }).from(users).where(eq(users.id, userId)));
+    const user = await assignedMatch(d1, userId);
     if (!user) return c.json({ error: "Player not found" }, 404);
     if (user.matchId) return c.json({ error: "You can't change your name during a match." }, 409);
 
@@ -284,34 +307,26 @@ const app = baseApp
   // "Leave queue": takes the player out of their region's lobby queue. They are then asked to choose stats again the
   // next time they ask `/api/join`. 409 if a match has already been made for them (they must play it).
   .post("/api/lobby/leave", async (c) => {
-    const auth = await authenticate(c);
-    if (!auth) return c.json({ error: "Invalid or expired session token" }, 401);
+    const auth = await authorize(c, "lobby-leave");
+    if (auth instanceof Response) return auth;
     const { userId } = auth;
-    if (!(await isWithinRateLimit(c.env.TICKET_LIMITER, `lobby-leave:${userId}`))) {
-      return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": RATE_LIMIT_RETRY_AFTER_SEC });
-    }
 
-    const d1 = drizzle(c.env.DB, d1DrizzleOptions(c.env));
-    const [user] = await d1Query(d1.select({ matchId: users.matchId }).from(users).where(eq(users.id, userId)));
+    const user = await assignedMatch(drizzle(c.env.DB, d1DrizzleOptions(c.env)), userId);
     if (!user) return c.json({ error: "Player not found" }, 404);
     if (user.matchId) return c.json({ error: "Your match has already started" }, 409);
 
-    const continent = resolveContinent(c.req.raw.cf?.continent);
-    const lobby = c.env.LOBBY.get(c.env.LOBBY.idFromName(continent), { locationHint: locationHintFor(continent) });
+    const { continent, lobby } = getLobbyStub(c);
     await lobby.leave(continent, userId);
     return c.json({ ok: true as const }, 200);
   })
   // "Back to lobby": releases the player from a match they are out of (eliminated, or the match has ended).
   .post("/api/match/leave", async (c) => {
-    const auth = await authenticate(c);
-    if (!auth) return c.json({ error: "Invalid or expired session token" }, 401);
+    const auth = await authorize(c, "leave");
+    if (auth instanceof Response) return auth;
     const { userId } = auth;
-    if (!(await isWithinRateLimit(c.env.TICKET_LIMITER, `leave:${userId}`))) {
-      return c.json({ error: RATE_LIMITED_MESSAGE }, 429, { "Retry-After": RATE_LIMIT_RETRY_AFTER_SEC });
-    }
 
     const d1 = drizzle(c.env.DB, d1DrizzleOptions(c.env));
-    const [user] = await d1Query(d1.select({ matchId: users.matchId }).from(users).where(eq(users.id, userId)));
+    const user = await assignedMatch(d1, userId);
     if (!user) return c.json({ error: "Player not found" }, 404);
     if (!user.matchId) return c.json({ ok: true as const }, 200);
 
@@ -328,12 +343,7 @@ const app = baseApp
     }
     if (!free) return c.json({ error: "You are still in the match" }, 409);
 
-    await d1Query(
-      d1
-        .update(users)
-        .set({ matchId: null })
-        .where(and(eq(users.id, userId), eq(users.matchId, user.matchId))),
-    );
+    await releaseMatch(d1, userId, user.matchId);
     return c.json({ ok: true as const }, 200);
   })
   // Upgrades an authenticated WebSocket request after validating the room-bound ticket and

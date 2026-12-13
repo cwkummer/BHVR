@@ -13,6 +13,10 @@
  * stay on the server (a total would give the bonus away), so a player sees only the damage of each attack. Items a
  * player holds are sent only to that player; when one is used in a duel both fighters are told.
  */
+import type { Trip } from "./building-map";
+import type { ConsumableKind, Inventory } from "./item-config";
+
+export type { Trip };
 
 /**
  * Lifecycle states of a persisted battle. A battle row exists only while it is `ACTIVE`; it is deleted
@@ -20,11 +24,6 @@
  */
 export const BATTLE_STATUSES = ["ACTIVE"] as const;
 export type BattleStatus = (typeof BATTLE_STATUSES)[number];
-
-import type { Trip } from "./building-map";
-import type { ConsumableKind, Inventory } from "./item-config";
-
-export type { Trip };
 
 /**
  * One duelist, as shown on the duel screen. HP, damage and damage reduction are in half-points (HP × 2). The
@@ -64,6 +63,10 @@ export type DuelItemUse = {
 /** What a fighter does in a round. Fleeing means leaving the duel at the end of the round, without attacking. */
 export const DUEL_ACTIONS = ["ATTACK", "FLEE"] as const;
 export type DuelAction = (typeof DUEL_ACTIONS)[number];
+
+/** Whether a value (a stored or received choice) is a duel action. */
+export const isDuelAction = (value: unknown): value is DuelAction =>
+  (DUEL_ACTIONS as readonly unknown[]).includes(value);
 
 /**
  * One resolved round: who attacked first, what each fighter chose, the attacks that happened (none, one or two:
@@ -198,7 +201,7 @@ export type ServerMessage =
   | { type: "ITEM_USED"; battleId: string; round: number; use: DuelItemUse }
   // The receiving player picked up items on arriving in a building. Private to them. (What a duel's winner takes is in
   // `BATTLE_ENDED.loot`, so the duel screen can show it with the result.)
-  | { type: "ITEMS_GAINED"; source: "building" | "defeated"; items: GainedItem[] }
+  | { type: "ITEMS_GAINED"; source: "building"; items: GainedItem[] }
   // A round was resolved. `next` is the following round's deadline, or null when this round ended the duel.
   | {
       type: "ROUND_RESOLVED";
@@ -223,8 +226,14 @@ export type ServerMessage =
        * building (when their arrival started the duel) and one for what they took from the loser. Empty when nothing was
        * taken. The client keeps the duel screen open on it until the player chooses to leave.
        */
-      loot?: { source: "building" | "defeated"; items: GainedItem[] }[];
+      loot?: LootGain[];
     };
 
 /** An item a player has just picked up, as told to that player. Weapons and armor give `bonus`. */
 export type GainedItem = { kind: "weapon" | "armor"; bonus: number } | { kind: ConsumableKind; bonus: 0 };
+
+/**
+ * Items a duel's winner took, by where they came from: what was lying in the building (when their arrival started the
+ * duel) or what they took from the defeated player.
+ */
+export type LootGain = { source: "building" | "defeated"; items: GainedItem[] };

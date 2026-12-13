@@ -18,6 +18,7 @@ import {
   inventoryOf,
   layOutLoot,
   pickUpFromBuilding,
+  rollHealHalf,
   rollItem,
   takeFromDefeated,
   withItem,
@@ -350,5 +351,24 @@ describe("haste and chicken in a round", () => {
         resolveRound(weak, seededRandom(seed), DUEL_CONFIG, {}, { a: { chicken: true } }).result.defeatedId,
       ).toBeNull();
     }
+  });
+});
+
+describe("rollHealHalf", () => {
+  test("rolls the heal's dice and gives back twice the points, never more than is missing", () => {
+    // A large heal is 3d6: draws 5, 5 and 5 are sixes, 18 points, 36 half-points.
+    expect(rollHealHalf("heal_large", 100, scripted(5, 5, 5))).toBe(36);
+    // A minor heal is 1d6: draw 0 is a one, 2 half-points.
+    expect(rollHealHalf("heal_minor", 100, scripted(0))).toBe(2);
+    // Capped at what is missing.
+    expect(rollHealHalf("heal_medium", 3, scripted(5, 5))).toBe(3);
+  });
+
+  test("draws one die per point of the heal's size, and none for a kind without dice", () => {
+    const draws: number[] = [];
+    const counting: ItemRandom = { nextInt: (n) => (draws.push(n), 0) };
+    rollHealHalf("heal_medium", 100, counting);
+    expect(draws).toEqual([ITEM_CONFIG.HEAL_DIE_SIDES, ITEM_CONFIG.HEAL_DIE_SIDES]);
+    expect(rollHealHalf("haste", 100, scripted())).toBe(0);
   });
 });

@@ -5,6 +5,7 @@
  */
 import { sign, verify } from "hono/jwt";
 import { usernameFromGoogleName } from "shared/username";
+import type { GoogleUser } from "./user-provisioning";
 
 type GoogleJwk = JsonWebKey & {
   kid?: string;
@@ -182,10 +183,7 @@ async function fetchGoogleKeys(): Promise<Map<string, CryptoKey>> {
  * (`iss`, `aud`, `exp`, `nbf`, `sub`, `email`, `email_verified`). Also turns the display name into
  * a valid username and flags whether a fallback "Hero" name was used.
  */
-export async function verifyGoogleIdTokenWithJwks(
-  idToken: string,
-  expectedClientId: string,
-): Promise<{ googleSub: string; email: string; name: string; isDefaultHero: boolean }> {
+export async function verifyGoogleIdTokenWithJwks(idToken: string, expectedClientId: string): Promise<GoogleUser> {
   const parts = idToken.split(".");
   if (parts.length !== 3) {
     throw new Error("Malformed ID token");

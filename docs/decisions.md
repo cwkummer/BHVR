@@ -447,3 +447,16 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `/api/join` requests (including the lobby poll every second) are made with `apiFetch`, the same fetch the API client uses, so their `X-Build-Id` answers reach the build watch. A page left open in the lobby across a deploy now reloads at once instead of when its match socket connects.
 - **Why:** the join request used plain `fetch`, so the page that waits longest without another API call (the lobby) was the last to notice a new build.
 - **Where:** `apps/client/src/api/client.ts`, `apps/client/src/App.tsx`, `apps/client/src/__tests__/build.test.tsx`, `docs/client.md`.
+
+### Server code review: shared pieces instead of copies
+
+- **Date:** 2026-12-13.
+- **Decision:** a quality pass on `apps/server` and `shared` with no change to what players see or to the wire format.
+  - The signed-in routes share `authorize` (session, then rate limit), `getLobbyStub`, `assignedMatch` and `releaseMatch`. `authorize`'s return type is left to inference so the RPC client keeps its typed answers.
+  - Types and checks written several times are now one each: `LootGain` and `isDuelAction` (`shared/protocol.ts`), `randomHex` (`shared/shard-config.ts`), `RosterPlayer` and `PlayerDuelStats` as an alias of `DuelStats`.
+  - Pure logic left `game-room.ts` for tested helpers: `roundEffects`, `duelEndLog` and `fighterName` (`room/duels.ts`), and `rollHealHalf` (`room/items.ts`, which rolls the same dice in the same order).
+  - `GameRoom` and `Lobby` read their settings once, in the constructor, instead of on every call.
+  - `ITEMS_GAINED.source` is typed as `"building"` only, which is all the server has sent since duel loot moved to `BATTLE_ENDED.loot`.
+  - Unused code (`PlayerIdentity`, `MatchRow`, `isGearKind`, `ItemStore.get`) and stale comments were removed.
+- **Why:** the same code was written two to six times, so a fix to one copy could miss the others. `game-room.ts` mixed rules that can be unit tested with runtime code.
+- **Where:** `apps/server/src/index.ts`, `game-room.ts`, `lobby.ts`, `auth.ts`, `user-provisioning.ts`, `player-identity.ts`, `room/` (`duels.ts`, `items.ts`, `item-store.ts`, `snapshots.ts`), `duel/rules.ts`, `db/d1-schema.ts`, `shared/` (`protocol.ts`, `shard-config.ts`, `username.ts`, `item-config.ts`), `apps/client/src/hooks/useGameRoom.ts`, `apps/server/src/__tests__/`, `docs/configuration.md`.

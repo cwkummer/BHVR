@@ -20,7 +20,7 @@ Never commit either. `.dev.vars` is git-ignored.
 
 ## Match settings (`MATCH_*`)
 
-Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be a whole number in its range; anything missing, empty or out of range falls back to the default, so a typo never breaks a deployment, it is just ignored.
+Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be a whole number in its range; anything missing, empty or out of range falls back to the default, so a typo never breaks a deployment, it is just ignored. The lobby and each match room read these once, when the Durable Object starts (a deploy restarts them), not on every request or alarm.
 
 | Variable                     | Default | Range           | What                                                                                                                                     |
 | ---------------------------- | ------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

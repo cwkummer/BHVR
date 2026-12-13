@@ -2,7 +2,15 @@
  * Pure projections of room state into the compact values sent to clients.
  */
 import type { Inventory } from "shared/item-config";
-import type { BattleState, BattleStatus, DuelAction, DuelItemUse, DuelRound, SelfState, Trip } from "shared/protocol";
+import {
+  type BattleState,
+  type BattleStatus,
+  type DuelItemUse,
+  type DuelRound,
+  isDuelAction,
+  type SelfState,
+  type Trip,
+} from "shared/protocol";
 import { publicFighter, type StoredFighter } from "./duels";
 
 /** The columns of a `battles` row that clients are shown. */
@@ -21,8 +29,6 @@ export type BattleSource = {
   status: BattleStatus;
   usesJson: string;
 };
-
-const asAction = (v: string | null): DuelAction | null => (v === "ATTACK" || v === "FLEE" ? v : null);
 
 /**
  * Projects a stored duel into the `BattleState` sent to one of its players: the rounds resolved so far, the
@@ -45,7 +51,7 @@ export function toBattleState(row: BattleSource, forPlayerId: string): BattleSta
     roundEndsAt: row.roundEndsAt,
     roundMs: row.roundEndsAt - row.roundStartedAt,
     status: row.status,
-    myAction: asAction(mine),
+    myAction: isDuelAction(mine) ? mine : null,
     uses: JSON.parse(row.usesJson) as DuelItemUse[],
   };
 }

@@ -23,6 +23,7 @@ import {
   type ClientMessage,
   type DuelAction,
   type GainedItem,
+  type LootGain,
   type MatchInfo,
   type MatchResults,
   type SelfState,
@@ -55,7 +56,7 @@ export type DuelOver = {
   /** The defeated fighter's name, as it was on the duel screen. */
   opponentName: string | null;
   log: string;
-  loot: { source: "building" | "defeated"; items: GainedItem[] }[];
+  loot: LootGain[];
 };
 
 /** Set when the player lost a duel: they are out, with no spectating. */
