@@ -4,6 +4,7 @@
  * connection, and travel requests must obey the map. The happy paths are covered by the other suites.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { buildingMapFor } from "shared/building-map";
 import { GameClient, post, sleep, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
@@ -157,9 +158,11 @@ describe("what a connected player can send", () => {
     clients.push(ca, cb);
     return { ca, cb };
   }
-  /** A building that is neither player's own (a 2-player match has 8 buildings). */
+  /** The buildings of a 2-player match: 0 to 8 (a full 3 × 3 grid). */
+  const buildings = buildingMapFor(2).count;
+  /** A building that is neither player's own. */
   const elsewhere = (ca: GameClient, cb: GameClient, skip = 0) =>
-    [0, 1, 2, 3, 4, 5, 6, 7].filter((n) => n !== ca.building && n !== cb.building)[skip];
+    [...Array(buildings).keys()].filter((n) => n !== ca.building && n !== cb.building)[skip];
 
   test("junk frames are ignored and the connection keeps working", async () => {
     const { ca, cb } = await pair();
@@ -194,7 +197,7 @@ describe("what a connected player can send", () => {
   test("a trip needs a building that exists and is not the one the player is in; anything else is ignored", async () => {
     const { ca, cb } = await pair();
     const here = ca.building!;
-    for (const to of [8, 999, -1, 1.5, "3", null, true, [3], { n: 3 }, Number.NaN, here]) {
+    for (const to of [buildings, 999, -1, 1.5, "3", null, true, [3], { n: 3 }, Number.NaN, here]) {
       ca.sendRaw(JSON.stringify({ type: "TRAVEL", to }));
     }
     ca.send({ type: "TRAVEL", to: undefined as never });
