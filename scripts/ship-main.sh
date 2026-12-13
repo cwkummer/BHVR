@@ -2,7 +2,8 @@
 # Usage: sh scripts/ship-main.sh <sha>
 # Waits for the branch CI of one commit. Only if every check succeeded and `main` can be fast-forwarded to it, pushes the
 # commit to `main`, then watches the `main` CI and confirms `origin/main` equals the commit. Never forces or merges.
-# Skipped jobs on `main` count as green: the workflow skips what the branch run already passed.
+# Skipped jobs count as green: on a branch the "Deploy to dev" job is skipped (it runs only on `main`), and on `main` the
+# workflow skips the checks the branch run already passed.
 # Needs the `gh` CLI (REST only). Meant to run as a background task. The repository comes from `repository` in
 # package.json, else the `origin` remote; set REPO=owner/name to override.
 # Exits 1 if GitHub requests keep failing (three tries) or the push to `main` is refused.
@@ -44,7 +45,7 @@ done
 echo "Branch CI for $SHA:"
 summary=$(checks '.check_runs[] | "  \(.name): \(.conclusion)  \(.started_at) -> \(.completed_at)"') || exit 1
 printf '%s\n' "$summary"
-bad=$(checks '[.check_runs[] | select(.conclusion != "success")] | length') || exit 1
+bad=$(checks '[.check_runs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length') || exit 1
 if [ "$bad" != 0 ]; then
   echo "Branch CI is not green: main NOT pushed."; exit 1
 fi
@@ -54,13 +55,14 @@ if ! git merge-base --is-ancestor origin/main "$SHA"; then
 fi
 pushed=$(git push origin "$SHA:refs/heads/main" 2>&1) || { echo "$pushed" | tail -3; echo "Push to main failed."; exit 1; }
 printf '%s\n' "$pushed" | tail -2
-# The main run adds its own check runs: wait up to a minute for them to register before watching. If none appear (the
-# push changed nothing, so no run started), watch what exists.
+# Wait up to a minute for the `main` run to register before watching it. If none appears (the push changed nothing, so
+# no run started), watch what exists.
+main_runs() { gh api "repos/$repo/actions/runs?head_sha=$SHA&branch=main&per_page=1" --jq '.total_count' 2>/dev/null || echo 0; }
 n=0
-total=$(checks "$count_all") || exit 1
-while [ "$total" -lt 4 ] && [ "$n" -lt 12 ]; do pause 5; n=$((n + 1)); total=$(checks "$count_all") || exit 1; done
+found=$(main_runs)
+while [ "$found" = 0 ] && [ "$n" -lt 12 ]; do pause 5; n=$((n + 1)); found=$(main_runs); done
 echo "Main CI for $SHA:"
-if [ "$total" -ge 4 ]; then
+if [ "$found" != 0 ]; then
   sh "$dir/ci-watch.sh" "$SHA" main || exit 1
 else
   echo "No new main run appeared within a minute: showing the runs that exist."

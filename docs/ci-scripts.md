@@ -72,7 +72,7 @@ bun run ci:ship "$sha"
 Run it right after pushing the branch. The script:
 
 1. Waits until the branch CI for the commit has completed.
-2. Stops without pushing if any check did not succeed.
+2. Stops without pushing if any check failed or was cancelled. A skipped job counts as green: on a branch the "Deploy to dev" job is always skipped, since it runs only on `main`.
 3. Fetches `origin/main` and stops without pushing if `main` is not an ancestor of the commit, which means a fast-forward is not possible.
 4. Pushes the commit to `main` (never forced).
 5. Waits for the `main` run to register, then runs `ci-watch.sh` on it. That run includes the "Deploy to dev" job, so a green `main` run means dev is serving the commit.
