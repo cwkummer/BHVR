@@ -1,0 +1,8 @@
+# Planned work
+
+Features and changes we have agreed to make but not built yet. Add an item when one is agreed; when it ships, remove it here and record the decision in [decisions.md](decisions.md) if it changes how the game or the code works.
+
+| #   | Item                                       | Notes                                                                                                                                                                                                                                                                                                    |
+| --- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Save a default build                       | Let a player save the build (stat spread) they usually pick, so the build screen starts on it or joins with it. Not designed yet: where it is stored (the account in D1, or the browser) and whether it skips the build screen are open questions.                                                       |
+| 2   | Limit names to a length that displays well | Names are 3 to 20 characters today (`USERNAME_MIN_LENGTH`, `USERNAME_MAX_LENGTH` in `shared/username.ts`). Pick a maximum that fits where names are shown (the match panel, the kill feed, the map's traveller labels, the duel screen) and enforce it on both sides. Existing longer names need a plan. |
