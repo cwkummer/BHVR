@@ -399,7 +399,8 @@ once. Duel rounds and socket traffic are covered by the integration tests instea
 
 CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, typecheck, unit tests, Durable Object tests, a client build, a Worker dry run
 for dev and for prod (`wrangler deploy --dry-run`), and the integration tests on every push. On `main`, a job that this commit
-already passed on a branch is skipped. `bun run ci:watch <sha>` and `bun run ci:ship <sha>` watch CI from the
+already passed on a branch is skipped. Every push to `main` whose checks are green is then deployed to dev (the
+"Deploy to dev" job; see "Deploy" below). `bun run ci:watch <sha>` and `bun run ci:ship <sha>` watch CI from the
 command line and fast-forward `main` when the branch CI is green; see [`docs/ci-scripts.md`](docs/ci-scripts.md).
 
 ---
@@ -494,6 +495,18 @@ There are two environments in `apps/server/wrangler.jsonc`: the default (dev, Wo
    other Workers in your Cloudflare account.
 
 ### Deploy
+
+**Dev deploys itself from `main`.** CI's "Deploy to dev" job runs on every push to `main` once the checks are green:
+it applies the dev D1 migrations, builds the client and deploys the Worker with the commit as the build id, then checks
+that dev reports that build. It needs, under the repository's Settings, Secrets and variables, Actions:
+
+| Name                    | Kind     | What                                                                                                   |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `CLOUDFLARE_API_TOKEN`  | secret   | A Cloudflare API token that can deploy Workers and edit D1 on the account (the one `deploy:dev` uses). |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | The Cloudflare account id.                                                                             |
+| `VITE_GOOGLE_CLIENT_ID` | variable | The Google OAuth client id, built into the client.                                                     |
+
+Without them the job fails and names what is missing. To deploy dev by hand (a branch, say), or prod, use the scripts:
 
 ```sh
 bun run deploy:dev    # typecheck, unit tests, migrate dev D1, build client, deploy

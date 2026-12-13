@@ -20,7 +20,7 @@ sha=$(git rev-parse HEAD)
 bun run ci:watch "$sha"
 ```
 
-The script waits up to a minute for GitHub to register the runs, then waits until every check has completed. It prints one line per job: name, result, and start and end times.
+The script waits up to a minute for GitHub to register the runs, then waits until every run and every check has completed. Waiting for the runs matters on `main`: the "Deploy to dev" job has no check until the jobs it needs have finished. It prints one line per job: name, result, and start and end times.
 
 ```
 Integration tests: success  2026-12-12T00:01:48Z -> 2026-12-12T00:03:46Z
@@ -75,7 +75,7 @@ Run it right after pushing the branch. The script:
 2. Stops without pushing if any check did not succeed.
 3. Fetches `origin/main` and stops without pushing if `main` is not an ancestor of the commit, which means a fast-forward is not possible.
 4. Pushes the commit to `main` (never forced).
-5. Waits for the `main` run to register, then runs `ci-watch.sh` on it.
+5. Waits for the `main` run to register, then runs `ci-watch.sh` on it. That run includes the "Deploy to dev" job, so a green `main` run means dev is serving the commit.
 6. Fetches again and confirms `origin/main` equals the commit.
 
 A successful run looks like this:

@@ -79,4 +79,4 @@ Commits are not signed, so GitHub shows them as "Unverified"; this is accepted f
 
 ## Remote systems
 
-Deploys (`bun run deploy:dev`, `bun run deploy:prod`) and remote migrations (`bun run db:migrate:dev`, `bun run db:migrate:prod`) change shared systems: agree before running one. Dry runs and local migrations (`bun run db:migrate:local`) are safe at any time.
+Every push to `main` deploys to dev through CI once its checks are green (README, "Deploy"), so moving `main` is itself a dev deploy. Deploys by hand (`bun run deploy:dev`, `bun run deploy:prod`) and remote migrations (`bun run db:migrate:dev`, `bun run db:migrate:prod`) change shared systems: agree before running one. Dry runs and local migrations (`bun run db:migrate:local`) are safe at any time.

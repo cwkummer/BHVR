@@ -269,6 +269,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Rejected:** keeping the id out of the repo with a local edit (every checkout has to repeat it and can drift), and substituting it from an environment variable at deploy time (extra code for an identifier that is not sensitive).
 - **Where:** `apps/server/wrangler.jsonc`, `README.md` (Deployment, one-time setup).
 
+### Every green push to `main` deploys to dev
+
+- **Date:** 2026-12-13.
+- **Decision:** CI has a third job, "Deploy to dev", that runs on every push to `main` after the two check jobs pass (on `main` they pass at once for a commit that already passed on its branch). It applies the dev D1 migrations, builds the client and deploys the Worker with the commit as the build id, without repeating the checks, then fails unless dev reports that build within a minute. Deploys run one at a time and a newer push does not cancel one that has started: on `main` a newer run waits instead of cancelling the older one (branches still cancel). It reads the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` and `VITE_GOOGLE_CLIENT_ID` variables, and fails naming any that is missing. `ci-watch.sh` now waits for the workflow runs to complete as well as the checks, because the deploy job has no check until the jobs it needs finish.
+- **Why:** the owner asked for it: every green `main` was being deployed to dev by hand anyway, and the deploy belongs with the checks that clear it.
+- **Rejected:** a deploy from `ci:ship` on the developer's machine (it depends on who shipped and on their credentials); repeating typecheck and tests in the deploy (`deploy:dev` does, but CI has just run them).
+- **Where:** `.github/workflows/ci.yml` (`deploy-dev`), `scripts/ci-watch.sh`, README ("Deploy"), `docs/ci-scripts.md`, `docs/contributing.md`.
+
 ## Documentation
 
 ### The root README is the entry point; `docs/` holds the detail

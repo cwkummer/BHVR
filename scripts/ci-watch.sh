@@ -47,8 +47,18 @@ fi
 n=0
 total=$(runs '.check_runs | length') || exit 1
 while [ "$total" = "0" ] && [ "$n" -lt 12 ]; do pause 5; n=$((n + 1)); total=$(runs '.check_runs | length') || exit 1; done
-open=$(runs '[.check_runs[] | select(.status != "completed")] | length') || exit 1
-until [ "$open" = "0" ]; do pause 10; open=$(runs '[.check_runs[] | select(.status != "completed")] | length') || exit 1; done
+# A job that needs others (the deploy on `main`) has no check until they finish, so "every check is done" can be true
+# while the run still has a job to start. Wait for the workflow runs themselves to complete as well, then for every check.
+run_query="actions/runs?head_sha=$sha&per_page=100${branch:+&branch=$branch}"
+running() { api "$run_query" '[.workflow_runs[] | select(.status != "completed")] | length'; }
+checks_open() { runs '[.check_runs[] | select(.status != "completed")] | length'; }
+open=$(checks_open) || exit 1
+active=$(running) || exit 1
+until [ "$open" = "0" ] && [ "$active" = "0" ]; do
+  pause 10
+  active=$(running) || exit 1
+  open=$(checks_open) || exit 1
+done
 
 summary=$(runs '.check_runs[] | "\(.name): \(.conclusion)  \(.started_at) -> \(.completed_at)"') || exit 1
 [ -z "$summary" ] || printf '%s\n' "$summary"
