@@ -6,17 +6,22 @@
  * reconnect lands mid-round with the right time left. The bar ends when a choice made at that moment would still
  * reach the room in time, and the buttons lock then.
  *
- * Under the Attack and Flee buttons the player's consumables are listed. One may be used per round, free: a heal works
- * at once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee
- * this round without being hit. Both fighters see what was used. Neither fighter sees the other's gear, and an attack
- * shows only its damage: the dice and totals stay on the server.
+ * Each fighter's health is a tall bar on their own side of the duel (the player's on the left, the other fighter's on the
+ * right; side by side across the top on a narrow screen). The number beside a bar is a whole number, rounded down; the
+ * log, the heals and the header show the real values (halves included).
+ *
+ * Under the Attack and Flee buttons the player's consumables are always listed, each as a large button: a heal works at
+ * once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee this
+ * round without being hit. One may be used per round. Both fighters see what was used. Neither fighter sees the other's
+ * gear, and an attack shows only its damage: the dice and totals stay on the server.
  */
 import { useEffect, useRef, useState } from "react";
 import { DUEL_CONFIG } from "shared/duel-config";
 import { effectiveRoundEnd, hpNow, roundTimeLeft } from "shared/duel-playback";
 import { CONSUMABLE_KINDS, type ConsumableKind, type Inventory, ITEM_LABELS } from "shared/item-config";
 import type { BattleState, DuelAction, DuelAttack } from "shared/protocol";
-import { itemUseText } from "../screen-text";
+import { itemUseText, wholeHp } from "../screen-text";
+import { MatchTimer } from "./MatchTimer";
 
 type Props = {
   myId: string;
@@ -30,11 +35,23 @@ type Props = {
   /** The consumables the player carries. */
   inventory: Inventory;
   onUseItem: (kind: ConsumableKind) => void;
+  /** When the match ends (the server's clock), for the match timer shown over the duel. */
+  endsAt?: number;
 };
 
 const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
 
-export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onAction, inventory, onUseItem }: Props) {
+export function BattleModal({
+  myId,
+  battle,
+  where,
+  clockOffsetMs,
+  latencyMs,
+  onAction,
+  inventory,
+  onUseItem,
+  endsAt,
+}: Props) {
   const { fighters, rounds, round, roundStartedAt, roundEndsAt } = battle;
   // The bar runs to the last moment a choice can still count; the clock is the server's, as seen one trip late.
   const barEnd = effectiveRoundEnd(roundEndsAt, latencyMs, DUEL_CONFIG.ACTION_GRACE_MS);
@@ -56,8 +73,7 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
   const hp = hpNow(fighters, rounds, battle.uses);
   const nameOf = (id: string) => fighters.find((f) => f.id === id)?.username ?? "?";
   const describe = (a: DuelAttack) =>
-    `${nameOf(a.attackerId)} attacks ${nameOf(a.defenderId)}: ` +
-    (a.damageHalf > 0 ? `${half(a.damageHalf)} damage` : "blocked");
+    `${nameOf(a.attackerId)} hits ${nameOf(a.defenderId)} for ${half(a.damageHalf)} damage.`;
   // One consumable per round: this round's uses decide what is still allowed and how the round will go for me.
   const myUse = battle.uses.find((u) => u.playerId === myId);
   const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
@@ -66,7 +82,6 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
   const locked = left <= 0;
   const me = fighters.find((f) => f.id === myId);
   const myHpHalf = Math.max(0, hp[myId] ?? 0);
-  const usable = CONSUMABLE_KINDS.filter((k) => (inventory[k] ?? 0) > 0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the lengths are the trigger; scroll to the newest entry when one is added
   useEffect(() => {
@@ -79,7 +94,7 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
       onClick={() => onAction(action)}
       disabled={locked || myUse?.kind === "chicken"}
       aria-pressed={choice === action}
-      className={`flex-1 py-2 rounded font-bold text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 border ${
+      className={`flex-1 py-5 rounded-lg font-bold text-2xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 border ${
         choice === action
           ? `${tone} text-slate-950 border-transparent`
           : "bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700"
@@ -89,19 +104,58 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
     </button>
   );
 
+  /** A fighter's health: a tall bar (a wide one on a narrow screen), with the whole-number hit points beside it. */
+  const healthBar = (f: BattleState["fighters"][number], mine: boolean) => {
+    const hpHalf = Math.max(0, hp[f.id] ?? f.startHpHalf);
+    const pct = Math.round((hpHalf / f.maxHpHalf) * 100);
+    return (
+      <div className="flex flex-col items-center gap-2 min-w-0" data-testid={mine ? "my-health" : "their-health"}>
+        <div className={`font-bold text-base text-center break-words ${mine ? "text-white" : "text-rose-200"}`}>
+          {f.username}
+          {mine ? " (you)" : ""}
+        </div>
+        <div
+          className="flex w-full h-6 sm:h-auto sm:w-16 sm:flex-1 sm:min-h-72 items-stretch sm:items-end rounded-lg border-2 border-slate-600 bg-slate-950 overflow-hidden"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-label={`${f.username} health`}
+        >
+          <div
+            className={`w-[var(--pct)] sm:h-[var(--pct)] sm:w-full transition-all duration-300 ${pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-400" : "bg-rose-500"}`}
+            style={{ "--pct": `${pct}%` } as React.CSSProperties}
+          />
+        </div>
+        <div className={`font-mono text-2xl font-bold ${mine ? "text-emerald-300" : "text-rose-300"}`}>
+          {`${wholeHp(hpHalf)} / ${wholeHp(f.maxHpHalf)}`}
+          <span className="ml-1 text-sm font-normal text-slate-400">HP</span>
+        </div>
+      </div>
+    );
+  };
+
+  const [first, second] = fighters;
+  const mineFirst = first.id === myId;
+  const mineBar = healthBar(mineFirst ? first : second, true);
+  const theirBar = healthBar(mineFirst ? second : first, false);
+
   return (
-    <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-black/75 flex items-start sm:items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
+      {endsAt !== undefined && (
+        <MatchTimer endsAt={endsAt} clockOffsetMs={clockOffsetMs} compact className="fixed top-3 right-3 z-10" />
+      )}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="battle-title"
-        className="bg-slate-900 border border-amber-400/50 rounded-xl p-6 w-full max-w-md text-white shadow-2xl"
+        className="bg-slate-900 border border-amber-400/50 rounded-xl p-4 sm:p-6 w-full max-w-4xl text-white shadow-2xl mt-14 sm:mt-0"
       >
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 id="battle-title" className="text-xl font-bold text-amber-400">
+          <h2 id="battle-title" className="text-2xl sm:text-3xl font-bold text-amber-400">
             Duel in building {where}
           </h2>
-          <span className="px-2.5 py-1 rounded text-xs font-mono font-bold border bg-slate-800 text-amber-300 border-amber-400/40">
+          <span className="px-3 py-1 rounded text-base font-mono font-bold border bg-slate-800 text-amber-300 border-amber-400/40">
             Round {round}
           </span>
         </div>
@@ -114,125 +168,102 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={Math.round(left * 100)}
-          className="h-2 mb-4 rounded bg-slate-950 overflow-hidden"
+          className="h-2.5 mb-4 rounded bg-slate-950 overflow-hidden"
         >
           <div className="h-full bg-amber-400" style={{ width: `${left * 100}%` }} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4 mb-4">
-          {fighters.map((f) => {
-            const hpHalf = Math.max(0, hp[f.id] ?? f.startHpHalf);
-            const pct = Math.round((hpHalf / f.maxHpHalf) * 100);
-            return (
-              <div key={f.id} className="bg-slate-800 p-3 rounded-lg">
-                <div className="font-semibold">
-                  {f.username}
-                  {f.id === myId ? " (you)" : ""}
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5 font-mono">
-                  ATK {f.attack} · DEF {f.defense} · STA {f.stamina}
-                </div>
-                <div
-                  className="mt-2 h-2 rounded bg-slate-950 overflow-hidden"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={pct}
-                  aria-label={`${f.username} health`}
-                >
-                  <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${pct}%` }} />
-                </div>
-                <div className="text-xs text-emerald-400 font-mono mt-1">
-                  HP {half(hpHalf)} / {half(f.maxHpHalf)}
-                </div>
+        <div className="grid grid-cols-2 sm:grid-cols-[9rem_1fr_9rem] gap-4 sm:gap-6">
+          {mineBar}
+          <div className="col-span-2 sm:col-span-1 order-last sm:order-none flex flex-col gap-4 min-w-0">
+            <div className="flex gap-3">
+              {actionButton("ATTACK", "Attack", "bg-rose-400")}
+              {actionButton("FLEE", "Flee", "bg-sky-400")}
+            </div>
+
+            <fieldset className="min-w-0 border-0 p-0">
+              <legend className="mb-1.5 text-xs uppercase tracking-widest text-slate-400">Items</legend>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {CONSUMABLE_KINDS.map((kind) => {
+                  const count = inventory[kind] ?? 0;
+                  const fullHealth = kind.startsWith("heal_") && me !== undefined && myHpHalf >= me.maxHpHalf;
+                  return (
+                    <button
+                      type="button"
+                      key={kind}
+                      onClick={() => onUseItem(kind)}
+                      disabled={locked || count === 0 || myUse !== undefined || fullHealth}
+                      className="flex flex-col gap-0.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-3 text-left text-slate-100 hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span className="flex items-baseline justify-between gap-2 text-lg font-bold">
+                        {ITEM_LABELS[kind].name}
+                        <span className="text-amber-300">×{count}</span>
+                      </span>
+                      <span className="text-xs font-normal text-slate-400">{ITEM_LABELS[kind].text}</span>
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </fieldset>
 
-        <div className="flex gap-2">
-          {actionButton("ATTACK", "Attack", "bg-rose-400")}
-          {actionButton("FLEE", "Flee", "bg-sky-400")}
-        </div>
-        {usable.length > 0 && (
-          <fieldset className="mt-2 min-w-0 border-0 p-0">
-            <legend className="sr-only">Items</legend>
-            <div className="flex flex-wrap gap-2">
-              {usable.map((kind) => {
-                const isHeal = kind.startsWith("heal_");
-                const fullHealth = isHeal && me !== undefined && myHpHalf >= me.maxHpHalf;
-                return (
-                  <button
-                    type="button"
-                    key={kind}
-                    onClick={() => onUseItem(kind)}
-                    disabled={locked || myUse !== undefined || fullHealth}
-                    title={ITEM_LABELS[kind].text}
-                    className="px-2 py-1 rounded text-xs border bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {ITEM_LABELS[kind].name} ×{inventory[kind]}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1 text-xs text-slate-500">One item per round, and it costs nothing else.</p>
-          </fieldset>
-        )}
-        <p className="mt-1 text-xs text-slate-400" aria-live="polite">
-          {myUse?.kind === "chicken"
-            ? "You will flee at the end of this round and nothing can hit you."
-            : myUse?.kind === "haste"
-              ? "You will strike first this round."
-              : locked
-                ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
-                : battle.myAction === null
-                  ? `No choice yet: you will attack in ${secondsLeft}s.`
-                  : battle.myAction === "ATTACK"
-                    ? "You will attack this round."
-                    : "You will flee at the end of this round (the enemy may still hit you)."}
-        </p>
+            <p className="text-sm text-slate-400" aria-live="polite">
+              {myUse?.kind === "chicken"
+                ? "You will flee at the end of this round and nothing can hit you."
+                : myUse?.kind === "haste"
+                  ? "You will strike first this round."
+                  : locked
+                    ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
+                    : battle.myAction === null
+                      ? `No choice yet: you will attack in ${secondsLeft}s.`
+                      : battle.myAction === "ATTACK"
+                        ? "You will attack this round."
+                        : "You will flee at the end of this round (the enemy may still hit you)."}
+            </p>
 
-        <div
-          role="log"
-          aria-live="polite"
-          className="mt-3 bg-slate-950 rounded p-3 h-32 overflow-y-auto text-xs space-y-1 font-mono text-slate-300"
-        >
-          {rounds.length === 0 && battle.uses.length === 0 && (
-            <div className="text-slate-500">Choose Attack or Flee...</div>
-          )}
-          {rounds.map((r) => (
-            <div key={r.round}>
-              {r.uses.map((u) => (
-                <div key={`u${u.playerId}`}>
-                  &gt; R{r.round}: {itemUseText(nameOf(u.playerId), u)}
+            <div
+              role="log"
+              aria-live="polite"
+              className="bg-slate-950 rounded-lg p-3 h-32 overflow-y-auto text-sm space-y-0.5 font-mono text-slate-300"
+            >
+              {rounds.length === 0 && battle.uses.length === 0 && (
+                <div className="text-slate-500">Choose Attack or Flee...</div>
+              )}
+              {rounds.map((r) => (
+                <div key={r.round}>
+                  {r.uses.map((u) => (
+                    <div key={`u${u.playerId}`}>
+                      R{r.round}: {itemUseText(nameOf(u.playerId), u)}
+                    </div>
+                  ))}
+                  {r.attacks.map((a, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: each round's attack list is append-only and never reordered
+                    <div key={i}>
+                      R{r.round}: {describe(a)}
+                    </div>
+                  ))}
+                  {r.fledIds.map((id) => (
+                    <div key={id}>
+                      R{r.round}: {nameOf(id)} flees.
+                    </div>
+                  ))}
+                  {Object.entries(r.actions)
+                    .filter(([id, a]) => a === "FLEE" && !r.fledIds.includes(id))
+                    .map(([id]) => (
+                      <div key={`d${id}`}>
+                        R{r.round}: {nameOf(id)} tried to flee but was defeated.
+                      </div>
+                    ))}
                 </div>
               ))}
-              {r.attacks.map((a, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: each round's attack list is append-only and never reordered
-                <div key={i}>
-                  &gt; R{r.round}: {describe(a)}
+              {battle.uses.map((u) => (
+                <div key={`now${u.playerId}`}>
+                  R{round}: {itemUseText(nameOf(u.playerId), u)}
                 </div>
               ))}
-              {r.fledIds.map((id) => (
-                <div key={id}>
-                  &gt; R{r.round}: {nameOf(id)} flees
-                </div>
-              ))}
-              {Object.entries(r.actions)
-                .filter(([id, a]) => a === "FLEE" && !r.fledIds.includes(id))
-                .map(([id]) => (
-                  <div key={`d${id}`}>
-                    &gt; R{r.round}: {nameOf(id)} tried to flee but was defeated
-                  </div>
-                ))}
+              <div ref={logEndRef} />
             </div>
-          ))}
-          {battle.uses.map((u) => (
-            <div key={`now${u.playerId}`}>
-              &gt; R{round}: {itemUseText(nameOf(u.playerId), u)}
-            </div>
-          ))}
-          <div ref={logEndRef} />
+          </div>
+          {theirBar}
         </div>
       </div>
     </div>

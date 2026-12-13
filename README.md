@@ -122,7 +122,8 @@ The room is the authoritative game server for one match. It is created by the lo
     A duel gives no XP or gold, and there is no immunity after a duel; the winner takes some of the loser's items
     (see **Items**).
     **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
-    screen. When a fleer survives the round, the duel ends and the fleer takes a 1-step trip to a random adjacent
+    screen (beside each fighter's bar as a whole number, rounded down; everywhere else with its halves). The main
+    screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a 1-step trip to a random adjacent
     building (if both flee they go to different ones); the stayer then fights the next waiting player.
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
   (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**

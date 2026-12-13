@@ -54,6 +54,14 @@ const render = (
     />,
   );
 
+/** The opening tags of the Attack and Flee buttons (the only buttons that say whether they are chosen), and how many are disabled. */
+const actionButtons = (html: string) => (html.match(/<button[^>]*aria-pressed[^>]*>/g) ?? []) as string[];
+const disabledActionButtons = (html: string) => actionButtons(html).filter((tag) => tag.includes('disabled=""')).length;
+/** The opening tag of the item button with this name. */
+const itemButton = (html: string, name: string) =>
+  html.match(new RegExp(`<button[^>]*>(?=<span[^>]*>${name}<)`))?.[0] ?? "";
+const isDisabled = (tag: string) => tag.includes('disabled=""');
+
 const attackRound: DuelRound = {
   round: 1,
   firstAttackerId: "me",
@@ -83,24 +91,45 @@ describe("BattleModal", () => {
     expect(html).toContain("Round 1");
     expect(html).toContain("Me (you)");
     expect(html).toContain("Bob");
-    expect(html).toContain("HP 10 / 10");
+    expect(html).toContain("10 / 10");
   });
 
-  test("health follows the resolved rounds and fractional damage shows a half", () => {
+  test("each fighter's health bar is on their own side: the player's first, the opponent's last, the buttons between", () => {
+    const html = render(battle());
+    const mine = html.indexOf('data-testid="my-health"');
+    const theirs = html.indexOf('data-testid="their-health"');
+    const attack = html.indexOf(">Attack<");
+    expect(mine).toBeGreaterThan(-1);
+    expect(mine).toBeLessThan(attack);
+    expect(attack).toBeLessThan(theirs);
+    // The player is on the left even when the room lists them second.
+    const swapped = render(battle({ fighters: [fighter("bob", "Bob"), fighter("me", "Me")] }));
+    expect(swapped.indexOf('data-testid="my-health"')).toBeLessThan(swapped.indexOf('data-testid="their-health"'));
+    expect(swapped).toMatch(/data-testid="my-health"[\s\S]*Me \(you\)[\s\S]*data-testid="their-health"[\s\S]*Bob/);
+  });
+
+  test("no stats are shown under the names", () => {
+    const html = render(battle());
+    expect(html).not.toMatch(/ATK|DEF|STA/);
+  });
+
+  test("health follows the resolved rounds; the number beside a bar is a whole number, rounded down, and the log keeps the real damage", () => {
     const html = render(battle({ rounds: [attackRound], round: 2 }));
-    expect(html).toContain("HP 8.5 / 10");
-    expect(html).toContain("HP 10 / 10");
+    expect(html).toContain("8 / 10"); // 8.5 hit points left
+    expect(html).not.toContain("8.5");
+    expect(html).toContain("10 / 10");
     expect(html).toContain("Bob health");
+    expect(html).toContain("R1: Me hits Bob for 1.5 damage.");
   });
 
   test("health starts from the hit points a fighter brought, not their maximum", () => {
     const html = render(battle({ fighters: [fighter("me", "Me", { startHpHalf: 7 }), fighter("bob", "Bob")] }));
-    expect(html).toContain("HP 3.5 / 10");
-    expect(html).toContain("HP 10 / 10");
-    expect(html).toContain('aria-valuenow="35"');
+    expect(html).toContain("3 / 10"); // 3.5 hit points, shown rounded down
+    expect(html).toContain("10 / 10");
+    expect(html).toContain('aria-valuenow="35"'); // the bar itself is exact
   });
 
-  test("the log words hits, blocked attacks and flees", () => {
+  test("the log is one plain line for each hit, each flee and each item", () => {
     const fled: DuelRound = {
       round: 2,
       firstAttackerId: "bob",
@@ -110,9 +139,10 @@ describe("BattleModal", () => {
       fledIds: ["me"],
     };
     const html = render(battle({ rounds: [attackRound, fled], round: 3 }));
-    expect(html).toContain("R1: Me attacks Bob: 1.5 damage");
-    expect(html).toContain("R1: Bob attacks Me: blocked");
-    expect(html).toContain("R2: Me flees");
+    expect(html).toContain("R1: Me hits Bob for 1.5 damage.");
+    expect(html).toContain("R1: Bob hits Me for 0 damage.");
+    expect(html).toContain("R2: Me flees.");
+    expect(html).not.toContain("&gt;"); // no ">" in front of the lines
     expect(html).not.toContain("Choose Attack or Flee...");
   });
 
@@ -133,8 +163,8 @@ describe("BattleModal", () => {
       ],
     };
     const html = render(battle({ rounds: [r], round: 2 }));
-    expect(html).toContain("Me tried to flee but was defeated");
-    expect(html).toContain("HP 0 / 10");
+    expect(html).toContain("R1: Me tried to flee but was defeated.");
+    expect(html).toContain("0 / 10");
   });
 
   test("an empty log prompts for a choice", () => {
@@ -157,14 +187,15 @@ describe("BattleModal", () => {
   test("a full bar at the round start, with the buttons enabled", () => {
     const html = render(battle());
     expect(html).toContain('aria-valuenow="100"');
-    expect(html).not.toMatch(/<button[^>]* disabled=""/);
+    expect(actionButtons(html)).toHaveLength(2);
+    expect(disabledActionButtons(html)).toBe(0);
   });
 
   test("once the round is over the bar is empty and the buttons lock", () => {
     const now = Date.now();
     const html = render(battle({ roundStartedAt: now - 4000, roundEndsAt: now - 1000, myAction: "FLEE" }));
     expect(html).toContain("Locked in: you will flee this round.");
-    expect((html.match(/<button[^>]* disabled=""/g) ?? []).length).toBe(2);
+    expect(disabledActionButtons(html)).toBe(2);
     expect(html).toContain('data-testid="round-timer"');
     expect(html).toMatch(/data-testid="round-timer"[^>]*aria-valuenow="0"/);
   });
@@ -184,15 +215,46 @@ describe("BattleModal", () => {
     expect(render(b, { offset: 0 })).not.toContain("Locked in");
   });
 
+  describe("the match timer", () => {
+    test("shows over the duel when the match's end is known, and not otherwise", () => {
+      const render2 = (endsAt?: number) =>
+        renderToStaticMarkup(
+          <BattleModal
+            myId="me"
+            battle={battle()}
+            where="D1"
+            clockOffsetMs={0}
+            latencyMs={0}
+            onAction={() => {}}
+            inventory={{}}
+            onUseItem={() => {}}
+            endsAt={endsAt}
+          />,
+        );
+      expect(render2()).not.toContain("Match time left");
+      const html = render2(Date.now() + 14 * 60_000 + 30_000);
+      expect(html).toContain("Match time left");
+      expect(html).toMatch(/14:[23]\d/);
+    });
+  });
+
   describe("items", () => {
     const heal = { playerId: "me", kind: "heal_minor" as const, healedHalf: 4, hpHalf: 14 };
 
-    test("the player's consumables are listed with their counts, and nothing is listed when there are none", () => {
+    test("all five kinds are always listed as buttons, with a count and what they do; the ones the player has none of are greyed out", () => {
       const html = render(battle(), { inventory: { heal_minor: 2, haste: 1 } });
-      expect(html).toContain("Minor heal ×2");
-      expect(html).toContain("Haste ×1");
-      expect(html).not.toContain("Chicken");
-      expect(render(battle())).not.toContain("One item per round");
+      for (const name of ["Minor heal", "Medium heal", "Large heal", "Haste", "Chicken"]) expect(html).toContain(name);
+      expect(html).toContain("×2");
+      expect(html).toContain("Restores 1d6 hit points now.");
+      expect(isDisabled(itemButton(html, "Haste"))).toBe(false);
+      expect(isDisabled(itemButton(html, "Medium heal"))).toBe(true);
+      expect(isDisabled(itemButton(html, "Chicken"))).toBe(true);
+      // With nothing carried the section is still there.
+      const none = render(battle());
+      expect(none).toContain("Items");
+      expect(none).toContain("Haste");
+      expect(isDisabled(itemButton(none, "Haste"))).toBe(true);
+      expect(none).not.toContain("One item per round");
     });
 
     test("the opponent's items and gear are never shown", () => {
@@ -201,19 +263,21 @@ describe("BattleModal", () => {
       expect(html).not.toMatch(/\bvs\b/); // no attack totals either
     });
 
-    test("an item can be used while there is time, and its button reports the kind", () => {
-      const used: string[] = [];
-      const html = render(battle(), { inventory: { haste: 1 }, onUseItem: (k) => used.push(k) });
-      expect(html).toMatch(/<button[^>]*title="You attack first this round\."[^>]*>Haste ×1/);
-      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*title="You attack first/);
+    test("an item can be used while there is time, and not once the round is over", () => {
+      const html = render(battle(), { inventory: { haste: 1 } });
+      expect(isDisabled(itemButton(html, "Haste"))).toBe(false);
+      const now = Date.now();
+      const late = render(battle({ roundStartedAt: now - 4000, roundEndsAt: now - 1000 }), { inventory: { haste: 1 } });
+      expect(isDisabled(itemButton(late, "Haste"))).toBe(true);
     });
 
     test("after using one the other items lock for the round", () => {
       const html = render(battle({ uses: [{ playerId: "me", kind: "haste", healedHalf: 0, hpHalf: 20 }] }), {
         inventory: { heal_minor: 1, chicken: 1 },
       });
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Chicken ×1/);
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      expect(isDisabled(itemButton(html, "Chicken"))).toBe(true);
+      expect(isDisabled(itemButton(html, "Minor heal"))).toBe(true);
+      expect(isDisabled(itemButton(html, "Haste"))).toBe(true);
       expect(html).toContain("You will strike first this round.");
     });
 
@@ -221,27 +285,27 @@ describe("BattleModal", () => {
       const html = render(battle({ uses: [{ playerId: "bob", kind: "haste", healedHalf: 0, hpHalf: 20 }] }), {
         inventory: { chicken: 1 },
       });
-      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Chicken ×1/);
+      expect(isDisabled(itemButton(html, "Chicken"))).toBe(false);
     });
 
     test("a heal cannot be used at full health, and a heal changes the hit points at once", () => {
       const full = render(battle(), { inventory: { heal_minor: 1 } });
-      expect(full).toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      expect(isDisabled(itemButton(full, "Minor heal"))).toBe(true);
       const hurt = render(battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")] }), {
         inventory: { heal_minor: 1 },
       });
-      expect(hurt).not.toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      expect(isDisabled(itemButton(hurt, "Minor heal"))).toBe(false);
       const after = render(
         battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")], uses: [heal] }),
       );
-      expect(after).toContain("HP 7 / 10");
+      expect(after).toContain("7 / 10");
     });
 
     test("chicken marks the round as a flee and locks the buttons", () => {
       const html = render(battle({ uses: [{ playerId: "me", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }));
       expect(html).toContain("You will flee at the end of this round and nothing can hit you.");
       expect(html).toMatch(/aria-pressed="true"[^>]*>Flee/);
-      expect((html.match(/<button[^>]* disabled=""/g) ?? []).length).toBe(2);
+      expect(disabledActionButtons(html)).toBe(2);
     });
 
     test("uses are in the log, for resolved rounds and for the one being played", () => {
@@ -249,7 +313,7 @@ describe("BattleModal", () => {
       const html = render(
         battle({ rounds: [past], round: 2, uses: [{ playerId: "bob", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }),
       );
-      expect(html).toContain("R1: Me used Minor heal (+2 HP)");
+      expect(html).toContain("R1: Me used Minor heal (+2 HP)"); // the real amount, not a rounded one
       expect(html).toContain("R2: Bob used Chicken");
       expect(html).not.toContain("Choose Attack or Flee...");
     });

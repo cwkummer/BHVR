@@ -20,6 +20,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { JoinErrorScreen } from "./components/JoinErrorScreen";
 import { LobbyScreen } from "./components/LobbyScreen";
 import { MatchEndScreen } from "./components/MatchEndScreen";
+import { MatchTimer } from "./components/MatchTimer";
 import { PlaceLine } from "./components/PlaceLine";
 import { SignOutConfirm } from "./components/SignOutConfirm";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
@@ -661,6 +662,9 @@ function Screens() {
     <main className="w-full min-h-screen bg-slate-950 text-white select-none p-4 flex flex-col items-center gap-4">
       {/* Where the player is, their hit points, the match, recent kills and session actions */}
       <div className="w-full max-w-3xl bg-slate-900/80 px-3 py-2 rounded-lg text-xs border border-slate-700">
+        {matchInfo && (
+          <MatchTimer endsAt={matchInfo.endsAt} clockOffsetMs={clockOffsetMs} className="float-right ml-3 mb-1" />
+        )}
         <div>Status: {connectionStatusText(connected, superseded)}</div>
         <div>You: {self?.username ?? (synced ? "Player" : "Syncing...")}</div>
         <div className="text-sky-300">{matchStatusText(matchInfo)}</div>
@@ -749,6 +753,7 @@ function Screens() {
           onAction={sendDuelAction}
           inventory={self?.inventory ?? {}}
           onUseItem={sendUseItem}
+          endsAt={matchInfo?.endsAt}
         />
       )}
 

@@ -80,6 +80,15 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Rejected:** having the server refuse an old client (every deploy would throw players out of their matches, and a match can outlast a deploy); polling a version file (a second request path for the same information); a service worker (more moving parts than the problem needs); a version number kept by hand (it would be forgotten, where the commit is always right).
 - **Where:** `scripts/build-id.sh`, `package.json` (`deploy:dev`, `deploy:prod`), `apps/server/src/index.ts`, `apps/server/src/game-room.ts`, `shared/protocol.ts`, `apps/client/src/build.ts`, `components/UpdateRequired.tsx`, `App.tsx`, `api/client.ts`, `hooks/useGameRoom.ts`, `apps/client/src/__tests__/build.test.tsx`, `apps/server/integration/build-version.integration.test.ts`.
 
+### The duel screen: a health bar on each side, whole numbers beside them, a plain log, and a match timer
+
+- **Date:** 2026-12-13.
+- **Decision:** the duel dialog is wide (about 56 rem) with a tall health bar on each side: the player's on the left, the other fighter's on the right (across the top on a narrow screen). The number beside a bar is a whole number, rounded down (`wholeHp`), so a fighter on 8.5 hit points shows 8. Every other place keeps the real value: the header's HP, the damage and heal amounts in the log. The stats (attack, defense, stamina) are no longer shown under the names. The log is one plain line a hit ("R1: Bob hits Chris for 1.5 damage.", with 0 for a blocked attack, no ">" prefix) and the text "one item per round" is gone. All five consumables are always shown as large buttons with what they do, greyed out when the player has none, has used one this round or is a heal at full health. The main screen shows a match timer (time left to the match's limit on the server's clock, red for the last two minutes), and it stays visible over the duel.
+- **Why:** the owner asked for it after playing a duel on dev: the old dialog was small, items were hidden when the player carried none (so it looked as if there were no items), and the log showed dice-style detail that is no longer sent. A player also had no way to see how long the match had left.
+- **Rejected:** showing halves beside the bars (it clutters a number that is read at a glance), hiding items the player has none of (it hid the feature), a timer only inside the duel (the clock matters on the map as well).
+- **Tests changed with it:** the duel screen's own tests expected "HP 8.5 / 10", "R1: Me attacks Bob: 1.5 damage", "blocked", the stats line and items hidden when none are carried; they now expect the whole-number HP beside the bar, the plain log lines and the always-listed items, and gained tests for the bar sides, the timer and the clock text. These are exactly the behaviours the owner changed.
+- **Where:** `apps/client/src/components/BattleModal.tsx`, `components/MatchTimer.tsx`, `screen-text.ts` (`clockText`, `isLowOnTime`, `wholeHp`), `App.tsx`, `apps/client/src/__tests__/`.
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace

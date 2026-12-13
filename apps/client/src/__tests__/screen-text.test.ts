@@ -2,17 +2,20 @@
 import { describe, expect, test } from "bun:test";
 import { buildingMapFor } from "shared/building-map";
 import {
+  clockText,
   connectionStatusText,
   gainedText,
   gearText,
   hpText,
   inventoryText,
+  isLowOnTime,
   itemText,
   itemUseText,
   matchStatusText,
   placeText,
   QUEUE_DROPPED_NOTICE,
   wasDroppedFromQueue,
+  wholeHp,
 } from "../screen-text";
 
 describe("matchStatusText", () => {
@@ -106,5 +109,35 @@ describe("items", () => {
     expect(itemUseText("Ann", { kind: "heal_large", healedHalf: 12 })).toBe("Ann used Large heal (+6 HP)");
     expect(itemUseText("Bob", { kind: "haste", healedHalf: 0 })).toBe("Bob used Haste");
     expect(itemUseText("Bob", { kind: "heal_minor", healedHalf: 0 })).toBe("Bob used Minor heal");
+  });
+});
+
+describe("the match clock", () => {
+  test("minutes and seconds, counting a started second as not yet gone, and never below zero", () => {
+    expect(clockText(20 * 60_000)).toBe("20:00");
+    expect(clockText(872_000)).toBe("14:32");
+    expect(clockText(871_001)).toBe("14:32");
+    expect(clockText(61_000)).toBe("1:01");
+    expect(clockText(5_000)).toBe("0:05");
+    expect(clockText(1)).toBe("0:01");
+    expect(clockText(0)).toBe("0:00");
+    expect(clockText(-4_000)).toBe("0:00");
+  });
+
+  test("the last two minutes are the warning", () => {
+    expect(isLowOnTime(2 * 60_000 + 1)).toBe(false);
+    expect(isLowOnTime(2 * 60_000)).toBe(true);
+    expect(isLowOnTime(0)).toBe(true);
+    expect(isLowOnTime(-1_000)).toBe(true);
+  });
+});
+
+describe("wholeHp", () => {
+  test("hit points beside a health bar are whole numbers, rounded down, and never negative", () => {
+    expect(wholeHp(38)).toBe(19);
+    expect(wholeHp(17)).toBe(8); // 8.5
+    expect(wholeHp(1)).toBe(0); // 0.5: alive, but shown as 0
+    expect(wholeHp(0)).toBe(0);
+    expect(wholeHp(-6)).toBe(0);
   });
 });

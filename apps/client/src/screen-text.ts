@@ -82,3 +82,18 @@ export function itemUseText(name: string, use: { kind: keyof typeof ITEM_LABELS;
   const label = ITEM_LABELS[use.kind].name;
   return use.healedHalf > 0 ? `${name} used ${label} (+${half(use.healedHalf)} HP)` : `${name} used ${label}`;
 }
+
+/** The last stretch of a match, in which its clock is shown in red. */
+export const LOW_TIME_MS = 2 * 60_000;
+
+/** Whether `leftMs` is little enough to warn about. */
+export const isLowOnTime = (leftMs: number): boolean => leftMs <= LOW_TIME_MS;
+
+/** A time left as minutes and seconds ("14:32", "0:05"), counting a started second as not yet gone; never below 0:00. */
+export function clockText(leftMs: number): string {
+  const seconds = Math.max(0, Math.ceil(leftMs / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** Hit points from half-points for the number beside a health bar: a whole number, rounded down (never below 0). */
+export const wholeHp = (hpHalf: number): number => Math.floor(Math.max(0, hpHalf) / 2);
