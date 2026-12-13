@@ -12,10 +12,11 @@ There is no canvas and no game loop on the client: the map and the duel are ordi
 | `src/App.tsx`               | The shell: Google sign-in, the saved session, `/api/join` and lobby polling, and which screen to show.                                                                                           |
 | `src/api/client.ts`         | The typed Hono RPC client (`createApiClient`, `publicApiClient`) and `readApiError`. It is typed from the server's `AppType`, so an API change that breaks the client fails `bun run typecheck`. |
 | `src/session-token.ts`      | Loads the saved session from `localStorage` and reads a token's subject.                                                                                                                         |
-| `src/screen-text.ts`        | The wording decisions the screens share (match status, connection status, HP, the "dropped from the queue" notice), kept apart so they are unit tested.                                          |
+| `src/screen-text.ts`        | The wording decisions the screens share (connection status, HP, item names, the kill feed's times, the "dropped from the queue" notice), kept apart so they are unit tested.                     |
 | `src/hooks/useGameRoom.ts`  | The match's WebSocket: tickets, reconnecting, ping, and the state the screens show.                                                                                                              |
 | `src/hooks/useLobbyPoll.ts` | Repeats the lobby poll, and polls at once when a hidden tab becomes visible.                                                                                                                     |
 | `src/components/`           | The screens (below).                                                                                                                                                                             |
+| `scripts/screens.tsx`       | Renders the screens with sample states and saves screenshots (`bun run screens`; see "Looking at a screen" below).                                                                               |
 | `public/_headers`           | Security headers for the static files, including the Content-Security-Policy.                                                                                                                    |
 
 ## Which screen is shown
@@ -27,11 +28,27 @@ There is no canvas and no game loop on the client: the map and the duel are ordi
 3. **`choose_stats`**: `StatChoiceScreen`. The player picks a build for this game (5/4/3 in any order, or 4/4/4) and can rename themselves (`NameEditor`). Picking a build joins the lobby.
 4. **The player's game is over** (eliminated, or the match ended, from the socket or from `/api/join` after a reload): `MatchEndScreen`. "Back to lobby" calls `/api/match/leave`.
 5. **In the lobby queue**: `LobbyScreen`, with the countdown, "Change build" (which opens `StatChoiceScreen` while staying queued) and "Leave queue".
-6. **In a match**: the match view. A header with the player's name, where they are (`PlaceLine`), HP, connection status, the match timer (`MatchTimer`: the time left to the match's limit, on the server's clock, red for the last two minutes) and the kill feed; the map (`BuildingMap`); and, while a duel runs, `BattleModal`: a wide dialog with the round bar, a tall health bar on each side (the player's on the left, the other fighter's on the right; across the top on a narrow screen), large Attack and Flee buttons, a large button for each of the five consumables (always listed, greyed out when the player has none, has used one this round or, for a heal, is at full health) and a plain log, one line a hit ("R1: Bob hits Chris for 1.5 damage."). The match timer stays visible over it. The number beside a health bar is a whole number rounded down (`wholeHp`); the log, the heal lines and the header show the real values, halves included. The header also shows the player's own gear and inventory, and what they just found or looted (`finds` from `useGameRoom`). When the player **defeats** the other fighter, the duel screen stays open (`useGameRoom` keeps `battle` and sets `duelOver`): the item buttons are replaced by a result panel ("Victory!", what was found in the building and what was taken from the defeated player, from `BATTLE_ENDED.loot`) and a large Exit button, and Attack and Flee are locked. The player leaves when they choose (`dismissDuelOver`); a new duel starting replaces the panel. Any other ending (the player lost, or someone fled) still shows `BattleResultModal` until the player closes it.
+6. **In a match**: the match view: the match panel (`MatchHeader`, described below), the map (`BuildingMap`) and, while a duel runs, `BattleModal`: a wide dialog with the round bar, a tall health bar on each side (the player's on the left, the other fighter's on the right; across the top on a narrow screen), large Attack and Flee buttons, a large button for each of the five consumables (always listed, greyed out when the player has none, has used one this round or, for a heal, is at full health) and a plain log, one line a hit ("R1: Bob hits Chris for 1.5 damage."). The match timer stays visible over it. The number beside a health bar is a whole number rounded down (`wholeHp`); the log and the heal lines show the real values, halves included. What the player finds on arriving in a building opens `FoundPopup` (`found` from `useGameRoom`), which stays until they press Exit; finds made while it is open are added to it. When the player **defeats** the other fighter, the duel screen stays open (`useGameRoom` keeps `battle` and sets `duelOver`): the item buttons are replaced by a result panel ("Victory!", what was found in the building and what was taken from the defeated player, from `BATTLE_ENDED.loot`) and a large Exit button, and Attack and Flee are locked. The player leaves when they choose (`dismissDuelOver`); a new duel starting replaces the panel. Any other ending (the player lost, or someone fled) still shows `BattleResultModal` until the player closes it.
 
 The lobby and build screens fill most of the window: their panels grow to `max-w-3xl` (lobby) and `max-w-5xl` (build, three columns from the `lg` breakpoint) with larger text. The build panel scrolls on short windows.
 
-`ErrorBoundary` keeps a failure in the map from taking down the page. `SignOutConfirm` asks before signing out of a running match.
+`ErrorBoundary` keeps a failure in the map from taking down the page. There is no sign-out button during a match.
+
+## The match panel
+
+`MatchHeader` sits to the left of the map on a desktop (from Tailwind's `lg` breakpoint, a column 20.5 rem wide the height of the window) and above it on a narrower screen. It uses container queries (`@container`, `@lg:`) for the parts that depend on its own width. From the top:
+
+- **The player.** Their name centred over a large health bar (green, amber below half, red below a quarter). Under the bar, the hit points as whole numbers rounded down ("18 / 22", `wholeHp`) and the weapon and armor bonuses ("Weapon +2" over "Armor +1").
+- **The clock.** `MatchTimer` (the time left to the match's limit, on the server's clock, red for the last two minutes) with how many players are left in the same box ("6 of 10"). It has no label.
+- **The items.** A button-like badge for each of the five consumables, always listed and greyed out at 0: the name in the left two thirds and the count in the right third. Below the desktop layout the medium heal is called "Med heal" so it fits on one line. The badges are display only; items are used from the duel screen. A "?" button opens the rules (`RulesDialog`, closed by its button or Escape). In the desktop column the heals are the left column and haste, chicken and "?" the right; on a narrow screen they are two rows of three.
+- **The kill feed.** "HH:MM:SS Ann killed Bob." lines (local time when the message arrived), oldest at the top. It never scrolls: it shows as many of the latest kills as fit (two lines on a phone, the rest of the column on a desktop). The hook keeps the last 30 and none expires. CSS alone keeps whole lines: the list is laid out bottom-up, newest first, and a line that does not fit wraps into a clipped second column.
+- **The connection.** Nothing is shown while connected. A problem shows a line ("Reconnecting...", or "This match is open in another tab" with a "Play in this tab" button).
+
+The map fills the rest of the window (`main` is `h-dvh`, and the map is a size container so the grid is as large as fits without overflowing).
+
+## Looking at a screen
+
+`bun run screens` (`apps/client/scripts/screens.tsx`) renders the real components with sample states (a match on 42 and 81 buildings, low health, travelling, another tab, the find popup, the rules, a duel, a won duel) and saves a desktop (1280 × 900) and a phone (390 × 844) screenshot of each to `apps/client/.screens/`, which git ignores. `bun run screens --list` lists the samples; `bun run screens match duel` renders only those. It builds the client's CSS first and needs Playwright with Chromium. Rendering is static (React's server renderer), so nothing moves and dialogs show as they first open. Add a sample when a screen gains a state worth looking at.
 
 ## Sessions
 
@@ -50,7 +67,7 @@ The lobby and build screens fill most of the window: their panels grow to `max-w
 - **Reconnecting.** Exponential backoff from 1 s up to 15 s, with jitter. When three attempts in a row fail before the socket opens, or when `/api/join` no longer leads to this match, it hands back to `App` (`onShardUnavailable`), which shows wherever `/api/join` now sends the player.
 - **Liveness.** It pings every 5 s and reconnects if no `pong` comes back within 5 s. The room closes a socket that has been silent for 15 s.
 - **Clock and latency.** It estimates the server's clock offset (`clockOffsetMs`) and the one-way delay (`latencyMs`) from the ping round trip. The duel bar uses them, and ends early and locks the buttons only on a connection slower than the server's grace period covers.
-- **State it exposes.** The player's own place, trip and HP (`self`); the trips in progress, which is all a player can know about the others (`trips`); the running `battle`; the last few kill announcements; `eliminated` and `gameOver`.
+- **State it exposes.** The player's own place, trip and HP (`self`); the trips in progress, which is all a player can know about the others (`trips`); the running `battle`; the last 30 kill announcements (`announcements`, each with the time it arrived); what the player just found (`found`, until `dismissFound`); `eliminated` and `gameOver`.
 - **Endings.** When the player is eliminated or the match ends, the server closes the socket (`CLOSE_ELIMINATED`, `CLOSE_MATCH_OVER`) and the hook does not reopen it. Another tab taking over the session closes this one with code 4001, and the match view says so.
 
 ## Build version check
@@ -64,24 +81,26 @@ The game is a single-page app, so a tab opened before a deploy keeps running its
 
 ## The map
 
-`BuildingMap` draws the grid from `shared/building-map.ts`: buildings are labelled by row letter and column number (A1, B3, …). It shows the player's own building and every trip in progress, moving each traveller along its route by the departure and arrival times (corrected by the clock offset). Players standing in buildings are invisible, as on the server. Clicking a building sends `TRAVEL`.
+`BuildingMap` draws the grid from `shared/building-map.ts`: buildings are labelled by row letter and column number (A1, B3, …), and every building shows its label on any size of map. It shows the player's own building and every trip in progress, moving each traveller along its route by the departure and arrival times (corrected by the clock offset). Players standing in buildings are invisible, as on the server. Clicking a building sends `TRAVEL`; there is no other way to choose a destination.
+
+The player's own dot is drawn from their own trip (`self.trip`, sent the moment they leave), not from the room's public announcement, which is batched and can come up to a second later. It stays at the destination until the server says they are inside, and is drawn on top of other travellers, so a travelling player always sees where they are.
 
 ## Tests
 
 The client's tests are in `src/__tests__` and run with `bun run test` from the repository root. `bunfig.toml` there preloads a fake DOM (`dom-preload.ts`) before React loads, which the component tests need.
 
-| File                       | Covers                                                                                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `interactions.test.tsx`    | Using the screens: choosing stats, renaming, the lobby, the end screen, the duel countdown and buttons, the duel result.                         |
-| `screens.test.tsx`         | What each screen renders.                                                                                                                        |
-| `match-timer.test.tsx`     | The match timer: its time, the server's clock and the red warning.                                                                               |
-| `build.test.tsx`           | The build version check: when a page counts as out of date, what feeds it, and the reload prompt.                                                |
-| `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP, the item buttons, what the log shows (damage only, no totals) and the result panel after a win. |
-| `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings.                                                                                    |
-| `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                                                      |
-| `screen-text.test.ts`      | The shared wording.                                                                                                                              |
-| `session-token.test.ts`    | Reading the saved session.                                                                                                                       |
-| `security-headers.test.ts` | The `_headers` file and its Content-Security-Policy.                                                                                             |
+| File                       | Covers                                                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `interactions.test.tsx`    | Using the screens: choosing stats, renaming, the lobby, the end screen, the duel countdown and buttons, the duel result, the map and its travellers, the match panel, the find popup. |
+| `screens.test.tsx`         | What each screen renders.                                                                                                                                                             |
+| `match-timer.test.tsx`     | The match timer: its time, the server's clock and the red warning.                                                                                                                    |
+| `build.test.tsx`           | The build version check: when a page counts as out of date, what feeds it, and the reload prompt.                                                                                     |
+| `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP, the item buttons, what the log shows (damage only, no totals) and the result panel after a win.                                      |
+| `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings, the kill feed and the find popup.                                                                                       |
+| `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                                                                                           |
+| `screen-text.test.ts`      | The shared wording.                                                                                                                                                                   |
+| `session-token.test.ts`    | Reading the saved session.                                                                                                                                                            |
+| `security-headers.test.ts` | The `_headers` file and its Content-Security-Policy.                                                                                                                                  |
 
 `App` itself has no automated test; its decisions live in the tested pieces above, and the whole is checked by hand and by browser smoke runs.
 

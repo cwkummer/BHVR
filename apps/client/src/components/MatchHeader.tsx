@@ -1,0 +1,223 @@
+/**
+ * The match panel, left of the map on a desktop and above it on a narrower screen: the player's name, a large health bar
+ * with their hit points and weapon and armor bonuses under it, the match timer with how many players are left in its
+ * box, a badge for each of the five consumables (greyed when the player has none; the heals, then haste and chicken;
+ * the name on the left, the count on the right) with a "?" button that shows the rules, and the kill feed. A connection
+ * problem shows as a line of its own (with "Play in this tab" when another tab took the match over); a good connection
+ * shows nothing.
+ */
+import { useEffect, useRef, useState } from "react";
+import { CONSUMABLE_KINDS, type ConsumableKind, ITEM_LABELS } from "shared/item-config";
+import type { MatchInfo, SelfState } from "shared/protocol";
+import type { Announcement } from "../hooks/useGameRoom";
+import { connectionStatusText, timeOfDayText, wholeHp } from "../screen-text";
+import { MatchTimer } from "./MatchTimer";
+
+type Props = {
+  self: SelfState | null;
+  matchInfo: MatchInfo | null;
+  clockOffsetMs: number;
+  announcements: readonly Announcement[];
+  connected: boolean;
+  superseded: boolean;
+  onReconnect: () => void;
+};
+
+/** Shorter names for a narrow panel (below the desktop layout, e.g. a phone), where the full name would wrap onto two lines. */
+const SHORT_NAMES: Partial<Record<ConsumableKind, string>> = { heal_medium: "Med heal" };
+
+/** What the "?" button shows. */
+export const RULES_TEXT =
+  "You are inside a building and nobody can see which. Travel to another building: if another player is there, you fight. Lose a duel and you are out; flee and you run to a building next door.";
+
+export function MatchHeader({
+  self,
+  matchInfo,
+  clockOffsetMs,
+  announcements,
+  connected,
+  superseded,
+  onReconnect,
+}: Props) {
+  const [showRules, setShowRules] = useState(false);
+  const hpHalf = Math.max(0, self?.hpHalf ?? 0);
+  const maxHalf = self?.maxHpHalf ?? 0;
+  const pct = maxHalf > 0 ? Math.round((hpHalf / maxHalf) * 100) : 0;
+
+  return (
+    <div className="@container w-full max-w-3xl shrink-0 lg:w-[20.5rem] lg:max-w-none lg:self-stretch bg-slate-900/80 p-3 rounded-lg border border-slate-700 flex flex-col gap-3">
+      {!connected && (
+        <div className="flex items-center gap-2 text-sm" data-testid="connection-problem">
+          <span>{connectionStatusText(connected, superseded)}</span>
+          {superseded && (
+            <button
+              type="button"
+              onClick={onReconnect}
+              className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+            >
+              Play in this tab
+            </button>
+          )}
+        </div>
+      )}
+
+      {/*
+        The name, the health bar and, under it, the whole-number hit points and the gear bonuses; and the match clock
+        with how many players are left ("6 of 10"). On a wide screen the clock stands beside all three, as tall as them;
+        on a narrow one the name and bar take the full width and the clock sits beside the hit points, to save height.
+      */}
+      <div className="grid grid-cols-[1fr_auto] gap-x-2 @lg:gap-x-3 gap-y-1">
+        <div className="contents" data-testid="my-status">
+          <div className="col-span-2 @lg:col-span-1 @lg:col-start-1 @lg:row-start-1 font-bold text-base text-center truncate">
+            {self?.username ?? "Syncing..."}
+          </div>
+          <div
+            className="col-span-2 @lg:col-span-1 @lg:col-start-1 @lg:row-start-2 h-7 rounded-lg border-2 border-slate-600 bg-slate-950 overflow-hidden"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            aria-label="Your health"
+          >
+            <div
+              className={`h-full w-[var(--pct)] transition-all duration-300 ${pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-400" : "bg-rose-500"}`}
+              style={{ "--pct": `${pct}%` } as React.CSSProperties}
+            />
+          </div>
+          <div className="col-start-1 row-start-3 self-center min-w-0 flex items-center justify-center gap-x-2 @lg:gap-x-4 gap-y-1 @lg:flex-wrap @lg:items-baseline">
+            <span className="text-2xl font-bold tabular-nums whitespace-nowrap text-emerald-300" data-testid="my-hp">
+              {self ? `${wholeHp(hpHalf)} / ${wholeHp(maxHalf)}` : "–"}
+            </span>
+            {/* Beside the hit points: stacked and centred in a narrow panel, on one line in a wide one */}
+            <span className="flex flex-col items-center @lg:flex-row gap-x-3 text-base @lg:text-xl font-bold leading-tight [&>*]:whitespace-nowrap">
+              <span className="text-amber-300" data-testid="my-weapon">
+                Weapon +{self?.weaponBonus ?? 0}
+              </span>
+              <span className="text-sky-300" data-testid="my-armor">
+                Armor +{self?.armorBonus ?? 0}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {matchInfo && (
+          <MatchTimer
+            endsAt={matchInfo.endsAt}
+            clockOffsetMs={clockOffsetMs}
+            className="col-start-2 row-start-3 @lg:row-start-1 @lg:row-span-3 flex flex-col justify-center"
+          >
+            <div className="text-base @lg:text-lg font-semibold text-slate-300" data-testid="players-left">
+              {matchInfo.playersAlive} of {matchInfo.playersTotal}
+            </div>
+          </MatchTimer>
+        )}
+      </div>
+
+      {/* The consumables (the heals, then haste, chicken and the rules; in the side pane, the heals as the left column),
+          with the kill feed beside them */}
+      <div className="flex flex-col @lg:flex-row gap-3 lg:flex-1 lg:min-h-0">
+        <ul
+          className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-3 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
+          aria-label="Your items"
+        >
+          {CONSUMABLE_KINDS.map((kind) => {
+            const count = self?.inventory[kind] ?? 0;
+            return (
+              <li
+                key={kind}
+                data-testid={`badge-${kind}`}
+                className={`grid grid-cols-[2fr_1fr] items-stretch rounded-lg border overflow-hidden ${count > 0 ? "border-emerald-500/60 bg-slate-950" : "border-slate-700 bg-slate-900 opacity-40"}`}
+              >
+                {/* The name centred in the left two thirds, the count centred in the right third */}
+                <div className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight text-slate-300">
+                  {SHORT_NAMES[kind] ? (
+                    <>
+                      <span className="lg:hidden">{SHORT_NAMES[kind]}</span>
+                      <span className="hidden lg:inline">{ITEM_LABELS[kind].name}</span>
+                    </>
+                  ) : (
+                    ITEM_LABELS[kind].name
+                  )}
+                </div>
+                <div
+                  className={`flex items-center justify-center border-l font-mono text-xl font-bold ${count > 0 ? "border-emerald-500/40" : "border-slate-700"}`}
+                >
+                  {count}
+                </div>
+              </li>
+            );
+          })}
+          <li className="flex">
+            <button
+              type="button"
+              onClick={() => setShowRules(true)}
+              aria-label="How to play"
+              className="flex-1 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-2xl font-bold text-slate-200 cursor-pointer"
+            >
+              ?
+            </button>
+          </li>
+        </ul>
+        {/*
+          The kill feed fills the space beside the items (two lines under them on a narrow screen) and never
+          scrolls. The lines are laid out from the bottom up, newest first, so the newest is last in reading order; the box
+          is as tall as its lines until it reaches that space. A line that does not fit whole wraps into a second
+          column, off to the right and clipped, so only whole lines of the latest kills are shown.
+        */}
+        <div className="relative min-w-0 h-10 shrink-0 @lg:h-auto @lg:flex-1 lg:h-auto lg:flex-1">
+          <ul
+            className="absolute inset-x-0 top-0 max-h-full overflow-hidden flex flex-col-reverse flex-wrap content-start text-sm leading-5 text-rose-300"
+            aria-live="polite"
+            aria-label="Recent kills"
+          >
+            {[...announcements].reverse().map((a) => (
+              <li key={a.id} className="w-full h-5 truncate shrink-0">
+                <span className="font-mono text-slate-400">{timeOfDayText(a.at)}</span> {a.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
+    </div>
+  );
+}
+
+/** The rules, over the match screen, until closed (the button or Escape). */
+export function RulesDialog({ onClose }: { onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rules-title"
+        className="bg-slate-900 border border-slate-600 rounded-xl p-6 w-full max-w-md text-white shadow-2xl"
+      >
+        <h2 id="rules-title" className="text-lg font-bold">
+          How to play
+        </h2>
+        <p className="mt-2 text-sm text-slate-300">{RULES_TEXT}</p>
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            ref={closeRef}
+            onClick={onClose}
+            className="px-4 py-2 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -36,7 +36,7 @@ Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be 
 | `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One step of a trip.                                                                                                                      |
 | `MATCH_TRIP_ANNOUNCE_MS`     | 1000    | 0 to 60000      | Trips are announced in batches this often; 0 announces each at once.                                                                     |
 | `MATCH_ALARM_TICK_MS`        | 0 (off) | 0 to 5000       | Rounds the room's alarm up to the next multiple, so events in one tick share an alarm. Off by default; see [decisions.md](decisions.md). |
-| `MATCH_BUILDINGS_PER_PLAYER` | 4       | 1 to 8          | Buildings on the map for each player. A test setting; the game uses 4.                                                                   |
+| `MATCH_BUILDINGS_PER_PLAYER` | 4       | 1 to 8          | The least buildings on the map for each player; the count is rounded up to fill the grid. A test setting; the game uses 4.               |
 | `MATCH_ORDERED_START`        | off     | `1` turns it on | Test knob: players start in buildings 0, 1, 2… in roster order instead of spread evenly across the map.                                  |
 
 ## Duel timing (`DUEL_*`)

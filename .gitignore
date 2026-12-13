@@ -6,3 +6,4 @@ dist/
 *.tsbuildinfo
 .env.local
 apps/server/load-logs/
+apps/client/.screens/

@@ -17,26 +17,16 @@ import { BattleModal } from "./components/BattleModal";
 import { BattleResultModal } from "./components/BattleResultModal";
 import { BuildingMap } from "./components/BuildingMap";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FoundPopup } from "./components/FoundPopup";
 import { JoinErrorScreen } from "./components/JoinErrorScreen";
 import { LobbyScreen } from "./components/LobbyScreen";
 import { MatchEndScreen } from "./components/MatchEndScreen";
-import { MatchTimer } from "./components/MatchTimer";
-import { PlaceLine } from "./components/PlaceLine";
-import { SignOutConfirm } from "./components/SignOutConfirm";
+import { MatchHeader } from "./components/MatchHeader";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
 import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
-import {
-  connectionStatusText,
-  gainedText,
-  gearText,
-  hpText,
-  inventoryText,
-  matchStatusText,
-  QUEUE_DROPPED_NOTICE,
-  wasDroppedFromQueue,
-} from "./screen-text";
+import { QUEUE_DROPPED_NOTICE, wasDroppedFromQueue } from "./screen-text";
 import { loadSavedSession, SESSION_STORAGE_KEY, sessionTokenSubject } from "./session-token";
 
 /** The answer of `/api/join`, with the time it arrived (the lobby countdown is measured from it). */
@@ -195,7 +185,6 @@ function Screens() {
   const [changingBuild, setChangingBuild] = useState(false);
   // Why the player is back on the build screen after being queued (the server dropped them), if that happened.
   const [queueNotice, setQueueNotice] = useState<string | null>(null);
-  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
   // Monotonic epoch counter used to ignore async join completions from superseded/expired sessions.
   const joinEpochRef = useRef(0);
@@ -216,7 +205,6 @@ function Screens() {
     setJoined(null);
     setChosenBuild(null);
     setQueueNotice(null);
-    setConfirmingSignOut(false);
   }, []);
 
   /**
@@ -397,12 +385,6 @@ function Screens() {
 
   const signedIn = auth !== null;
 
-  // A sign-out question belongs to the match it was asked in.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the room id is not read; its change closes the question
-  useEffect(() => {
-    setConfirmingSignOut(false);
-  }, [session?.roomId]);
-
   // The build picker only belongs to the lobby: leave it behind once the player is anywhere else.
   useEffect(() => {
     if (joined?.status !== "lobby") setChangingBuild(false);
@@ -533,7 +515,8 @@ function Screens() {
     self,
     trips,
     announcements,
-    finds,
+    found,
+    dismissFound,
     battle,
     battleResult,
     matchInfo,
@@ -661,72 +644,20 @@ function Screens() {
   }
 
   return (
-    <main className="w-full min-h-screen bg-slate-950 text-white select-none p-4 flex flex-col items-center gap-4">
-      {/* Where the player is, their hit points, the match, recent kills and session actions */}
-      <div className="w-full max-w-3xl bg-slate-900/80 px-3 py-2 rounded-lg text-xs border border-slate-700">
-        {matchInfo && (
-          <MatchTimer endsAt={matchInfo.endsAt} clockOffsetMs={clockOffsetMs} className="float-right ml-3 mb-1" />
-        )}
-        <div>Status: {connectionStatusText(connected, superseded)}</div>
-        <div>You: {self?.username ?? (synced ? "Player" : "Syncing...")}</div>
-        <div className="text-sky-300">{matchStatusText(matchInfo)}</div>
-        <div className="text-amber-300" data-testid="place-line">
-          <PlaceLine self={self} map={map} clockOffsetMs={clockOffsetMs} />
-          {self ? ` · ${hpText(self)}` : ""}
-        </div>
-        {self && (
-          <div className="text-emerald-300" data-testid="gear-line">
-            {gearText(self)} · Items: {inventoryText(self.inventory)}
-          </div>
-        )}
-        {finds.length > 0 && (
-          <ul className="mt-1 text-emerald-200" aria-live="polite" aria-label="Recent finds">
-            {finds.map((f) => (
-              <li key={f.id}>{gainedText(f.source, f.items)}</li>
-            ))}
-          </ul>
-        )}
-        <div className="text-slate-400 mt-1">
-          You are inside a building and nobody can see which. Travel to another building: if another player is there,
-          you fight. Lose a duel and you are out; flee and you run to a building next door.
-        </div>
-        {announcements.length > 0 && (
-          <ul className="mt-1 text-rose-300" aria-live="polite" aria-label="Recent kills">
-            {announcements.map((a) => (
-              <li key={a.id}>{a.text}</li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-2 flex items-center gap-2">
-          {superseded && (
-            <button
-              type="button"
-              onClick={reconnectNow}
-              className="px-2 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
-            >
-              Play in this tab
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setConfirmingSignOut(true)}
-            className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer"
-          >
-            Sign out
-          </button>
-        </div>
-      </div>
+    <main className="w-full h-dvh overflow-y-auto bg-slate-950 text-white select-none p-4 flex flex-col lg:flex-row items-center lg:items-stretch gap-4">
+      {/* The player's health, gear and items, the match clock, the rules and recent kills */}
+      <MatchHeader
+        self={self}
+        matchInfo={matchInfo}
+        clockOffsetMs={clockOffsetMs}
+        announcements={announcements}
+        connected={connected}
+        superseded={superseded}
+        onReconnect={reconnectNow}
+      />
 
-      {/* Signing out in a match forfeits it, so ask first */}
-      {confirmingSignOut && (
-        <SignOutConfirm
-          onConfirm={() => {
-            setConfirmingSignOut(false);
-            signOut();
-          }}
-          onCancel={() => setConfirmingSignOut(false)}
-        />
-      )}
+      {/* What the player picked up on arriving, until they close it */}
+      {found && <FoundPopup items={found} onExit={dismissFound} />}
 
       {/* The map: travel is possible from a building, when connected and not in a duel */}
       {map && (

@@ -31,19 +31,11 @@ import {
 } from "shared/protocol";
 import { buildWatch } from "../build";
 
-/** One line of the kill feed: who killed whom. */
-export type Announcement = { id: number; text: string };
+/** One line of the kill feed: who killed whom, and when this page heard of it (epoch ms, this page's clock). */
+export type Announcement = { id: number; at: number; text: string };
 
-/** Something this player picked up, shown for a while. */
-export type Find = { id: number; source: "building" | "defeated"; items: GainedItem[] };
-
-/** How many finds are kept, and for how long each stays. */
-const MAX_FINDS = 4;
-const FIND_MS = 12_000;
-
-/** How many kill announcements are kept, and for how long each stays. */
-const MAX_ANNOUNCEMENTS = 4;
-const ANNOUNCEMENT_MS = 12_000;
+/** How many kill announcements are kept (a match of 20 has at most 19 kills); the screen shows the latest that fit. */
+const MAX_ANNOUNCEMENTS = 30;
 
 // Reconnection backoff, shard failover threshold, and application heartbeat timing constants.
 const BASE_RECONNECT_MS = 1_000;
@@ -102,8 +94,8 @@ export function useGameRoom(
   const [trips, setTrips] = useState<Record<string, Trip>>({});
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const nextAnnouncementId = useRef(1);
-  const [finds, setFinds] = useState<Find[]>([]);
-  const nextFindId = useRef(1);
+  // What the player picked up on arriving, shown in a popup until they close it; pickups made meanwhile are added.
+  const [found, setFound] = useState<GainedItem[] | null>(null);
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [battleResult, setBattleResult] = useState<BattleResult | null>(null);
   const [duelOver, setDuelOver] = useState<DuelOver | null>(null);
@@ -117,18 +109,6 @@ export function useGameRoom(
   battleRef.current = battle;
   const selfIdRef = useRef<string | null>(null);
   selfIdRef.current = selfId;
-  // Timers that remove kill announcements; cleared with the connection.
-  const announcementTimers = useRef(new Set<ReturnType<typeof setTimeout>>()).current;
-  /** Shows what the player picked up in the header for a while. */
-  const addFind = useCallback(
-    (source: "building" | "defeated", items: GainedItem[]) => {
-      const id = nextFindId.current++;
-      setFinds((prev) => [...prev, { id, source, items }].slice(-MAX_FINDS));
-      announcementTimers.add(setTimeout(() => setFinds((prev) => prev.filter((f) => f.id !== id)), FIND_MS));
-    },
-    [announcementTimers],
-  );
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: reconnectNonce is not read inside; bumping it forces a fresh connection
   useEffect(() => {
     if (!fetchWsTicket || !roomId) {
@@ -270,12 +250,8 @@ export function useGameRoom(
 
           case "PLAYER_KILLED": {
             const id = nextAnnouncementId.current++;
-            setAnnouncements((prev) =>
-              [...prev, { id, text: `${msg.winnerName} killed ${msg.loserName}` }].slice(-MAX_ANNOUNCEMENTS),
-            );
-            announcementTimers.add(
-              setTimeout(() => setAnnouncements((prev) => prev.filter((a) => a.id !== id)), ANNOUNCEMENT_MS),
-            );
+            const text = `${msg.winnerName} killed ${msg.loserName}.`;
+            setAnnouncements((prev) => [...prev, { id, at: Date.now(), text }].slice(-MAX_ANNOUNCEMENTS));
             break;
           }
 
@@ -295,7 +271,7 @@ export function useGameRoom(
             break;
 
           case "ITEMS_GAINED":
-            addFind(msg.source, msg.items);
+            if (msg.items.length > 0) setFound((prev) => [...(prev ?? []), ...msg.items]);
             break;
 
           case "ROUND_RESOLVED":
@@ -343,7 +319,6 @@ export function useGameRoom(
               // The player defeated the other fighter: the duel screen stays open on the result and the loot.
               const loot = (msg.loot ?? []).filter((g) => g.items.length > 0);
               setDuelOver({ loserId: msg.loserId, opponentName, log: msg.log, loot });
-              for (const g of loot) addFind(g.source, g.items);
               break;
             }
             setBattle(null);
@@ -409,11 +384,10 @@ export function useGameRoom(
       clearTimeout(pongTimeout);
       if (onVisible) document.removeEventListener("visibilitychange", onVisible);
       wsRef.current?.close();
-      for (const t of announcementTimers) clearTimeout(t);
-      announcementTimers.clear();
       setSelf(null);
       setTrips({});
       setAnnouncements([]);
+      setFound(null);
       setBattle(null);
       setBattleResult(null);
       setMatchInfo(null);
@@ -422,12 +396,14 @@ export function useGameRoom(
       setSynced(false);
       setSelfId(null);
     };
-  }, [roomId, initialWsTicket, fetchWsTicket, reconnectNonce, announcementTimers, addFind]);
+  }, [roomId, initialWsTicket, fetchWsTicket, reconnectNonce]);
 
   /**
    * Dismisses the battle result screen.
    */
   const dismissBattleResult = useCallback(() => setBattleResult(null), []);
+  /** The player closes the popup of what they found. */
+  const dismissFound = useCallback(() => setFound(null), []);
   /** The player leaves the duel screen they were kept on after winning. */
   const dismissDuelOver = useCallback(() => {
     // Only while the finished duel is still the one on screen: a new duel that has just started is not closed by this.
@@ -490,7 +466,8 @@ export function useGameRoom(
     self,
     trips,
     announcements,
-    finds,
+    found,
+    dismissFound,
     battle,
     battleResult,
     matchInfo,

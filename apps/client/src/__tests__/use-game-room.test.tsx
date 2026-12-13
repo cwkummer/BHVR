@@ -232,27 +232,24 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
-  test("a kill is announced by name, at most four are kept, and each goes away after a while", async () => {
+  test("a kill is announced by name and time, the latest 30 are kept, and none goes away by itself", async () => {
     const s = await mount();
     await run(() => s.ws().open());
     await run(() => s.ws().message(syncMsg()));
     const kill = (w: string, l: string) =>
       run(() => s.ws().message({ type: "PLAYER_KILLED", winnerName: w, loserName: l } as unknown as ServerMessage));
+    const before = Date.now();
     await kill("Ann", "Bob");
-    expect(s.hook().announcements.map((a) => a.text)).toEqual(["Ann killed Bob"]);
-    for (const n of ["C", "D", "E", "F"]) await kill("Ann", n);
-    expect(s.hook().announcements.map((a) => a.text)).toEqual([
-      "Ann killed C",
-      "Ann killed D",
-      "Ann killed E",
-      "Ann killed F",
-    ]);
-    const expiries = timers.filter((t) => t.live && t.ms === 12_000);
-    expect(expiries.length).toBe(5);
-    await run(() => expiries[4].fn());
-    expect(s.hook().announcements.map((a) => a.text)).toEqual(["Ann killed C", "Ann killed D", "Ann killed E"]);
+    expect(s.hook().announcements.map((a) => a.text)).toEqual(["Ann killed Bob."]);
+    expect(s.hook().announcements[0].at).toBeGreaterThanOrEqual(before);
+    const liveTimers = timers.filter((t) => t.live).length;
+    for (let n = 1; n <= 31; n++) await kill("Ann", `P${n}`);
+    const texts = s.hook().announcements.map((a) => a.text);
+    expect(texts).toHaveLength(30);
+    expect(texts[0]).toBe("Ann killed P2.");
+    expect(texts.at(-1)).toBe("Ann killed P31.");
+    expect(timers.filter((t) => t.live).length).toBe(liveTimers); // no expiry timers
     await unmount(s);
-    expect(timers.filter((t) => t.live && t.ms === 12_000)).toHaveLength(0); // cleared with the connection
   });
 
   test("ignores malformed frames", async () => {
@@ -294,7 +291,7 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
-  test("items: a use is added to the round being played and cleared when the next round starts; finds are kept for a while", async () => {
+  test("items: a use is added to the round being played and cleared when the next round starts", async () => {
     const s = await mount();
     await run(() => s.ws().open());
     await run(() => s.ws().message(syncMsg({ battle: battleState() })));
@@ -331,15 +328,28 @@ describe("useGameRoom", () => {
     expect(s.hook().battle?.uses).toEqual([]);
     expect(s.hook().battle?.rounds[0].uses).toEqual([use]);
 
-    expect(s.hook().finds).toEqual([]);
-    await run(() =>
-      s.ws().message({
-        type: "ITEMS_GAINED",
-        source: "building",
-        items: [{ kind: "weapon", bonus: 2 }],
-      } as unknown as ServerMessage),
-    );
-    expect(s.hook().finds).toMatchObject([{ source: "building", items: [{ kind: "weapon", bonus: 2 }] }]);
+    await unmount(s);
+  });
+
+  test("what the player finds opens a popup that stays until they exit it", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg()));
+    const gained = (items: unknown[]) =>
+      run(() => s.ws().message({ type: "ITEMS_GAINED", source: "building", items } as unknown as ServerMessage));
+    expect(s.hook().found).toBeNull();
+    await gained([]); // nothing found: no popup
+    expect(s.hook().found).toBeNull();
+    await gained([{ kind: "weapon", bonus: 2 }]);
+    expect(s.hook().found).toEqual([{ kind: "weapon", bonus: 2 }]);
+    // A second find before the player exits is added to the same popup.
+    await gained([{ kind: "haste", bonus: 0 }]);
+    expect(s.hook().found).toEqual([
+      { kind: "weapon", bonus: 2 },
+      { kind: "haste", bonus: 0 },
+    ]);
+    await run(() => s.hook().dismissFound());
+    expect(s.hook().found).toBeNull();
     await unmount(s);
   });
 
@@ -446,8 +456,8 @@ describe("useGameRoom", () => {
       log: "x",
       loot: [loot[0], loot[1]],
     });
-    // What was taken also shows in the header's list of finds.
-    expect(s.hook().finds.map((f) => f.source)).toEqual(["building", "defeated"]);
+    // The loot is shown on the duel screen only, not in the popup of finds.
+    expect(s.hook().found).toBeNull();
 
     await run(() => s.hook().dismissDuelOver());
     expect(s.hook().duelOver).toBeNull();

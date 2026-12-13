@@ -42,6 +42,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** the map has 4 buildings per player by default (80 buildings for 20 players). `MATCH_BUILDINGS_PER_PLAYER` (1 to 8) overrides it.
 - **Why:** the load tests had used 2 buildings per player, which made players meet far more often than in the real game and understated match length and load. The load test now defaults to the game's value.
 - **Where:** `shared/building-map.ts`, `apps/server/src/match-config.ts`; `LOAD_BUILDINGS_PER_PLAYER` in the load test.
+- **Changed by:** [The map is always a full grid](#the-map-is-always-a-full-grid) (4 per player is now the least).
 
 ### A late duel choice still counts for a grace period
 
@@ -88,6 +89,22 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Rejected:** showing halves beside the bars (it clutters a number that is read at a glance), hiding items the player has none of (it hid the feature), a timer only inside the duel (the clock matters on the map as well).
 - **Tests changed with it:** the duel screen's own tests expected "HP 8.5 / 10", "R1: Me attacks Bob: 1.5 damage", "blocked", the stats line and items hidden when none are carried; they now expect the whole-number HP beside the bar, the plain log lines and the always-listed items, and gained tests for the bar sides, the timer and the clock text. These are exactly the behaviours the owner changed.
 - **Where:** `apps/client/src/components/BattleModal.tsx`, `components/MatchTimer.tsx`, `screen-text.ts` (`clockText`, `isLowOnTime`, `wholeHp`), `App.tsx`, `apps/client/src/__tests__/`.
+
+### The map is always a full grid
+
+- **Date:** 2026-12-13.
+- **Decision:** the number of buildings is the players times `MATCH_BUILDINGS_PER_PLAYER` (4), rounded up to fill the grid that holds them, so the last row is never short: 2 players get 9 buildings (3 × 3), 10 get 42 (7 × 6), 20 get 81 (9 × 9). Counts that already fill a grid (100 players, 400) are unchanged. The client rebuilds the same grid from `MatchInfo.buildingCount`. The geometry still handles any count, so the unit tests for a part-filled grid build one directly (`buildingMapOfSize(8)`) instead of through `buildingMapFor(2)`, and the map-size tests now expect the rounded-up counts.
+- **Why:** the owner asked for no incomplete rows: a short last row looked unfinished. The extra buildings (at most one row's worth less one) make players meet slightly less often.
+- **Where:** `shared/building-map.ts` (`buildingMapFor`), `apps/server/src/__tests__/building-map.test.ts`.
+
+### The match panel: big health bar, item badges, a kill-only feed, beside the map on a desktop
+
+- **Date:** 2026-12-13.
+- **Decision:** the old header above the map becomes `MatchHeader`, a panel to the left of the map on a desktop and above it on a narrower screen. It shows the name over a large health bar, whole hit points and the gear bonuses under it, the match clock with "6 of 10" players left in its box, a badge per consumable (name left, count right, greyed at 0; "Med heal" on a narrow screen), a "?" button for the rules, and a feed of kills only ("HH:MM:SS Ann killed Bob.", never scrolling, the latest that fit, kept until 30 and never expiring). Finds are no longer listed in the panel: they open a popup (`FoundPopup`) that stays until the player presses Exit. Removed: the connection line while connected, the sign-out button and its confirmation (`SignOutConfirm`), the place line (`PlaceLine`, "You are in building B2" or the trip), the "In a match" line, the rules blurb and the "Travel to" dropdown (a building is clicked instead). Every building shows its name on every map size; large maps used to show only the player's own. The player's own dot while travelling comes from their own trip, so it shows from the moment they leave (the public announcement can come a second later) and waits at the destination until they are inside.
+- **Why:** the owner asked for it while looking at mockups: the header took a third of a phone's height for text the player rarely reads, finds disappeared before they could be read, and the map overflowed the window.
+- **Rejected:** keeping finds in the feed (they pushed kills out), a scrolling feed (it competes with the map for attention).
+- **Tests changed with it:** the hook's kill-feed test expected 4 kept and a 12-second expiry, and its item tests checked the list of finds; they now expect 30 kept, no expiry, a period at the end and the `found` popup. The tests for `PlaceLine`, `placeText` and `SignOutConfirm` were deleted with them. The map's dropdown test was deleted and the "names only on small maps" tests became "names on every map". New tests cover the panel, the popup, `timeOfDayText` and the player's own travelling dot.
+- **Where:** `apps/client/src/components/MatchHeader.tsx`, `FoundPopup.tsx`, `BuildingMap.tsx`, `MatchTimer.tsx`, `App.tsx`, `hooks/useGameRoom.ts`, `screen-text.ts`, `apps/client/src/__tests__/`, `docs/client.md`.
 
 ## Tests and pace
 
@@ -391,3 +408,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** when a player defeats another, their duel screen does not close. The consumable buttons give way to a result panel listing what they found in the building and what they took from the defeated player, with an Exit button; the player closes the screen when they choose. The loot comes in `BATTLE_ENDED.loot`, sent to the winner only (the loser and others get no loot, so it stays private), instead of a separate `ITEMS_GAINED` after a duel. `ITEMS_GAINED` is now only for pickups on arrival. The loser, a flee and a forfeit keep the old result screen. The hook test that checked the opponent's name on the result screen now uses a loss, and new tests cover the winner's screen.
 - **Why:** the loot used to appear in the header for a moment while the duel screen closed, so the player could not see what the win gave them.
 - **Where:** `shared/protocol.ts`, `apps/server/src/game-room.ts`, `apps/client/src/hooks/useGameRoom.ts`, `apps/client/src/components/BattleModal.tsx`, `apps/client/src/App.tsx`.
+
+### Screens are checked with a committed screenshot script
+
+- **Date:** 2026-12-13.
+- **Decision:** `bun run screens` renders the client's screens with sample states and saves desktop and phone screenshots to `apps/client/.screens/` (git-ignored). Layout changes are reviewed from those pictures before they are built into the game.
+- **Why:** looking at a screen used to mean playing a match on dev; the script shows any state (an 81-building map, a won duel) in seconds.
+- **Where:** `apps/client/scripts/screens.tsx`, `package.json` (`screens`), `docs/client.md`.

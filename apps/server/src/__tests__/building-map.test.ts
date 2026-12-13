@@ -17,16 +17,28 @@ import {
 } from "shared/building-map";
 
 describe("map size", () => {
-  test("four buildings for every player", () => {
+  test("at least four buildings for every player, rounded up to fill the grid", () => {
     expect(BUILDINGS_PER_PLAYER).toBe(4);
-    expect(buildingMapFor(2).count).toBe(8);
-    expect(buildingMapFor(20).count).toBe(80);
-    expect(buildingMapFor(100).count).toBe(400);
+    expect(buildingMapFor(2).count).toBe(9); // 8, filled to 3 × 3
+    expect(buildingMapFor(10).count).toBe(42); // 40, filled to 7 × 6
+    expect(buildingMapFor(20).count).toBe(81); // 80, filled to 9 × 9
+    expect(buildingMapFor(100).count).toBe(400); // already 20 × 20
+    for (let players = 1; players <= 100; players++) {
+      expect(buildingMapFor(players).count).toBeGreaterThanOrEqual(players * BUILDINGS_PER_PLAYER);
+    }
+  });
+
+  test("a match's map has no incomplete row", () => {
+    for (let players = 1; players <= 100; players++) {
+      const m = buildingMapFor(players);
+      expect(m.cols * m.rows).toBe(m.count);
+    }
   });
 
   test("the grid is as square as it can be, and holds every building", () => {
-    expect(buildingMapFor(2)).toEqual({ count: 8, cols: 3, rows: 3 });
-    expect(buildingMapFor(20)).toEqual({ count: 80, cols: 9, rows: 9 });
+    expect(buildingMapFor(2)).toEqual({ count: 9, cols: 3, rows: 3 });
+    expect(buildingMapFor(20)).toEqual({ count: 81, cols: 9, rows: 9 });
+    expect(buildingMapOfSize(8)).toEqual({ count: 8, cols: 3, rows: 3 });
     expect(buildingMapOfSize(16)).toEqual({ count: 16, cols: 4, rows: 4 });
     for (let players = 1; players <= 100; players++) {
       const m = buildingMapFor(players);
@@ -40,7 +52,7 @@ describe("map size", () => {
   });
 
   test("only whole numbers inside the map are buildings", () => {
-    const m = buildingMapFor(2);
+    const m = buildingMapOfSize(8);
     expect(isBuildingId(m, 0)).toBe(true);
     expect(isBuildingId(m, 7)).toBe(true);
     expect(isBuildingId(m, 8)).toBe(false);
@@ -92,7 +104,8 @@ describe("distance and trip time", () => {
 });
 
 describe("neighbours", () => {
-  const m = buildingMapFor(2); // 8 buildings in a 3 × 3 grid, the last cell empty
+  // 8 buildings in a 3 × 3 grid, the last cell empty: a match's map is always full, but the geometry handles any count.
+  const m = buildingMapOfSize(8);
   test("a middle building has eight, a corner three", () => {
     expect(neighbours(m, 4)).toEqual([0, 1, 2, 3, 5, 6, 7]); // cell 8 does not exist
     expect(neighbours(m, 0)).toEqual([1, 3, 4]);

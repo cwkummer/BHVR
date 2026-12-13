@@ -92,7 +92,8 @@ The room is the authoritative game server for one match. It is created by the lo
 
 - **Real time.** It uses hibernatable WebSockets. There is no game loop: everything is driven by the room alarm
   (trip arrivals, duel rounds, forfeits).
-- **The map.** There are 4 buildings per player in the match, on a square-ish grid (`shared/building-map.ts`);
+- **The map.** There are at least 4 buildings per player in the match, on a square-ish grid that is always full: the
+  count is rounded up to fill the last row (40 → 42 as 7 × 6, 80 → 81 as 9 × 9; `shared/building-map.ts`);
   labels are a row letter and a column number (A1, B3, …). Each player starts in a different building, spread evenly across the map (a random player on each spot). A
   player in a building (not in a duel or on a trip) sends `TRAVEL {to}` to go to any other building. A trip takes
   5 seconds per step, where a step is one cell in any of the 8 directions (`MATCH_TRAVEL_STEP_MS` shortens it and
@@ -262,7 +263,8 @@ apps/
     src/hooks/useLobbyPoll.ts the lobby poll loop
     src/screen-text.ts       wording shared by the screens
     src/session-token.ts     the saved session
-    src/components/          building map, duel (round timer, Attack/Flee), lobby, stat-choice and results screens, error boundaries
+    src/components/          match panel, building map, duel (round timer, Attack/Flee), lobby, stat-choice and results screens, error boundaries
+    scripts/screens.tsx      renders the screens with sample states and screenshots them (`bun run screens`, see docs/client.md)
     public/_headers          security headers and Content-Security-Policy for the static files
   server/                    Cloudflare Worker + Durable Object
     src/index.ts             Hono routes, auth, join, WebSocket routing
@@ -599,7 +601,7 @@ What to know when reading it:
   battle automatically, without a consent step. Players start in buildings spread evenly across the map. While a player is away (up to the
   forfeit limit) their character stays on the map and can be fought.
 - **Client tests:** unit and render tests cover the screens, the duel screen, the room hook, the API client and the building map. The `App` shell itself (sign-in, session handling, and the wiring of the screens) has no automated
-  test, though its decisions live in tested pieces (`screen-text.ts`, `useLobbyPoll`, `JoinErrorScreen`, `SignOutConfirm`); it is
+  test, though its decisions live in tested pieces (`screen-text.ts`, `useLobbyPoll`, `JoinErrorScreen`, `MatchHeader`); it is
   covered only by manual and Playwright smoke runs.
 - **Lobby polling:** players in the lobby poll `/api/join` every second (the server forgets a player after 3
   seconds of silence). A push channel would make starts snappier, but polling needs no extra connection.

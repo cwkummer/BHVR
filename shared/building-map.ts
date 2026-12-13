@@ -3,8 +3,9 @@
  * travel from one to another; a trip takes `TRAVEL_STEP_MS` for every step across the grid. Pure and shared, so the
  * server (who may travel where, and when they arrive) and the client (drawing and animating) agree.
  *
- * Buildings are numbered 0..count−1 along the rows of the grid. The map has `BUILDINGS_PER_PLAYER` buildings for
- * every player in the match, laid out in `cols × rows` cells (the last row may be short). A step is one cell in
+ * Buildings are numbered 0..count−1 along the rows of the grid. A match's map has at least `BUILDINGS_PER_PLAYER`
+ * buildings for every player, laid out in a square-ish `cols × rows` grid that is always full: the count is rounded up
+ * to fill the last row (at most `cols − 1` extra buildings). A step is one cell in
  * any of the eight directions, so the number of steps between two buildings is the larger of their column and row
  * distances.
  */
@@ -17,13 +18,19 @@ export const FLEE_STEPS = 1;
 
 export type BuildingMap = { count: number; cols: number; rows: number };
 
-/** The map for a match with `players` players (`perPlayer` buildings each, normally `BUILDINGS_PER_PLAYER`). */
+/**
+ * The map for a match with `players` players: at least `perPlayer` buildings each (normally `BUILDINGS_PER_PLAYER`),
+ * rounded up to fill the square-ish grid, so no row is short (40 buildings become 7 × 6 = 42, 80 become 9 × 9 = 81).
+ */
 export function buildingMapFor(players: number, perPlayer: number = BUILDINGS_PER_PLAYER): BuildingMap {
-  const count = Math.max(1, Math.floor(players)) * perPlayer;
-  return buildingMapOfSize(count);
+  const { cols, rows } = buildingMapOfSize(Math.max(1, Math.floor(players)) * perPlayer);
+  return { count: cols * rows, cols, rows };
 }
 
-/** A map with exactly `count` buildings (a square-ish grid). */
+/**
+ * A map with exactly `count` buildings (a square-ish grid; the last row may be short unless `count` fills it). The
+ * client rebuilds the match's map from its building count with this; a count from `buildingMapFor` gives the same grid.
+ */
 export function buildingMapOfSize(count: number): BuildingMap {
   const cols = Math.ceil(Math.sqrt(count));
   return { count, cols, rows: Math.ceil(count / cols) };
