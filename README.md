@@ -131,7 +131,7 @@ The room is the authoritative game server for one match. It is created by the lo
   (a heal, haste or chicken, a third each; a heal is minor 1d6, medium 2d6 or large 3d6 hit points at 50/35/15%). The
   number of items per building is a function (`lootSlots`), so it can become a random formula.
   - **Picking up.** A player who arrives in a building takes everything there that they can carry, and is told what
-    they found (`ITEMS_GAINED`). Nobody takes the loot of the building they start in until they come back to it.
+    they found (`ITEMS_GAINED`; what a winning duel gives comes with its result, `BATTLE_ENDED.loot`, to the winner only). Nobody takes the loot of the building they start in until they come back to it.
     **A duel comes before the loot**: an arrival that starts a duel takes nothing until it wins (the winner who
     arrived then takes what was lying in the building, before looting the loser). Fleeing takes nothing.
   - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor

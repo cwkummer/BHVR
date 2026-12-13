@@ -10,6 +10,10 @@
  * right; side by side across the top on a narrow screen). The number beside a bar is a whole number, rounded down; the
  * log, the heals and the header show the real values (halves included).
  *
+ * When the player defeats the other fighter the screen stays open on the final state (`over`): Attack, Flee and the round
+ * bar are inert, and where the consumables were it shows the result, what the player took (from the building and from the
+ * loser) and an Exit button. The player leaves when they choose (`onExit`); if a new duel starts first, it replaces this one.
+ *
  * Under the Attack and Flee buttons the player's consumables are always listed, each as a large button: a heal works at
  * once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee this
  * round without being hit. One may be used per round. Both fighters see what was used. Neither fighter sees the other's
@@ -20,7 +24,8 @@ import { DUEL_CONFIG } from "shared/duel-config";
 import { effectiveRoundEnd, hpNow, roundTimeLeft } from "shared/duel-playback";
 import { CONSUMABLE_KINDS, type ConsumableKind, type Inventory, ITEM_LABELS } from "shared/item-config";
 import type { BattleState, DuelAction, DuelAttack } from "shared/protocol";
-import { itemUseText, wholeHp } from "../screen-text";
+import type { DuelOver } from "../hooks/useGameRoom";
+import { itemText, itemUseText, wholeHp } from "../screen-text";
 import { MatchTimer } from "./MatchTimer";
 
 type Props = {
@@ -37,6 +42,10 @@ type Props = {
   onUseItem: (kind: ConsumableKind) => void;
   /** When the match ends (the server's clock), for the match timer shown over the duel. */
   endsAt?: number;
+  /** Set when the player has just defeated the other fighter: the screen shows the result and waits for `onExit`. */
+  over?: DuelOver | null;
+  /** The player chooses to leave the finished duel. */
+  onExit?: () => void;
 };
 
 const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
@@ -51,6 +60,8 @@ export function BattleModal({
   inventory,
   onUseItem,
   endsAt,
+  over = null,
+  onExit,
 }: Props) {
   const { fighters, rounds, round, roundStartedAt, roundEndsAt } = battle;
   // The bar runs to the last moment a choice can still count; the clock is the server's, as seen one trip late.
@@ -79,7 +90,7 @@ export function BattleModal({
   const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
   const secondsLeft = Math.max(0, Math.ceil((left * (barEnd - roundStartedAt)) / 1000));
   // Out of time: a choice made now would arrive too late, so the buttons lock until the next round.
-  const locked = left <= 0;
+  const locked = left <= 0 || over !== null;
   const me = fighters.find((f) => f.id === myId);
   const myHpHalf = Math.max(0, hp[myId] ?? 0);
 
@@ -167,10 +178,10 @@ export function BattleModal({
           aria-label="Time left in this round"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(left * 100)}
+          aria-valuenow={over ? 0 : Math.round(left * 100)}
           className="h-2.5 mb-4 rounded bg-slate-950 overflow-hidden"
         >
-          <div className="h-full bg-amber-400" style={{ width: `${left * 100}%` }} />
+          <div className="h-full bg-amber-400" style={{ width: `${over ? 0 : left * 100}%` }} />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-[9rem_1fr_9rem] gap-4 sm:gap-6">
@@ -181,43 +192,82 @@ export function BattleModal({
               {actionButton("FLEE", "Flee", "bg-sky-400")}
             </div>
 
-            <fieldset className="min-w-0 border-0 p-0">
-              <legend className="mb-1.5 text-xs uppercase tracking-widest text-slate-400">Items</legend>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {CONSUMABLE_KINDS.map((kind) => {
-                  const count = inventory[kind] ?? 0;
-                  const fullHealth = kind.startsWith("heal_") && me !== undefined && myHpHalf >= me.maxHpHalf;
-                  return (
-                    <button
-                      type="button"
-                      key={kind}
-                      onClick={() => onUseItem(kind)}
-                      disabled={locked || count === 0 || myUse !== undefined || fullHealth}
-                      className="flex flex-col gap-0.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-3 text-left text-slate-100 hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span className="flex items-baseline justify-between gap-2 text-lg font-bold">
-                        {ITEM_LABELS[kind].name}
-                        <span className="text-amber-300">×{count}</span>
-                      </span>
-                      <span className="text-xs font-normal text-slate-400">{ITEM_LABELS[kind].text}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            {over ? (
+              <section
+                aria-label="Result"
+                data-testid="duel-result"
+                className="flex flex-col gap-3 rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-4"
+              >
+                <div>
+                  <div className="text-3xl font-bold text-emerald-300">Victory!</div>
+                  <div className="text-slate-300">You defeated {over.opponentName ?? "your opponent"}.</div>
+                </div>
+                <div>
+                  <div className="mb-1 text-xs uppercase tracking-widest text-slate-400">Loot</div>
+                  {over.loot.length === 0 ? (
+                    <p className="text-slate-300">You took nothing.</p>
+                  ) : (
+                    <ul className="space-y-0.5 text-slate-200">
+                      {over.loot.map((g) => (
+                        <li key={g.source}>
+                          {g.source === "defeated"
+                            ? `Taken from ${over.opponentName ?? "your opponent"}: `
+                            : "Found in the building: "}
+                          <span className="font-bold text-amber-300">{g.items.map(itemText).join(", ")}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onExit}
+                  className="rounded-lg bg-amber-500 py-4 text-2xl font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                >
+                  Exit
+                </button>
+              </section>
+            ) : (
+              <fieldset className="min-w-0 border-0 p-0">
+                <legend className="mb-1.5 text-xs uppercase tracking-widest text-slate-400">Items</legend>
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {CONSUMABLE_KINDS.map((kind) => {
+                    const count = inventory[kind] ?? 0;
+                    const fullHealth = kind.startsWith("heal_") && me !== undefined && myHpHalf >= me.maxHpHalf;
+                    return (
+                      <button
+                        type="button"
+                        key={kind}
+                        onClick={() => onUseItem(kind)}
+                        disabled={locked || count === 0 || myUse !== undefined || fullHealth}
+                        className="flex flex-col gap-0.5 rounded-lg border border-slate-600 bg-slate-800 px-3 py-3 text-left text-slate-100 hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <span className="flex items-baseline justify-between gap-2 text-lg font-bold">
+                          {ITEM_LABELS[kind].name}
+                          <span className="text-amber-300">×{count}</span>
+                        </span>
+                        <span className="text-xs font-normal text-slate-400">{ITEM_LABELS[kind].text}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
 
             <p className="text-sm text-slate-400" aria-live="polite">
-              {myUse?.kind === "chicken"
-                ? "You will flee at the end of this round and nothing can hit you."
-                : myUse?.kind === "haste"
-                  ? "You will strike first this round."
-                  : locked
-                    ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
-                    : battle.myAction === null
-                      ? `No choice yet: you will attack in ${secondsLeft}s.`
-                      : battle.myAction === "ATTACK"
-                        ? "You will attack this round."
-                        : "You will flee at the end of this round (the enemy may still hit you)."}
+              {over
+                ? "The duel is over. Exit when you are ready."
+                : myUse?.kind === "chicken"
+                  ? "You will flee at the end of this round and nothing can hit you."
+                  : myUse?.kind === "haste"
+                    ? "You will strike first this round."
+                    : locked
+                      ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
+                      : battle.myAction === null
+                        ? `No choice yet: you will attack in ${secondsLeft}s.`
+                        : battle.myAction === "ATTACK"
+                          ? "You will attack this round."
+                          : "You will flee at the end of this round (the enemy may still hit you)."}
             </p>
 
             <div

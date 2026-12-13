@@ -246,6 +246,7 @@ export class GameClient {
         }
         break;
       case "BATTLE_ENDED":
+        for (const g of m.loot ?? []) if (g.items.length > 0) this.gains.push(g);
         this.battle = null;
         break;
       case "ELIMINATED":

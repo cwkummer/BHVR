@@ -542,6 +542,8 @@ function Screens() {
     dismissBattleResult,
     sendDuelAction,
     sendUseItem,
+    duelOver,
+    dismissDuelOver,
     sendTravel,
     reconnectNow,
   } = useGameRoom(
@@ -754,6 +756,8 @@ function Screens() {
           inventory={self?.inventory ?? {}}
           onUseItem={sendUseItem}
           endsAt={matchInfo?.endsAt}
+          over={duelOver}
+          onExit={dismissDuelOver}
         />
       )}
 

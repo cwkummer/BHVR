@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { BattleState, DuelRound, SelfState, ServerMessage, Trip } from "shared/protocol";
 import { CLOSE_ELIMINATED, CLOSE_MATCH_OVER } from "shared/protocol";
 import { buildWatch } from "../build";
-import { useGameRoom } from "../hooks/useGameRoom";
+import { type DuelOver, useGameRoom } from "../hooks/useGameRoom";
 
 class FakeWebSocket {
   static OPEN = 1;
@@ -395,25 +395,105 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
-  test("the result of a duel remembers the opponent's name from the duel screen", async () => {
+  const named = [
+    { id: "me", username: "Me" },
+    { id: "bob", username: "Bob" },
+  ] as never;
+  const ended = (loserId: string | null, extra: Record<string, unknown> = {}) =>
+    ({
+      type: "BATTLE_ENDED",
+      outcome: loserId === null ? "fled" : "defeat",
+      loserId,
+      fledIds: [],
+      participantIds: ["me", "bob"],
+      log: "x",
+      ...extra,
+    }) as unknown as ServerMessage;
+
+  test("the result of a duel the player lost remembers the opponent's name from the duel screen", async () => {
     const s = await mount();
     await run(() => s.ws().open());
-    const fighters = [
-      { id: "me", username: "Me" },
-      { id: "bob", username: "Bob" },
-    ] as never;
-    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters }) })));
+    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters: named }) })));
+    await run(() => s.ws().message(ended("me")));
+    expect(s.hook().battle).toBeNull();
+    expect(s.hook().battleResult).toMatchObject({ loserId: "me", opponentName: "Bob" });
+    expect(s.hook().duelOver).toBeNull();
+    await unmount(s);
+  });
+
+  test("a duel the player won stays open on its result and what was looted, until the player exits", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters: named }) })));
+    const loot: DuelOver["loot"] = [
+      { source: "building", items: [{ kind: "armor", bonus: 2 }] },
+      {
+        source: "defeated",
+        items: [
+          { kind: "haste", bonus: 0 },
+          { kind: "weapon", bonus: 1 },
+        ],
+      },
+      { source: "defeated", items: [] }, // an empty entry is not shown
+    ];
+    await run(() => s.ws().message(ended("bob", { loot })));
+    // The duel is still on screen, finished, and no separate result screen is shown.
+    expect(s.hook().battle?.id).toBe("b1");
+    expect(s.hook().battleResult).toBeNull();
+    expect(s.hook().duelOver).toEqual({
+      loserId: "bob",
+      opponentName: "Bob",
+      log: "x",
+      loot: [loot[0], loot[1]],
+    });
+    // What was taken also shows in the header's list of finds.
+    expect(s.hook().finds.map((f) => f.source)).toEqual(["building", "defeated"]);
+
+    await run(() => s.hook().dismissDuelOver());
+    expect(s.hook().duelOver).toBeNull();
+    expect(s.hook().battle).toBeNull();
+    await unmount(s);
+  });
+
+  test("a win with nothing taken still stays open, with an empty loot list", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters: named }) })));
+    await run(() => s.ws().message(ended("bob", { loot: [] })));
+    expect(s.hook().duelOver).toMatchObject({ loserId: "bob", loot: [] });
+    await run(() => s.ws().message(ended("bob"))); // an old server sends no loot at all
+    expect(s.hook().duelOver?.loot).toEqual([]);
+    await unmount(s);
+  });
+
+  test("a new duel that starts while the result is open replaces it, and Exit then does not close the new duel", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters: named }) })));
+    await run(() => s.ws().message(ended("bob", { loot: [] })));
+    expect(s.hook().duelOver).not.toBeNull();
     await run(() =>
       s.ws().message({
-        type: "BATTLE_ENDED",
-        outcome: "defeat",
-        loserId: "bob",
-        fledIds: [],
-        participantIds: ["me", "bob"],
-        log: "x",
+        type: "BATTLE_STARTED",
+        serverNow: Date.now(),
+        battle: battleState({ id: "b2", fighters: named }),
       } as unknown as ServerMessage),
     );
-    expect(s.hook().battleResult?.opponentName).toBe("Bob");
+    expect(s.hook().duelOver).toBeNull();
+    expect(s.hook().battle?.id).toBe("b2");
+    await run(() => s.hook().dismissDuelOver()); // the Exit button of the old result, clicked a moment late
+    expect(s.hook().battle?.id).toBe("b2");
+    await unmount(s);
+  });
+
+  test("a duel that ends by a flee still gives the old result screen, even for a fleeing opponent", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState({ fighters: named }) })));
+    await run(() => s.ws().message(ended(null, { fledIds: ["bob"] })));
+    expect(s.hook().battle).toBeNull();
+    expect(s.hook().duelOver).toBeNull();
+    expect(s.hook().battleResult).toMatchObject({ outcome: "fled", fledIds: ["bob"], opponentName: "Bob" });
     await unmount(s);
   });
 

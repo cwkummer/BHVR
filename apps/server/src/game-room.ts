@@ -970,19 +970,20 @@ export class GameRoom extends DurableObject<Env> {
       hpHalf,
       next: null,
     });
-    this.hub.sendToPlayers(participantIds, {
-      type: "BATTLE_ENDED",
+    const ended = {
+      type: "BATTLE_ENDED" as const,
       outcome: outcomeKind,
       loserId: resolved.defeatedId,
       fledIds: resolved.fledIds,
       participantIds,
       log,
-    });
+    };
+    // The winner of a defeat is told what they took with the result: their duel screen stays open on it.
+    for (const id of participantIds) {
+      this.hub.sendToPlayers([id], id === winnerId ? { ...ended, loot: outcome.gains } : ended);
+    }
     for (const trip of outcome.trips) this.announceTrip(trip);
     for (const id of participantIds) this.sendSelf(id);
-    for (const g of outcome.gains) {
-      this.hub.sendToPlayers([winnerId!], { type: "ITEMS_GAINED", source: g.source, items: g.items });
-    }
     if (resolved.defeatedId) {
       this.hub.broadcast({ type: "PLAYER_KILLED", winnerName: winnerName!, loserName: name(resolved.defeatedId) });
       this.announceElimination(resolved.defeatedId, outcome.elimination);

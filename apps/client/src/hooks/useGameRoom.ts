@@ -53,6 +53,18 @@ const MAX_CONSECUTIVE_FAILURES_BEFORE_REMATCH = 3;
 const PING_INTERVAL_MS = 5_000;
 const PONG_TIMEOUT_MS = 5_000;
 
+/**
+ * A duel the player won by defeating the other fighter, kept open on its result until the player chooses to leave it
+ * (`dismissDuelOver`): who lost, what the player took (from the building and from the loser), and the result line.
+ */
+export type DuelOver = {
+  loserId: string;
+  /** The defeated fighter's name, as it was on the duel screen. */
+  opponentName: string | null;
+  log: string;
+  loot: { source: "building" | "defeated"; items: GainedItem[] }[];
+};
+
 /** Set when the player lost a duel: they are out, with no spectating. */
 export type Elimination = { place: number; playersTotal: number };
 
@@ -94,6 +106,9 @@ export function useGameRoom(
   const nextFindId = useRef(1);
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [battleResult, setBattleResult] = useState<BattleResult | null>(null);
+  const [duelOver, setDuelOver] = useState<DuelOver | null>(null);
+  const duelOverRef = useRef<DuelOver | null>(null);
+  duelOverRef.current = duelOver;
   const [matchInfo, setMatchInfo] = useState<MatchInfo | null>(null);
   const [eliminated, setEliminated] = useState<Elimination | null>(null);
   const [gameOver, setGameOver] = useState<MatchResults | null>(null);
@@ -104,6 +119,15 @@ export function useGameRoom(
   selfIdRef.current = selfId;
   // Timers that remove kill announcements; cleared with the connection.
   const announcementTimers = useRef(new Set<ReturnType<typeof setTimeout>>()).current;
+  /** Shows what the player picked up in the header for a while. */
+  const addFind = useCallback(
+    (source: "building" | "defeated", items: GainedItem[]) => {
+      const id = nextFindId.current++;
+      setFinds((prev) => [...prev, { id, source, items }].slice(-MAX_FINDS));
+      announcementTimers.add(setTimeout(() => setFinds((prev) => prev.filter((f) => f.id !== id)), FIND_MS));
+    },
+    [announcementTimers],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reconnectNonce is not read inside; bumping it forces a fresh connection
   useEffect(() => {
@@ -227,6 +251,7 @@ export function useGameRoom(
             // Estimate clock offset so the round timer lines up with the server's schedule.
             setClockOffsetMs(msg.serverNow - Date.now());
             setSelfId(msg.selfId);
+            setDuelOver(null);
             setSelf(msg.self);
             setTrips(Object.fromEntries(msg.trips.map((t) => [t.playerId, t])));
             setBattle(msg.battle);
@@ -258,6 +283,7 @@ export function useGameRoom(
             setClockOffsetMs(msg.serverNow - Date.now());
             setBattle(msg.battle);
             setBattleResult(null);
+            setDuelOver(null); // a new duel starts while the last result is still open: the fight comes first
             break;
 
           case "ITEM_USED":
@@ -268,12 +294,9 @@ export function useGameRoom(
             );
             break;
 
-          case "ITEMS_GAINED": {
-            const id = nextFindId.current++;
-            setFinds((prev) => [...prev, { id, source: msg.source, items: msg.items }].slice(-MAX_FINDS));
-            announcementTimers.add(setTimeout(() => setFinds((prev) => prev.filter((f) => f.id !== id)), FIND_MS));
+          case "ITEMS_GAINED":
+            addFind(msg.source, msg.items);
             break;
-          }
 
           case "ROUND_RESOLVED":
             // The room resolved a round: add it to the duel and start the next round's clock, if there is one.
@@ -311,20 +334,29 @@ export function useGameRoom(
             setGameOver(msg.results);
             break;
 
-          case "BATTLE_ENDED":
+          case "BATTLE_ENDED": {
+            const opponentName =
+              battleRef.current?.fighters.find(
+                (f) => f.id === msg.participantIds.find((id) => id !== selfIdRef.current),
+              )?.username ?? null;
+            if (msg.loserId !== null && msg.loserId !== selfIdRef.current) {
+              // The player defeated the other fighter: the duel screen stays open on the result and the loot.
+              const loot = (msg.loot ?? []).filter((g) => g.items.length > 0);
+              setDuelOver({ loserId: msg.loserId, opponentName, log: msg.log, loot });
+              for (const g of loot) addFind(g.source, g.items);
+              break;
+            }
             setBattle(null);
             setBattleResult({
               outcome: msg.outcome,
               loserId: msg.loserId,
               fledIds: msg.fledIds,
               participantIds: msg.participantIds,
-              opponentName:
-                battleRef.current?.fighters.find(
-                  (f) => f.id === msg.participantIds.find((id) => id !== selfIdRef.current),
-                )?.username ?? null,
+              opponentName,
               log: msg.log,
             });
             break;
+          }
         }
       };
 
@@ -334,6 +366,7 @@ export function useGameRoom(
         setSynced(false);
         setSelfId(null);
         setBattle(null);
+        setDuelOver(null);
         clearInterval(pingTimer);
         clearTimeout(pongTimeout);
         pongTimeout = undefined;
@@ -389,12 +422,19 @@ export function useGameRoom(
       setSynced(false);
       setSelfId(null);
     };
-  }, [roomId, initialWsTicket, fetchWsTicket, reconnectNonce, announcementTimers]);
+  }, [roomId, initialWsTicket, fetchWsTicket, reconnectNonce, announcementTimers, addFind]);
 
   /**
    * Dismisses the battle result screen.
    */
   const dismissBattleResult = useCallback(() => setBattleResult(null), []);
+  /** The player leaves the duel screen they were kept on after winning. */
+  const dismissDuelOver = useCallback(() => {
+    // Only while the finished duel is still the one on screen: a new duel that has just started is not closed by this.
+    if (!duelOverRef.current) return;
+    setDuelOver(null);
+    setBattle(null);
+  }, []);
 
   /**
    * Manually triggers a fresh connection attempt, clearing any superseded-tab banner.
@@ -456,6 +496,8 @@ export function useGameRoom(
     matchInfo,
     eliminated,
     gameOver,
+    duelOver,
+    dismissDuelOver,
     dismissBattleResult,
     sendDuelAction,
     sendUseItem,

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ConsumableKind, Inventory } from "shared/item-config";
 import type { BattleState, DuelFighter, DuelRound } from "shared/protocol";
 import { BattleModal } from "../components/BattleModal";
+import type { DuelOver } from "../hooks/useGameRoom";
 
 const fighter = (id: string, username: string, over: Partial<DuelFighter> = {}): DuelFighter => ({
   id,
@@ -213,6 +214,84 @@ describe("BattleModal", () => {
     // Client clock 5 s behind the server: the server's time is already past the round's end.
     expect(render(b, { offset: 5000 })).toContain("Locked in");
     expect(render(b, { offset: 0 })).not.toContain("Locked in");
+  });
+
+  describe("after the player defeats the other fighter", () => {
+    const over = (loot: DuelOver["loot"] = []): DuelOver => ({ loserId: "bob", opponentName: "Bob", log: "x", loot });
+    const renderOver = (o: DuelOver, onExit?: () => void) =>
+      renderToStaticMarkup(
+        <BattleModal
+          myId="me"
+          battle={battle({ rounds: [attackRound], round: 2 })}
+          where="D1"
+          clockOffsetMs={0}
+          latencyMs={0}
+          onAction={() => {}}
+          inventory={{ haste: 1 }}
+          onUseItem={() => {}}
+          over={o}
+          onExit={onExit}
+        />,
+      );
+
+    test("the duel stays on screen with its health bars and log, and says who was defeated", () => {
+      const html = renderOver(over());
+      expect(html).toContain("Duel in building D1");
+      expect(html).toContain('data-testid="my-health"');
+      expect(html).toContain('data-testid="their-health"');
+      expect(html).toContain("R1: Me hits Bob for 1.5 damage.");
+      expect(html).toContain("Victory!");
+      expect(html).toContain("You defeated Bob.");
+      expect(html).toContain("The duel is over. Exit when you are ready.");
+    });
+
+    test("the item buttons are replaced by the loot, where the consumables were, and an Exit button", () => {
+      const html = renderOver(
+        over([
+          { source: "building", items: [{ kind: "armor", bonus: 2 }] },
+          {
+            source: "defeated",
+            items: [
+              { kind: "haste", bonus: 0 },
+              { kind: "weapon", bonus: 1 },
+            ],
+          },
+        ]),
+      );
+      expect(html).toContain('data-testid="duel-result"');
+      expect(html).toContain("Found in the building: ");
+      expect(html).toContain("Armor +2");
+      expect(html).toContain("Taken from Bob: ");
+      expect(html).toContain("Haste, Weapon +1");
+      expect(html).toContain(">Exit<");
+      // No item buttons any more, whatever the player carries.
+      expect(html).not.toContain("Minor heal");
+      expect(html).not.toContain(">Items<");
+      expect(html).not.toContain("×1");
+    });
+
+    test("with nothing taken it says so", () => {
+      expect(renderOver(over())).toContain("You took nothing.");
+    });
+
+    test("Attack and Flee are locked and the round bar is empty", () => {
+      const html = renderOver(over());
+      expect(disabledActionButtons(html)).toBe(2);
+      expect(html).toMatch(/data-testid="round-timer"[^>]*aria-valuenow="0"/);
+    });
+
+    test("only the Exit button is live: it is a plain button, not disabled", () => {
+      const html = renderOver(over());
+      const exit = html.match(/<button[^>]*>(?=Exit<)/)?.[0] ?? "";
+      expect(exit).not.toBe("");
+      expect(isDisabled(exit)).toBe(false);
+    });
+
+    test("an ordinary duel has no result panel and no Exit button", () => {
+      const html = render(battle());
+      expect(html).not.toContain("duel-result");
+      expect(html).not.toContain(">Exit<");
+    });
   });
 
   describe("the match timer", () => {

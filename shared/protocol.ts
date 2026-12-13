@@ -196,7 +196,8 @@ export type ServerMessage =
   | { type: "BATTLE_STARTED"; serverNow: number; battle: BattleState }
   // A fighter used a consumable; sent at once to both fighters (a heal has already changed the hit points).
   | { type: "ITEM_USED"; battleId: string; round: number; use: DuelItemUse }
-  // The receiving player picked up items (on arriving in a building, or by winning a duel). Private to them.
+  // The receiving player picked up items on arriving in a building. Private to them. (What a duel's winner takes is in
+  // `BATTLE_ENDED.loot`, so the duel screen can show it with the result.)
   | { type: "ITEMS_GAINED"; source: "building" | "defeated"; items: GainedItem[] }
   // A round was resolved. `next` is the following round's deadline, or null when this round ended the duel.
   | {
@@ -217,6 +218,12 @@ export type ServerMessage =
       fledIds: string[];
       participantIds: [string, string];
       log: string;
+      /**
+       * Only in the winner's copy of a duel that ended in a defeat: what they took, as one entry for what was lying in the
+       * building (when their arrival started the duel) and one for what they took from the loser. Empty when nothing was
+       * taken. The client keeps the duel screen open on it until the player chooses to leave.
+       */
+      loot?: { source: "building" | "defeated"; items: GainedItem[] }[];
     };
 
 /** An item a player has just picked up, as told to that player. Weapons and armor give `bonus`. */

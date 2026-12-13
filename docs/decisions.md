@@ -384,3 +384,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** after the changes above (about 1,950 rows written per 20-player match in the quick load test, three quarters of them trip starts and arrivals), the remaining ways to write less are declined: not writing arrivals (about -36%), keeping duel choices in memory (about -9%), and keeping movement in memory or in WebSocket attachments (about -70%).
 - **Why:** each one trades game state that survives a restart, hibernation or a deploy for fractions of a cent per match. Not writing arrivals also risks a move skipping the duel its arrival should start; choices in memory turn a choice made just before a restart into Attack; movement in memory or attachments loses positions on every deploy and on hibernation. Revisit only at a volume where rows written cost real money (past the 50 million included each month, about 25,000 matches).
 - **Where:** `apps/server/src/room/`, `apps/server/src/db/do-schema.ts`.
+
+### The winner stays on the duel screen to see the loot
+
+- **Date:** 2026-12-13.
+- **Decision:** when a player defeats another, their duel screen does not close. The consumable buttons give way to a result panel listing what they found in the building and what they took from the defeated player, with an Exit button; the player closes the screen when they choose. The loot comes in `BATTLE_ENDED.loot`, sent to the winner only (the loser and others get no loot, so it stays private), instead of a separate `ITEMS_GAINED` after a duel. `ITEMS_GAINED` is now only for pickups on arrival. The loser, a flee and a forfeit keep the old result screen. The hook test that checked the opponent's name on the result screen now uses a loss, and new tests cover the winner's screen.
+- **Why:** the loot used to appear in the header for a moment while the duel screen closed, so the player could not see what the win gave them.
+- **Where:** `shared/protocol.ts`, `apps/server/src/game-room.ts`, `apps/client/src/hooks/useGameRoom.ts`, `apps/client/src/components/BattleModal.tsx`, `apps/client/src/App.tsx`.
