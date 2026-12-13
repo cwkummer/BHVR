@@ -14,3 +14,7 @@ await import("react-dom/client");
 // Nothing defined these before (this runs first), so removing them restores the earlier state.
 Reflect.deleteProperty(globalThis, "window");
 Reflect.deleteProperty(globalThis, "document");
+
+// The build id the client bundle is built with in a deploy (`VITE_BUILD_ID`, see src/build.ts): a fixed one here, so the
+// tests can tell a server on the same build from one on another.
+process.env.VITE_BUILD_ID = "test-build";

@@ -404,6 +404,7 @@ export class GameRoom extends DurableObject<Env> {
       trips: this.currentTrips(),
       battle: rawBattle ? toBattleState(rawBattle, entry.playerId) : null,
       match: this.matchInfo(this.getMatch()!),
+      ...(this.env.BUILD_ID ? { buildId: this.env.BUILD_ID } : {}),
     };
     server.send(JSON.stringify(syncMsg));
   }

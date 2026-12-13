@@ -72,6 +72,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Tests changed with it:** the integration check of a duel's rounds (`expectConsistentRounds`) no longer asserts the dice, totals and the +1 armor bonus, which a client no longer receives, and the duel screen's log lines no longer say "9 vs 6"; both were approved before the change. The rules' formula is still tested directly in `duel.test.ts`. Other tests only gained the new fields in their fixtures.
 - **Where:** `shared/item-config.ts`, `shared/protocol.ts`, `apps/server/src/room/items.ts`, `room/item-store.ts`, `room/duels.ts`, `room/snapshots.ts`, `duel/rules.ts` (`RoundEffects`), `game-room.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0005_items.sql`, `apps/client/src/components/BattleModal.tsx`, `integration/support/bot.ts`, `do-tests/game-room.do.test.ts`, `src/__tests__/items.test.ts`.
 
+### A page left open across a deploy is told to reload
+
+- **Date:** 2026-12-13.
+- **Decision:** the client bundle and the Worker get the same build id at deploy (`scripts/build-id.sh`: the short commit, with `-dirty-<time>` when the tree has uncommitted changes; `deploy:dev` and `deploy:prod` set `VITE_BUILD_ID` for the client build and `--var BUILD_ID:…` for the Worker). The Worker sends its id in an `X-Build-Id` header on every `/api/*` answer and in `SYNC_STATE.buildId`. The client (`src/build.ts`) compares it with its own and, when they differ, shows a blocking "A new version is available" prompt with a Reload button (`UpdateRequired`). A build or server with no id is never out of date.
+- **Why:** it is a single-page app, so a tab opened before a deploy keeps its old code. After the items deploy a player on an old tab could still join a match and play it with no item buttons and a broken duel log, and nothing told them. Reloading is safe mid-match, because the room restores the player's place and duel.
+- **Rejected:** having the server refuse an old client (every deploy would throw players out of their matches, and a match can outlast a deploy); polling a version file (a second request path for the same information); a service worker (more moving parts than the problem needs); a version number kept by hand (it would be forgotten, where the commit is always right).
+- **Where:** `scripts/build-id.sh`, `package.json` (`deploy:dev`, `deploy:prod`), `apps/server/src/index.ts`, `apps/server/src/game-room.ts`, `shared/protocol.ts`, `apps/client/src/build.ts`, `components/UpdateRequired.tsx`, `App.tsx`, `api/client.ts`, `hooks/useGameRoom.ts`, `apps/client/src/__tests__/build.test.tsx`, `apps/server/integration/build-version.integration.test.ts`.
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace

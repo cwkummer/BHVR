@@ -18,6 +18,8 @@ Problems you may meet while setting up or running the project locally, and what 
 
 **A player keeps getting dropped from the lobby queue.** The client polls every second and the server forgets a player after 3 seconds of silence. Browsers slow timers in hidden tabs, so a background tab can miss its polls. Keep the lobby tab visible; the build screen explains it when it happens.
 
+**A page says "A new version is available".** The Worker was deployed again after that page loaded, so the page's build id (`VITE_BUILD_ID`) differs from the Worker's (`BUILD_ID`). Reload it; in a match you come back to your place. If it appears on a fresh load, the client and the Worker were deployed from different builds: deploy with `bun run deploy:dev` (or `deploy:prod`), which gives both the same id, rather than building the client and deploying the Worker by hand. `curl -I <url>/api/health` shows the Worker's id in `X-Build-Id`.
+
 **Two browser windows act as the same player.** They share the session in `localStorage`, and a second tab takes over the match connection (the first is told so). Use a second browser profile, signed in with another Google account, to play two players.
 
 ## Tests

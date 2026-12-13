@@ -497,7 +497,10 @@ bun run deploy:prod   # same, plus integration tests, against prod
 bun run preview:prod  # build and run locally with the prod config
 ```
 
-The client is built into `apps/client/dist` and served by the same Worker, so one deploy ships both. The dev
+The client is built into `apps/client/dist` and served by the same Worker, so one deploy ships both. Both get the same
+build id (`scripts/build-id.sh`: the short commit, with `-dirty-<time>` when the tree has uncommitted changes), so a page
+left open across a deploy can tell it is out of date and asks its player to reload; the Worker reports its id in an
+`X-Build-Id` header on every API answer (`curl -I <url>/api/health` shows which build is live). The dev
 Worker is served at https://bhvr-rpg-game.cwkummer.workers.dev.
 
 Run `bun install` first in a fresh checkout. Wrangler authenticates with `CLOUDFLARE_API_TOKEN` (or

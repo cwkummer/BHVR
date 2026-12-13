@@ -8,10 +8,11 @@
  *  4. WebSocket room connection (useGameRoom), the building map (BuildingMap), the duel screen (BattleModal) and the
  *     lobby, elimination and results screens.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildingLabel, buildingMapOfSize } from "shared/building-map";
 import type { CoreStats } from "shared/duel-config";
 import { createApiClient, type JoinSuccess, publicApiClient, readApiError } from "./api/client";
+import { buildWatch } from "./build";
 import { BattleModal } from "./components/BattleModal";
 import { BattleResultModal } from "./components/BattleResultModal";
 import { BuildingMap } from "./components/BuildingMap";
@@ -22,6 +23,7 @@ import { MatchEndScreen } from "./components/MatchEndScreen";
 import { PlaceLine } from "./components/PlaceLine";
 import { SignOutConfirm } from "./components/SignOutConfirm";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
+import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
 import {
@@ -159,7 +161,21 @@ function requestSilentGoogleCredential(): Promise<string | null> {
   });
 }
 
+/**
+ * The whole page: the game's screens, with a reload prompt over them when the server was deployed again after this page
+ * loaded (see `build.ts`).
+ */
 export default function App() {
+  const outdated = useSyncExternalStore(buildWatch.subscribe, buildWatch.outdated);
+  return (
+    <>
+      <Screens />
+      {outdated && <UpdateRequired />}
+    </>
+  );
+}
+
+function Screens() {
   // Hydrate persisted session token from localStorage on initial mount.
   const [auth, setAuth] = useState<AuthSession | null>(() => loadSavedSession(localStorage));
   // The player's own id, needed for screens shown when no room is connected. It is read from the session token

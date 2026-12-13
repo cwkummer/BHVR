@@ -5,6 +5,7 @@
  */
 import { hc, type InferResponseType } from "hono/client";
 import type { AppType } from "../../../server/src/index";
+import { buildWatch } from "../build";
 
 export type { AppType };
 
@@ -16,6 +17,12 @@ export type { AppType };
 export function createApiClient(authToken?: string) {
   return hc<AppType>("/", {
     headers: (): Record<string, string> => (authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    // Every answer says which build the server runs, so a page left open across a deploy finds out (see `build.ts`).
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const res = await globalThis.fetch(input, init);
+      buildWatch.report(res.headers.get("X-Build-Id"));
+      return res;
+    },
   });
 }
 

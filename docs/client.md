@@ -53,6 +53,15 @@ The lobby and build screens fill most of the window: their panels grow to `max-w
 - **State it exposes.** The player's own place, trip and HP (`self`); the trips in progress, which is all a player can know about the others (`trips`); the running `battle`; the last few kill announcements; `eliminated` and `gameOver`.
 - **Endings.** When the player is eliminated or the match ends, the server closes the socket (`CLOSE_ELIMINATED`, `CLOSE_MATCH_OVER`) and the hook does not reopen it. Another tab taking over the session closes this one with code 4001, and the match view says so.
 
+## Build version check
+
+The game is a single-page app, so a tab opened before a deploy keeps running its old code, which cannot play against a newer server (the messages and screens change; before this check a player on an old tab could still join a match and see a broken duel). Each deploy therefore gives the client bundle and the Worker the same build id: `scripts/build-id.sh` prints the short commit (with `-dirty-<time>` when the working tree has uncommitted changes), and `deploy:dev` and `deploy:prod` pass it to the client build (`VITE_BUILD_ID`) and to the Worker (`--var BUILD_ID:…`).
+
+- The server sends its id in an `X-Build-Id` header on every `/api/*` answer and in `SYNC_STATE.buildId` when a socket connects.
+- `build.ts` compares it with the bundle's id (`buildWatch`). The API client reports every answer and `useGameRoom` reports each `SYNC_STATE`. A difference shows `UpdateRequired` over everything, with a Reload button. Reloading is safe in a match: the room keeps the player's place and duel.
+- A bundle with no id (`bun run dev`), or a server that sends none (a local Worker), is never out of date.
+- The check only tells the player. The server does not refuse an old client, so a deploy never throws players out of a match.
+
 ## The map
 
 `BuildingMap` draws the grid from `shared/building-map.ts`: buildings are labelled by row letter and column number (A1, B3, …). It shows the player's own building and every trip in progress, moving each traveller along its route by the departure and arrival times (corrected by the clock offset). Players standing in buildings are invisible, as on the server. Clicking a building sends `TRAVEL`.
@@ -65,6 +74,7 @@ The client's tests are in `src/__tests__` and run with `bun run test` from the r
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `interactions.test.tsx`    | Using the screens: choosing stats, renaming, the lobby, the end screen, the duel countdown and buttons, the duel result. |
 | `screens.test.tsx`         | What each screen renders.                                                                                                |
+| `build.test.tsx`           | The build version check: when a page counts as out of date, what feeds it, and the reload prompt.                        |
 | `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP, the item buttons and what the log shows (damage only, no totals).       |
 | `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings.                                                            |
 | `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                              |

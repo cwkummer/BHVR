@@ -176,6 +176,8 @@ export type ServerMessage =
       trips: Trip[];
       battle: BattleState | null;
       match: MatchInfo;
+      /** The id of the build the server runs; a client built from another one asks its player to reload. Absent when unknown (local runs). */
+      buildId?: string;
     }
   | { type: "MATCH_UPDATE"; playersAlive: number }
   // This player lost a duel and is out; the room then closes their socket (`CLOSE_ELIMINATED`). There is no

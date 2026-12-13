@@ -29,6 +29,7 @@ import {
   type ServerMessage,
   type Trip,
 } from "shared/protocol";
+import { buildWatch } from "../build";
 
 /** One line of the kill feed: who killed whom. */
 export type Announcement = { id: number; text: string };
@@ -222,6 +223,7 @@ export function useGameRoom(
 
         switch (msg.type) {
           case "SYNC_STATE": {
+            buildWatch.report(msg.buildId);
             // Estimate clock offset so the round timer lines up with the server's schedule.
             setClockOffsetMs(msg.serverNow - Date.now());
             setSelfId(msg.selfId);

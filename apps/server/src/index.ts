@@ -56,6 +56,8 @@ export type Env = MatchConfigEnv &
     DUEL_ROUND_MS?: string;
     /** Optional override of how long late duel choices still count, in milliseconds (see `duelConfigFromEnv`); load tests use it. */
     DUEL_ACTION_GRACE_MS?: string;
+    /** The id of the build this Worker was deployed from (`scripts/build-id.sh`, set by `deploy:dev` and `deploy:prod`); unset locally. */
+    BUILD_ID?: string;
   };
 
 /** The room (Durable Object) for match `matchId`, placed near the match's region. */
@@ -84,6 +86,8 @@ baseApp.use("/api/*", async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
   c.header("X-Content-Type-Options", "nosniff");
+  // Lets a page that was loaded before a deploy notice that it is out of date (see `apps/client/src/build.ts`).
+  if (c.env.BUILD_ID) c.header("X-Build-Id", c.env.BUILD_ID);
 });
 
 // Request bodies are capped before any route reads them, so an oversized body is refused (413) without being

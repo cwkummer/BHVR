@@ -236,6 +236,7 @@ Times are from a full run on a four-core machine (they vary by a few seconds).
 | `match`              | 18 s      | Elimination, no spectating, the last player winning, results, the room wiping itself.                 |
 | `connection`         | 15 s      | Auth failures, the WebSocket upgrade, roster messages, second-tab takeover.                           |
 | `trip-announcements` | 11 s      | Batched trip announcements and what bystanders can know.                                              |
+| `build-version`      | 10 s      | The build id on every API answer and in the room's first message (a server started with `BUILD_ID`).  |
 | `rate-limit`         | 6 s       | 429 with `Retry-After`, per-client and per-user buckets.                                              |
 | `usage-log`          | 2 s       | The CPU and memory log used by the load tests.                                                        |
 | `bot-moves`          | under 1 s | Pure bot movement and hunting rules. It needs no server.                                              |

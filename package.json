@@ -31,10 +31,10 @@
     "cf:do-locations": "sh scripts/do-locations.sh",
     "cf:analytics": "sh scripts/cf-analytics.sh",
     "load:remote-bots": "sh scripts/remote-bots.sh",
-    "deploy:dev": "bun run typecheck && bun run test && bun run db:migrate:dev && bun --filter client build && cd apps/server && bunx wrangler deploy --env=\"\"",
+    "deploy:dev": "export BUILD_ID=$(sh scripts/build-id.sh) && bun run typecheck && bun run test && bun run db:migrate:dev && VITE_BUILD_ID=$BUILD_ID bun --filter client build && cd apps/server && bunx wrangler deploy --env=\"\" --var BUILD_ID:$BUILD_ID",
     "balance:duel": "bun apps/server/scripts/duel-balance.ts",
     "balance:duel:exact": "bun apps/server/scripts/duel-exact.ts",
-    "deploy:prod": "bun run typecheck && bun run test && bun run test:integration && bun run db:migrate:prod && bun --filter client build && cd apps/server && bunx wrangler deploy --env prod"
+    "deploy:prod": "export BUILD_ID=$(sh scripts/build-id.sh) && bun run typecheck && bun run test && bun run test:integration && bun run db:migrate:prod && VITE_BUILD_ID=$BUILD_ID bun --filter client build && cd apps/server && bunx wrangler deploy --env prod --var BUILD_ID:$BUILD_ID"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

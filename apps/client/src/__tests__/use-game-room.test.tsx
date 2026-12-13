@@ -9,6 +9,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { BattleState, DuelRound, SelfState, ServerMessage, Trip } from "shared/protocol";
 import { CLOSE_ELIMINATED, CLOSE_MATCH_OVER } from "shared/protocol";
+import { buildWatch } from "../build";
 import { useGameRoom } from "../hooks/useGameRoom";
 
 class FakeWebSocket {
@@ -173,6 +174,23 @@ describe("useGameRoom", () => {
     expect(s.hook().matchInfo?.playersAlive).toBe(2);
     expect(Math.abs(s.hook().clockOffsetMs - 5000)).toBeLessThan(500);
     await unmount(s);
+  });
+
+  test("the build id the server sends when the socket connects is checked against this page's", async () => {
+    const real = buildWatch.report;
+    const heard: (string | null | undefined)[] = [];
+    buildWatch.report = (id) => void heard.push(id);
+    try {
+      const s = await mount();
+      await run(() => s.ws().open());
+      await run(() => s.ws().message(syncMsg({ buildId: "newer" })));
+      expect(heard).toEqual(["newer"]);
+      await run(() => s.ws().message(syncMsg()));
+      expect(heard).toEqual(["newer", undefined]); // a server that sends none is passed on as unknown
+      await unmount(s);
+    } finally {
+      buildWatch.report = real;
+    }
   });
 
   test("trips, the player's own updates and the match count are kept as they arrive", async () => {
