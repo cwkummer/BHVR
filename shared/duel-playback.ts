@@ -1,7 +1,8 @@
 /**
- * Pure helpers for showing a duel from its resolved rounds, shared by the client and the tests.
+ * Pure helpers for showing a duel from its resolved rounds, and for keeping a duel up to date from the room's messages,
+ * shared by the client and the tests' scripted client (so both see a duel the same way).
  */
-import type { DuelFighter, DuelRound } from "./protocol";
+import type { BattleState, DuelFighter, DuelRound, ServerMessage } from "./protocol";
 
 /**
  * Hit points left per fighter id (half-points) after the given resolved rounds; full health before any attack. In a
@@ -51,4 +52,32 @@ export function roundTimeLeft(startedAt: number, endsAt: number, now: number): n
   const length = endsAt - startedAt;
   if (length <= 0) return 0;
   return Math.min(1, Math.max(0, (endsAt - now) / length));
+}
+
+/** The duel after `ITEM_USED`: the use is added to the current round, if it is for this duel and round. */
+export function withItemUsed(
+  battle: BattleState | null,
+  m: Extract<ServerMessage, { type: "ITEM_USED" }>,
+): BattleState | null {
+  return battle && battle.id === m.battleId && battle.round === m.round
+    ? { ...battle, uses: [...battle.uses, m.use] }
+    : battle;
+}
+
+/**
+ * The duel after `ROUND_RESOLVED`: the round is added to its log and, unless it ended the duel, the next round starts
+ * with no choice made and no item used. A message for another duel changes nothing.
+ */
+export function withRoundResolved(
+  battle: BattleState | null,
+  m: Extract<ServerMessage, { type: "ROUND_RESOLVED" }>,
+): BattleState | null {
+  if (!battle || battle.id !== m.battleId) return battle;
+  return {
+    ...battle,
+    rounds: [...battle.rounds, m.round],
+    ...(m.next
+      ? { round: m.next.round, roundStartedAt: m.next.startedAt, roundEndsAt: m.next.endsAt, myAction: null, uses: [] }
+      : {}),
+  };
 }

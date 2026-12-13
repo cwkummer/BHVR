@@ -42,9 +42,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import { BUILDINGS_PER_PLAYER as GAME_BUILDINGS_PER_PLAYER } from "shared/building-map";
-import type { ServerMessage } from "shared/protocol";
 import { botTimeoutMs } from "../support/bot";
 import {
   botServerVars,
@@ -56,16 +54,21 @@ import {
 } from "../support/bot-matches";
 import { formatTrace, TRACE_ALIVE } from "../support/bot-trace";
 import { type GameClient, post, waitUntil } from "../support/client";
+import {
+  arrivalLateness,
+  firstGameOverAt,
+  perStatementLines,
+  type RoomSummary,
+  roomSummaries,
+  roundLateness,
+  rowsByStatement,
+} from "../support/load-report";
 import { FAST_PACE, paceAt } from "../support/pace";
 import { remoteServer, type ServerEndpoint, startServer, type TestServer } from "../support/server";
 import { describeUsage, reportPath, saveReport, saveTrace, startUsageLog, tracePath } from "../support/usage-log";
+import { intEnv, percentile, SERVER_DIR } from "./load-env";
 
-const SERVER_DIR = resolve(import.meta.dir, "../..");
 const enabled = process.env.LOAD_TEST === "1";
-const intEnv = (name: string, fallback: number, min: number, max: number) => {
-  const n = Number(process.env[name]);
-  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
-};
 const PLAYERS = intEnv("LOAD_PLAYERS", 20, 2, 20);
 const MATCHES = intEnv("LOAD_MATCHES", 1, 1, 100);
 const TOTAL = intEnv("LOAD_TOTAL", MATCHES, MATCHES, 500);
@@ -127,44 +130,6 @@ afterAll(async () => {
   await Promise.all(clients.map((c) => c.close()));
   await server?.stop();
 });
-
-/** How long after its arrival time each trip's arrival reached the player (the test and the Worker share a clock). */
-function arrivalLateness(c: GameClient): number[] {
-  const late: number[] = [];
-  const trips = new Map<string, number>();
-  c.messages.forEach((m, i) => {
-    // A reconnect starts afresh: an arrival missed while offline must not be matched with a later message.
-    if (m.type === "SYNC_STATE") trips.clear();
-    if (m.type === "SELF_UPDATE" && m.self.trip) trips.set(`${m.self.trip.to}`, m.self.trip.arrivesAt);
-    if (m.type === "SELF_UPDATE" && m.self.buildingId !== null) {
-      const due = trips.get(`${m.self.buildingId}`);
-      if (due !== undefined) {
-        late.push(c.receivedAt[i] - due);
-        trips.delete(`${m.self.buildingId}`);
-      }
-    }
-  });
-  return late;
-}
-
-/** How late each round resolved after its deadline plus the grace period, as seen by one client. */
-function roundLateness(c: GameClient): number[] {
-  const deadline = new Map<string, number>();
-  const late: number[] = [];
-  for (const m of c.messages as ServerMessage[]) {
-    if (m.type === "BATTLE_STARTED") deadline.set(m.battle.id, m.battle.roundEndsAt);
-    if (m.type === "SYNC_STATE" && m.battle) deadline.set(m.battle.id, m.battle.roundEndsAt);
-    if (m.type === "ROUND_RESOLVED") {
-      const due = deadline.get(m.battleId);
-      if (due !== undefined) late.push(m.serverNow - (due + GRACE_MS));
-      if (m.next) deadline.set(m.battleId, m.next.endsAt);
-    }
-  }
-  return late;
-}
-
-const percentile = (sorted: number[], p: number) =>
-  sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 
 describe.skipIf(!enabled)(
   `load: ${TOTAL} match(es) (${MATCHES} at a time) of ${PLAYERS} players, played to the end`,
@@ -261,17 +226,18 @@ describe.skipIf(!enabled)(
         expect(unexpectedCloseCodes(clients)).toEqual([]);
 
         // The report.
-        const late = clients.flatMap(roundLateness).sort((a, b) => a - b);
+        const late = clients.flatMap((c) => roundLateness(c, GRACE_MS)).sort((a, b) => a - b);
         const arrivals = clients.flatMap(arrivalLateness).sort((a, b) => a - b);
         const lags = lag.sort((a, b) => a - b);
         const matchSeconds = [...rooms.values()]
-          .map((members) => {
-            const times = members.flatMap((c) =>
-              c.all("GAME_OVER").map((_m, k) => c.receivedAt[c.messages.indexOf(c.all("GAME_OVER")[k])]),
-            );
-            return (Math.min(...times) - (roomStart.get(members[0].roomId) ?? matchStart)) / 1000;
-          })
+          .map(
+            (members) =>
+              ((firstGameOverAt(members) ?? Number.POSITIVE_INFINITY) -
+                (roomStart.get(members[0].roomId) ?? matchStart)) /
+              1000,
+          )
           .sort((a, b) => a - b);
+        const withProduction = (s: number) => `${s.toFixed(1)} s (${(s / PACE.scale / 60).toFixed(1)} min)`;
         // How long each game lasted from the first time a player heard 4, 3 or 2 or fewer were left (to 0.1 s).
         const timeAt = (n: number) =>
           [...(roomAtCount.get(n) ?? [])]
@@ -298,51 +264,11 @@ describe.skipIf(!enabled)(
             ),
           )
           .join("\n\n");
-        const withProduction = (s: number) => `${s.toFixed(1)} s (${(s / PACE.scale / 60).toFixed(1)} min)`;
         // What the rooms and D1 counted themselves (MATCH_STATS=1), averaged over the matches.
         const all = server?.logs() ?? "";
-        type RoomSummary = Record<
-          | "wsSent"
-          | "wsReceived"
-          | "storageStatements"
-          | "storageRowsRead"
-          | "storageRowsWritten"
-          | "trips"
-          | "duels"
-          | "rounds"
-          | "seconds",
-          number
-        >;
-        const summaries = [...all.matchAll(/\[match-stats\] (\{.*\})/g)].map(
-          (m) =>
-            JSON.parse(m[1]) as RoomSummary & {
-              writesBy?: Record<string, { runs: number; rowsWritten: number }>;
-              readsBy?: Record<string, { runs: number; rowsRead: number }>;
-            },
-        );
-        // Rows written and read per statement, totalled over the matches (most first).
-        type PerStatement = Map<string, { runs: number; rows: number }>;
-        const writesBy: PerStatement = new Map();
-        const readsBy: PerStatement = new Map();
-        const add = (into: PerStatement, sql: string, runs: number, n: number) => {
-          const total = into.get(sql) ?? { runs: 0, rows: 0 };
-          into.set(sql, { runs: total.runs + runs, rows: total.rows + n });
-        };
-        for (const s of summaries) {
-          for (const [sql, w] of Object.entries(s.writesBy ?? {})) add(writesBy, sql, w.runs, w.rowsWritten);
-          for (const [sql, r] of Object.entries(s.readsBy ?? {})) add(readsBy, sql, r.runs, r.rowsRead);
-        }
-        const perGame = (n: number) => (summaries.length === 0 ? 0 : Math.round(n / summaries.length));
-        const perStatementLines = (what: string, by: PerStatement) => [
-          `    ${what} by statement (per game: rows, runs, rows per run):`,
-          ...[...by]
-            .sort((a, b) => b[1].rows - a[1].rows)
-            .map(
-              ([sql, w]) =>
-                `      ${String(perGame(w.rows)).padStart(6)} ${String(perGame(w.runs)).padStart(6)} ${(w.rows / w.runs).toFixed(1).padStart(5)}  ${sql}`,
-            ),
-        ];
-        const avg = (key: keyof RoomSummary) =>
+        const summaries = roomSummaries(all);
+        const { writesBy, readsBy } = rowsByStatement(summaries);
+        const avg = (key: Exclude<keyof RoomSummary, "writesBy" | "readsBy">) =>
           summaries.length === 0 ? 0 : Math.round(summaries.reduce((a, s) => a + s[key], 0) / summaries.length);
         const d1Reads = (all.match(/\[d1\] read/g) ?? []).length;
         const d1Writes = (all.match(/\[d1\] write/g) ?? []).length;
@@ -389,8 +315,8 @@ describe.skipIf(!enabled)(
                 `  per game, counted by the rooms (${summaries.length} matches, averaged):`,
                 `    messages sent to players:     ${avg("wsSent")}   received from players (pings excluded): ${avg("wsReceived")}`,
                 `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")}`,
-                ...perStatementLines("rows written", writesBy),
-                ...perStatementLines("rows read", readsBy),
+                ...perStatementLines("rows written", writesBy, summaries.length),
+                ...perStatementLines("rows read", readsBy, summaries.length),
                 `    trips ${avg("trips")}, duels ${avg("duels")}, rounds ${avg("rounds")}, ${avg("seconds")} s from creation to the end`,
                 `  per game, D1 statements:      ${(d1Reads / TOTAL).toFixed(1)} reads, ${(d1Writes / TOTAL).toFixed(1)} writes (joins, match start, the result, leaving)`,
               ]

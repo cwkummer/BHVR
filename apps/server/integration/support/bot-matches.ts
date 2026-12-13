@@ -171,15 +171,14 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
   // Whether all the bots a game is waiting for are in. With other players around the bots cannot know how many of them a
   // room holds, but a room only exists once its whole roster is queued, so its first bot means it is running.
   const complete = (members: GameClient[]) => (o.allowOthers ? members.length >= 1 : members.length === o.players);
-  const running = () => [...rooms].filter(([id, m]) => complete(m) && !roomOver.has(id)).length;
+  // Players only drop out, and a player who is out hears no more, so the lowest count anyone in a room has is the latest.
+  const aliveIn = (members: GameClient[]) => Math.min(...members.map((c) => c.playersAlive ?? o.players));
+  /** The rooms with every bot in and the game not over. */
+  const runningRooms = () => [...rooms].filter(([id, m]) => complete(m) && !roomOver.has(id));
   const snapshot = (): BotMatchesSnapshot => {
-    const n = running();
-    let alive = 0;
-    for (const [id, members] of rooms) {
-      if (roomOver.has(id) || !complete(members)) continue;
-      // Players only drop out, and a player who is out hears no more, so the lowest count anyone has is the latest.
-      alive += Math.min(...members.map((c) => c.playersAlive ?? o.players));
-    }
+    const live = runningRooms();
+    const n = live.length;
+    const alive = live.reduce((sum, [, members]) => sum + aliveIn(members), 0);
     return {
       running: n,
       joining: inFlight - n,
@@ -189,9 +188,8 @@ export function startBotMatches(o: BotMatchesOptions): BotMatches {
     };
   };
   const watcher = setInterval(() => {
-    for (const [id, members] of rooms) {
-      if (roomOver.has(id) || !complete(members)) continue;
-      const left = Math.min(...members.map((c) => c.playersAlive ?? o.players));
+    for (const [id, members] of runningRooms()) {
+      const left = aliveIn(members);
       for (const [n, at] of roomAtCount) if (left <= n && !at.has(id)) at.set(id, Date.now());
       if (members.some((c) => c.gameOver)) {
         roomEnd.set(id, Date.now());

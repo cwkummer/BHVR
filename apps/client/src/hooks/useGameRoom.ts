@@ -13,7 +13,7 @@
  *    thing known about other players), the active `battle` and the latest kill announcements.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { smoothRtt } from "shared/duel-playback";
+import { smoothRtt, withItemUsed, withRoundResolved } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
@@ -264,11 +264,7 @@ export function useGameRoom(
             break;
 
           case "ITEM_USED":
-            setBattle((prev) =>
-              prev && prev.id === msg.battleId && prev.round === msg.round
-                ? { ...prev, uses: [...prev.uses, msg.use] }
-                : prev,
-            );
+            setBattle((prev) => withItemUsed(prev, msg));
             break;
 
           case "ITEMS_GAINED":
@@ -278,23 +274,7 @@ export function useGameRoom(
           case "ROUND_RESOLVED":
             // The room resolved a round: add it to the duel and start the next round's clock, if there is one.
             setClockOffsetMs(msg.serverNow - Date.now());
-            setBattle((prev) =>
-              prev && prev.id === msg.battleId
-                ? {
-                    ...prev,
-                    rounds: [...prev.rounds, msg.round],
-                    ...(msg.next
-                      ? {
-                          round: msg.next.round,
-                          roundStartedAt: msg.next.startedAt,
-                          roundEndsAt: msg.next.endsAt,
-                          myAction: null,
-                          uses: [],
-                        }
-                      : {}),
-                  }
-                : prev,
-            );
+            setBattle((prev) => withRoundResolved(prev, msg));
             break;
 
           case "MATCH_UPDATE":

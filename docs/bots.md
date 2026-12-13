@@ -10,7 +10,8 @@ The code is in `apps/server/integration/support/`:
 | `bot-moves.ts`   | The pure decisions: where to move, when to hunt, and what bots know about other players. Unit tested in `bot-moves.integration.test.ts`.             |
 | `bot-matches.ts` | `startBotMatches`: joins batches of bots, keeps matches running, notices when a match ends. Also `expectMatchesFinished` and `unexpectedCloseCodes`. |
 | `pace.ts`        | The timers, in production and fast versions. Every bot time is multiplied by the pace.                                                               |
-| `client.ts`      | `GameClient`, the scripted client a bot drives.                                                                                                      |
+| `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                  |
+| `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                        |
 
 ## Why bots exist
 

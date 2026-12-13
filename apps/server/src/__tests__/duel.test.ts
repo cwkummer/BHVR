@@ -7,8 +7,15 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { effectiveRoundEnd, hpAfterRounds, roundTimeLeft, smoothRtt } from "shared/duel-playback";
-import type { DuelFighter, DuelRound } from "shared/protocol";
+import {
+  effectiveRoundEnd,
+  hpAfterRounds,
+  roundTimeLeft,
+  smoothRtt,
+  withItemUsed,
+  withRoundResolved,
+} from "shared/duel-playback";
+import type { BattleState, DuelFighter, DuelRound } from "shared/protocol";
 import { DUEL_CONFIG } from "../duel/config";
 import { cryptoRandom, type RandomSource, seededRandom } from "../duel/random";
 import {
@@ -512,5 +519,52 @@ describe("duel playback helpers", () => {
     expect(smoothRtt(80, 80)).toBeCloseTo(80);
     expect(smoothRtt(100, 200)).toBeCloseTo(130); // 0.7 × 100 + 0.3 × 200
     expect(smoothRtt(100, 0)).toBeLessThan(100);
+  });
+});
+
+describe("duel updates from the room's messages (withItemUsed, withRoundResolved)", () => {
+  const battle = {
+    id: "b1",
+    round: 2,
+    rounds: [] as DuelRound[],
+    roundStartedAt: 1_000,
+    roundEndsAt: 3_750,
+    myAction: "FLEE",
+    uses: [],
+  } as unknown as BattleState;
+  const use = { playerId: "a", kind: "heal_minor" as const, healedHalf: 4, hpHalf: 30 };
+  const round = { round: 2, firstAttackerId: "a", actions: {}, uses: [], attacks: [], fledIds: [] } as DuelRound;
+
+  test("an item use is added to the current round of the same duel only", () => {
+    expect(withItemUsed(battle, { type: "ITEM_USED", battleId: "b1", round: 2, use })?.uses).toEqual([use]);
+    expect(withItemUsed(battle, { type: "ITEM_USED", battleId: "b1", round: 1, use })).toBe(battle);
+    expect(withItemUsed(battle, { type: "ITEM_USED", battleId: "b2", round: 2, use })).toBe(battle);
+    expect(withItemUsed(null, { type: "ITEM_USED", battleId: "b1", round: 2, use })).toBeNull();
+  });
+
+  test("a resolved round is logged and the next one starts afresh", () => {
+    const next = withRoundResolved(battle, {
+      type: "ROUND_RESOLVED",
+      battleId: "b1",
+      serverNow: 4_000,
+      round,
+      hpHalf: {},
+      next: { round: 3, startedAt: 4_000, endsAt: 6_750 },
+    });
+    expect(next).toMatchObject({
+      rounds: [round],
+      round: 3,
+      roundStartedAt: 4_000,
+      roundEndsAt: 6_750,
+      myAction: null,
+    });
+    expect(next?.uses).toEqual([]);
+  });
+
+  test("the last round is logged without starting another; another duel's round changes nothing", () => {
+    const last = { type: "ROUND_RESOLVED" as const, battleId: "b1", serverNow: 4_000, round, hpHalf: {}, next: null };
+    expect(withRoundResolved(battle, last)).toMatchObject({ rounds: [round], round: 2, myAction: "FLEE" });
+    expect(withRoundResolved(battle, { ...last, battleId: "b2" })).toBe(battle);
+    expect(withRoundResolved(null, last)).toBeNull();
   });
 });

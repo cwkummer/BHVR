@@ -148,21 +148,22 @@ export function startUsageLog(options: {
     const workers = descendants(all, options.serverPid).filter((p) => p.name === (options.workerName ?? "workerd"));
     const test = all.filter((p) => p.pid === process.pid);
     const seconds = Math.max(0.001, (now - lastAt) / 1000);
+    // Percent of one core over the last interval, from each process's CPU seconds now and at the last sample (a process
+    // not seen before counts from now).
+    const percent = (used: [pid: number, cpuSeconds: number][], before: Map<number, number>) =>
+      (used.reduce((sum, [pid, now]) => sum + Math.max(0, now - (before.get(pid) ?? now)), 0) / seconds) * 100;
     const cpu = (group: ProcessReading[]) =>
-      group.reduce((sum, p) => sum + Math.max(0, p.cpuSeconds - (previous.get(p.pid) ?? p.cpuSeconds)), 0) /
-      seconds /
-      0.01;
+      percent(
+        group.map((p) => [p.pid, p.cpuSeconds]),
+        previous,
+      );
     const worker = Math.round(cpu(workers));
     const mains = new Map<number, number>();
     for (const p of workers) {
       const used = mainThreadSeconds(p.pid);
       if (used !== null) mains.set(p.pid, used);
     }
-    const main = Math.round(
-      [...mains].reduce((sum, [pid, used]) => sum + Math.max(0, used - (previousMain.get(pid) ?? used)), 0) /
-        seconds /
-        0.01,
-    );
+    const main = Math.round(percent([...mains], previousMain));
     const own = Math.round(cpu(test));
     const workerMemory = Math.round(workers.reduce((sum, p) => sum + p.megabytes, 0));
     const testMemory = Math.round(test.reduce((sum, p) => sum + p.megabytes, 0));

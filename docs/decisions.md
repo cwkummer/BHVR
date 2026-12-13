@@ -460,3 +460,17 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - Unused code (`PlayerIdentity`, `MatchRow`, `isGearKind`, `ItemStore.get`) and stale comments were removed.
 - **Why:** the same code was written two to six times, so a fix to one copy could miss the others. `game-room.ts` mixed rules that can be unit tested with runtime code.
 - **Where:** `apps/server/src/index.ts`, `game-room.ts`, `lobby.ts`, `auth.ts`, `user-provisioning.ts`, `player-identity.ts`, `room/` (`duels.ts`, `items.ts`, `item-store.ts`, `snapshots.ts`), `duel/rules.ts`, `db/d1-schema.ts`, `shared/` (`protocol.ts`, `shard-config.ts`, `username.ts`, `item-config.ts`), `apps/client/src/hooks/useGameRoom.ts`, `apps/server/src/__tests__/`, `docs/configuration.md`.
+
+### Test support code review: one source for timers and duel updates
+
+- **Date:** 2026-12-13.
+- **Decision:** a quality pass on `apps/server/integration/support/` and the load tests, with no change to what the bots do or what the tests check.
+  - `paceAt` reads every production timer from the server's defaults (`MATCH_CONFIG`, `DUEL_CONFIG`, `CLIENT_PING_MS`) instead of typing them again. A new unit test pins the fast and production paces.
+  - The browser and the scripted test client update a duel from `ITEM_USED` and `ROUND_RESOLVED` with the same helpers (`withItemUsed`, `withRoundResolved` in `shared/duel-playback.ts`), which are unit tested.
+  - The load tests share `load/load-env.ts` (`intEnv`, `percentile`). The full-match test's measurements moved to `support/load-report.ts`. The lobby load test reads its limits from `MATCH_CONFIG`.
+  - Smaller cleanups:
+    - `ChosenStats` became `CoreStats`, and `GameClient.gains` uses `LootGain`.
+    - The CPU arithmetic in `usage-log.ts` and the players-left count in `bot-matches.ts` are written once each.
+    - An unused `ROUND_MS` export and two wrong comments in `bot-moves.ts` were removed or fixed.
+- **Why:** the test pace and the test client copied server and client code by hand, so a change to the real thing could leave the tests on the old behaviour without anyone noticing.
+- **Where:** `apps/server/integration/support/` (`pace.ts`, `client.ts`, `bot.ts`, `bot-moves.ts`, `bot-matches.ts`, `battle-suite.ts`, `server.ts`, `usage-log.ts`, `load-report.ts`), `apps/server/integration/load/`, `shared/duel-playback.ts`, `apps/client/src/hooks/useGameRoom.ts`, `apps/server/src/__tests__/` (`duel.test.ts`, `bot-matches.test.ts`), `docs/`.

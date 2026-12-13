@@ -4,6 +4,7 @@
  * lifecycle hooks, so call `useBattleServer()` once at the top of a test file.
  */
 import { afterAll, afterEach, beforeAll, expect } from "bun:test";
+import type { CoreStats } from "shared/duel-config";
 import type { BattleState, DuelRound } from "shared/protocol";
 import { GameClient, sleep } from "./client";
 import { startServer, type TestServer } from "./server";
@@ -23,7 +24,8 @@ const IDS = [
   "graceb",
 ];
 
-type Stats = Parameters<typeof GameClient.joinMatch>[2];
+/** The stats each player chooses, by user id (players left out choose the default). */
+type Stats = Record<string, CoreStats>;
 
 export function useBattleServer() {
   let server: TestServer;

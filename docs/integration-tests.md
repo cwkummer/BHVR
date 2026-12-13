@@ -118,7 +118,7 @@ Some timers are not shrunk all the way, because a busy test process would otherw
 - Ping, silence limit and silence check have floors of 1 s, 3 s and 1 s.
 - The lobby poll stays at 1 s, because joins are limited to 120 a minute per user and no pace changes that.
 
-When you add a timer to the server, scale it in `paceAt()` in `support/pace.ts` and pass it to the Worker in the variable list in `support/server.ts`. Otherwise the test server runs it at production speed.
+`paceAt()` reads each production value from the server's own defaults (`MATCH_CONFIG`, `DUEL_CONFIG`, `CLIENT_PING_MS`), so changing a default changes the test pace with it; `bot-matches.test.ts` pins the fast pace's values. When you add a timer to the server, scale it in `paceAt()` in `support/pace.ts` and pass it to the Worker in the variable list in `support/server.ts`. Otherwise the test server runs it at production speed.
 
 ## Seeded players and test isolation
 

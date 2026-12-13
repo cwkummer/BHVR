@@ -20,23 +20,20 @@
  * with another: they say little about Cloudflare's real latency.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
 import { seededRandom } from "../../src/duel/random";
+import { MATCH_CONFIG } from "../../src/match-config";
 import { DEFAULT_STATS, sleep } from "../support/client";
+import { MIN_LOBBY_POLL_MS } from "../support/pace";
 import { startServer, type TestServer } from "../support/server";
 import { describeUsage, reportPath, saveReport, startUsageLog } from "../support/usage-log";
+import { intEnv, percentile, SERVER_DIR } from "./load-env";
 
-const SERVER_DIR = resolve(import.meta.dir, "../..");
 const enabled = process.env.LOAD_TEST === "1";
-const intEnv = (name: string, fallback: number, min: number, max: number) => {
-  const n = Number(process.env[name]);
-  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
-};
 const QUEUE = intEnv("LOAD_QUEUE", 300, 2, 1000);
 const ARRIVAL_S = intEnv("LOAD_ARRIVAL", 10, 0, 600);
 const SEED = intEnv("LOAD_SEED", 1, 1, 2 ** 31);
 
-const MAX_PLAYERS = 20;
+const MAX_PLAYERS = MATCH_CONFIG.maxPlayers;
 const START_WAIT_S = intEnv("LOAD_START_WAIT", 3, 1, 600);
 /** Every poll may take this long (95th percentile) on a local Worker. */
 const MAX_P95_REQUEST_MS = intEnv("LOAD_MAX_P95_MS", 2_000, 1, 600_000);
@@ -51,7 +48,7 @@ beforeAll(async () => {
   server = await startServer(users, {
     vars: {
       MATCH_MAX_PLAYERS: String(MAX_PLAYERS),
-      MATCH_TRIP_ANNOUNCE_MS: "1000", // as in production (the integration server default is shorter)
+      MATCH_TRIP_ANNOUNCE_MS: String(MATCH_CONFIG.tripAnnounceMs), // as in production (the integration server default is shorter)
       MATCH_MIN_PLAYERS: "2",
       MATCH_START_WAIT_SECONDS: String(START_WAIT_S),
     },
@@ -69,9 +66,6 @@ type Outcome = {
   polls: number;
 };
 type Sample = { ms: number; status: number | "network" };
-
-const percentile = (sorted: number[], p: number) =>
-  sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
 
 describe.skipIf(!enabled)(`load: ${QUEUE} players queueing over ${ARRIVAL_S} s`, () => {
   test(
@@ -120,7 +114,7 @@ describe.skipIf(!enabled)(`load: ${QUEUE} players queueing over ${ARRIVAL_S} s`,
           if (res.json?.status === "match") {
             return { userId, roomId: res.json.roomId ?? null, waitedMs: Date.now() - began, polls };
           }
-          await sleep(1_000);
+          await sleep(MIN_LOBBY_POLL_MS); // the real client polls every second
         }
         return { userId, roomId: null, waitedMs: null, polls };
       };

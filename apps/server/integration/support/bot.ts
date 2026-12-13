@@ -14,8 +14,7 @@ import type { BattleState } from "shared/protocol";
 import { seededRandom } from "../../src/duel/random";
 import { isHunting, moveToward, pickMove, World } from "./bot-moves";
 import { type BotTraceDetail, type BotTraceEvent, TRACE_ALIVE } from "./bot-trace";
-import type { GameClient } from "./client";
-import { sleep } from "./client";
+import { type GameClient, sleep } from "./client";
 import type { Pace } from "./pace";
 
 /** The match must be over by then (the real pace plays to the 20-minute limit). */

@@ -4,10 +4,10 @@ Two load tests run scripted bots against a real local Worker, Durable Object and
 
 Numbers from a local run only compare one change with another. They say little about Cloudflare's real latency.
 
-| Test       | File                                                   | What it plays                                                                         |
-| ---------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Full match | `apps/server/integration/load/full-match.load.test.ts` | Whole matches of up to 20 players, played to the end by bots.                         |
-| Lobby      | `apps/server/integration/load/lobby.load.test.ts`      | A crowd of players queueing for matches, polling `/api/join` until they are assigned. |
+| Test       | File                                                   | What it plays                                                                                                                                                                |
+| ---------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full match | `apps/server/integration/load/full-match.load.test.ts` | Whole matches of up to 20 players, played to the end by bots. Its measurements are in `support/load-report.ts`; both load tests read their settings with `load/load-env.ts`. |
+| Lobby      | `apps/server/integration/load/lobby.load.test.ts`      | A crowd of players queueing for matches, polling `/api/join` until they are assigned.                                                                                        |
 
 ## Scripts
 

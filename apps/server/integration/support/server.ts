@@ -16,8 +16,6 @@ import { FAST_PACE, type Pace } from "./pace";
 const SERVER_DIR = resolve(import.meta.dir, "../..");
 const SECRET = "integration-test-secret-0123456789abcdef"; // must satisfy the 32-character minimum
 const DB_NAME = "rpg-global-db-dev";
-/** Duel round length used by the test server (a tenth of production's 2.75 seconds). */
-export const ROUND_MS = FAST_PACE.roundMs;
 /** How long one step of a trip takes on the test server (a tenth of production's 5 seconds). */
 export const STEP_MS = FAST_PACE.stepMs;
 

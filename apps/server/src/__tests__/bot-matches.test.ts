@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import type { MatchResults, ServerMessage } from "shared/protocol";
 import { expectMatchesFinished } from "../../integration/support/bot-matches";
 import type { GameClient } from "../../integration/support/client";
+import { FAST_PACE, paceAt } from "../../integration/support/pace";
 
 const results = (placements: [string, number][], over: Partial<MatchResults> = {}): MatchResults => ({
   matchId: "m1",
@@ -86,5 +87,43 @@ describe("expectMatchesFinished", () => {
   test("a match nobody heard end is refused", () => {
     const silent = new Map([["room", [{ userId: "b0", all: () => [] } as unknown as GameClient]]]);
     expect(() => expectMatchesFinished(silent, 1, ["last_standing"], true)).toThrow();
+  });
+});
+
+describe("the test pace", () => {
+  test("the fast pace is a tenth of production, with the floors that keep sockets and polls healthy", () => {
+    expect(FAST_PACE).toEqual({
+      scale: 0.1,
+      stepMs: 500,
+      roundMs: 275,
+      graceMs: 25,
+      tripAnnounceMs: 100,
+      matchMinutes: 2,
+      noShowSeconds: 3,
+      absentSeconds: 6,
+      pingMs: 1_000,
+      socketSilenceMs: 3_000,
+      livenessCheckMs: 1_000,
+      finalizeRetryMs: 500,
+      lobbyPollMs: 1_000,
+      incomingWaitMs: 1_100,
+    });
+  });
+
+  test("the production pace is the server's own defaults", () => {
+    expect(paceAt(1)).toMatchObject({
+      stepMs: 5_000,
+      roundMs: 2_750,
+      graceMs: 250,
+      tripAnnounceMs: 1_000,
+      matchMinutes: 20,
+      noShowSeconds: 30,
+      absentSeconds: 60,
+      pingMs: 5_000,
+      socketSilenceMs: 15_000,
+      livenessCheckMs: 5_000,
+      finalizeRetryMs: 5_000,
+      lobbyPollMs: 1_000,
+    });
   });
 });

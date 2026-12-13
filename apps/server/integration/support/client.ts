@@ -1,16 +1,10 @@
 /**
  * A scripted game client over the real HTTP API and WebSocket protocol, plus small polling helpers.
  */
+import type { CoreStats } from "shared/duel-config";
+import { withItemUsed, withRoundResolved } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
-import type {
-  BattleState,
-  ClientMessage,
-  DuelAction,
-  GainedItem,
-  SelfState,
-  ServerMessage,
-  Trip,
-} from "shared/protocol";
+import type { BattleState, ClientMessage, DuelAction, LootGain, SelfState, ServerMessage, Trip } from "shared/protocol";
 import type { ServerEndpoint } from "./server";
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -52,8 +46,7 @@ export async function upgradeStatus(
   return res.status;
 }
 
-export type ChosenStats = { attack: number; defense: number; stamina: number };
-export const DEFAULT_STATS: ChosenStats = { attack: 5, defense: 4, stamina: 3 };
+export const DEFAULT_STATS: CoreStats = { attack: 5, defense: 4, stamina: 3 };
 
 /**
  * Polls `/api/join` until the player is in a match (rather than the lobby) and returns where to connect. The
@@ -64,7 +57,7 @@ export async function waitForMatch(
   server: ServerEndpoint,
   userId: string,
   timeoutMs = 20_000,
-  stats: ChosenStats = DEFAULT_STATS,
+  stats: CoreStats = DEFAULT_STATS,
 ): Promise<{ roomId: string; wsTicket: string }> {
   const deadline = Date.now() + timeoutMs;
   let first = true;
@@ -109,7 +102,7 @@ export class GameClient {
   self: SelfState | null = null;
   battle: BattleState | null = null;
   /** Everything this player has picked up so far (from buildings and from defeated players), in the order told. */
-  gains: { source: "building" | "defeated"; items: GainedItem[] }[] = [];
+  gains: LootGain[] = [];
   closeCode: number | null = null;
   /** How many "pong" replies to our "ping" frames have arrived. */
   pongs = 0;
@@ -131,7 +124,7 @@ export class GameClient {
     server: ServerEndpoint,
     userId: string,
     timeoutMs = 20_000,
-    stats: ChosenStats = DEFAULT_STATS,
+    stats: CoreStats = DEFAULT_STATS,
   ): Promise<GameClient> {
     const client = new GameClient(server, userId);
     const { roomId, wsTicket } = await waitForMatch(server, userId, timeoutMs, stats);
@@ -143,7 +136,7 @@ export class GameClient {
   static joinMatch(
     server: ServerEndpoint,
     userIds: string[],
-    statsById: Record<string, ChosenStats> = {},
+    statsById: Record<string, CoreStats> = {},
   ): Promise<GameClient[]> {
     return Promise.all(userIds.map((id) => GameClient.join(server, id, 20_000, statsById[id] ?? DEFAULT_STATS)));
   }
@@ -221,29 +214,13 @@ export class GameClient {
         this.battle = m.battle;
         break;
       case "ITEM_USED":
-        if (this.battle?.id === m.battleId && this.battle.round === m.round) {
-          this.battle = { ...this.battle, uses: [...this.battle.uses, m.use] };
-        }
+        this.battle = withItemUsed(this.battle, m);
         break;
       case "ITEMS_GAINED":
         this.gains.push({ source: m.source, items: m.items });
         break;
       case "ROUND_RESOLVED":
-        if (this.battle?.id === m.battleId) {
-          this.battle = {
-            ...this.battle,
-            rounds: [...this.battle.rounds, m.round],
-            ...(m.next
-              ? {
-                  round: m.next.round,
-                  roundStartedAt: m.next.startedAt,
-                  roundEndsAt: m.next.endsAt,
-                  myAction: null,
-                  uses: [],
-                }
-              : {}),
-          };
-        }
+        this.battle = withRoundResolved(this.battle, m);
         break;
       case "BATTLE_ENDED":
         for (const g of m.loot ?? []) if (g.items.length > 0) this.gains.push(g);

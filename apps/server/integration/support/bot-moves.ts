@@ -17,7 +17,7 @@ export function ring(map: BuildingMap, from: number, steps: number): number[] {
   return out;
 }
 
-/** One step 80% of the time and two steps 20% of the time; a map too small for two steps gives one. */
+/** One step 80% of the time and two steps 20% of the time (`pickMove` falls back to one on a map too small for two). */
 export function stepsToMove(rng: RandomSource): 1 | 2 {
   return rng.nextInt(10) < 8 ? 1 : 2;
 }
@@ -53,7 +53,7 @@ export function moveToward(map: BuildingMap, from: number, target: number, rng: 
   return closest[rng.nextInt(closest.length)];
 }
 
-/** Minutes into a match when half of the bots (chosen at random) start hunting, and when all of them do. */
+/** How far into a match (ms, at the real pace) half of the bots (chosen at random) start hunting, and when all of them do. */
 export const HUNT_HALF_AFTER_MS = 5 * 60_000;
 export const HUNT_ALL_AFTER_MS = 10 * 60_000;
 /** Every bot hunts, whatever the time, once this many players or fewer are left in its match. */
