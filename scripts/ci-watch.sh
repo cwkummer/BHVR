@@ -8,38 +8,17 @@
 sha="$1"
 branch="$2"
 [ -n "$sha" ] || { echo "usage: sh scripts/ci-watch.sh <sha> [branch]" >&2; exit 2; }
-# The repository: REPO if set, else "repository" in package.json (so a stale or recreated origin URL cannot break the
-# GitHub requests), else the origin remote.
-repo="${REPO:-$(sed -n 's/^[[:space:]]*"repository"[[:space:]]*:[[:space:]]*"github:\([^"]*\)".*/\1/p' package.json 2>/dev/null | head -1)}"
-repo="${repo:-$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')}"
-pause() { timeout "$1" tail -f /dev/null; }
-# One GitHub API query on the commit's check runs. A failed request is tried three times, five seconds apart, and then
-# ends the script with gh's message (a renamed repository, a lost login), instead of waiting for an answer that never comes.
-# One GitHub API request, with the retry rule below. $1 is the path, $2 the jq filter.
-api() {
-  tries=0
-  while :; do
-    out=$(gh api "repos/$repo/$1" --jq "$2" 2>&1) && { printf '%s\n' "$out"; return 0; }
-    tries=$((tries + 1))
-    if [ "$tries" -ge 3 ]; then
-      echo "GitHub request for $repo failed: $out" >&2
-      echo "If the repository was renamed, point origin at the new name (git remote set-url origin <url>) or set REPO=owner/name." >&2
-      return 1
-    fi
-    pause 5
-  done
-}
+dir=$(cd "$(dirname "$0")" && pwd)
+cd "$dir/.." || exit 1
+. "$dir/lib/github.sh"
+
 # The commit's check runs, as {check_runs: [...]}, limited to one branch's run when a branch is given; $1 is applied to it.
 runs() { api "commits/$sha/check-runs?per_page=100" "{check_runs: [.check_runs[]$filter]} | $1"; }
 
-# With a branch, find that branch's workflow run for the commit (its check suite holds the run's jobs). GitHub may take
-# up to a minute to register it after a push.
+# With a branch, find that branch's workflow run for the commit (its check suite holds the run's jobs).
 filter=""
 if [ -n "$branch" ]; then
-  suite_query="actions/runs?head_sha=$sha&branch=$branch&per_page=1"
-  n=0
-  suite=$(api "$suite_query" '.workflow_runs[0].check_suite_id // ""') || exit 1
-  while [ -z "$suite" ] && [ "$n" -lt 12 ]; do pause 5; n=$((n + 1)); suite=$(api "$suite_query" '.workflow_runs[0].check_suite_id // ""') || exit 1; done
+  suite=$(find_suite "$sha" "$branch") || exit 1
   [ -n "$suite" ] || { echo "No CI run for $sha on $branch appeared within a minute." >&2; exit 1; }
   filter=" | select(.check_suite.id == $suite)"
 fi

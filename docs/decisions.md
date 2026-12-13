@@ -474,3 +474,17 @@ When a decision changes, add a new entry that says it replaces the old one, and 
     - An unused `ROUND_MS` export and two wrong comments in `bot-moves.ts` were removed or fixed.
 - **Why:** the test pace and the test client copied server and client code by hand, so a change to the real thing could leave the tests on the old behaviour without anyone noticing.
 - **Where:** `apps/server/integration/support/` (`pace.ts`, `client.ts`, `bot.ts`, `bot-moves.ts`, `bot-matches.ts`, `battle-suite.ts`, `server.ts`, `usage-log.ts`, `load-report.ts`), `apps/server/integration/load/`, `shared/duel-playback.ts`, `apps/client/src/hooks/useGameRoom.ts`, `apps/server/src/__tests__/` (`duel.test.ts`, `bot-matches.test.ts`), `docs/`.
+
+### Scripts and CI review: shared helpers, one deploy script, a bounded ship
+
+- **Date:** 2026-12-13.
+- **Decision:**
+  - `ci-watch.sh` and `ship-main.sh` share `scripts/lib/github.sh` (repository name, retrying request, the lookup of a commit's branch run). `cf-analytics.sh` and `do-locations.sh` share `scripts/lib/cloudflare.sh` (credential checks, namespaces, GraphQL request, "seconds ago" in both `date` dialects).
+  - The three CI jobs install Bun through one composite action, `.github/actions/setup-bun`.
+  - `check-authors.sh` no longer uses `eval`.
+  - Every load script in `package.json` has a note.
+  - `ship-main.sh` now follows only the commit's branch run (`ci:ship <sha> [branch]`, any branch but `main` by default). It waits until that run completes, and gives up without pushing if no run appears within a minute. Before, it counted the check runs of every branch the commit was on, and waited with no limit for them to appear.
+  - `deploy:dev`, `deploy:prod` and the CI "Deploy to dev" job share `scripts/deploy.sh <dev|prod> [--dry-run]`: migrations, client build and Worker deploy with one build id. The checks before it stay with each caller (the scripts run typecheck and tests; CI has just run them).
+- **Why:** the watch scripts, the analytics scripts and the three deploy paths each kept their own copy of the same steps. A ship could hang forever on a push GitHub never registered.
+- **Not done:** pinning the actions to commit SHAs. The actions stay on major-version tags for now; the pinning is item 3 in [planned.md](planned.md).
+- **Where:** `scripts/` (`lib/github.sh`, `lib/cloudflare.sh`, `ci-watch.sh`, `ship-main.sh`, `cf-analytics.sh`, `do-locations.sh`, `check-authors.sh`, `deploy.sh`), `.github/actions/setup-bun/action.yml`, `.github/workflows/ci.yml`, `package.json`, `README.md`, `docs/ci-scripts.md`, `docs/client.md`, `docs/configuration.md`.

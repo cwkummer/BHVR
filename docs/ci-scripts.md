@@ -1,17 +1,17 @@
 # CI scripts
 
-Two shell scripts in `scripts/` watch CI for a commit after a push. Both only read from GitHub through the `gh` CLI's REST API (`gh api`), so they work where GraphQL is blocked. Run them as background tasks: they wait for CI, which takes up to a few minutes.
+Two shell scripts in `scripts/` watch CI for a commit after a push. They share `scripts/lib/github.sh` (the repository name, the retrying GitHub request and the lookup of a commit's branch run). Both only read from GitHub through the `gh` CLI's REST API (`gh api`), so they work where GraphQL is blocked. Run them as background tasks: they wait for CI, which takes up to a few minutes.
 
 | Script                 | Run with                          | What it does                                                                                                                           |
 | ---------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/ci-watch.sh`  | `bun run ci:watch <sha> [branch]` | Waits for every CI check on a commit (or only that branch's run), then prints each job's result and times.                             |
-| `scripts/ship-main.sh` | `bun run ci:ship <sha>`           | Waits for the branch CI. If it is all green and `main` can be fast-forwarded, pushes the commit to `main`, then watches the `main` CI. |
+| `scripts/ship-main.sh` | `bun run ci:ship <sha> [branch]`  | Waits for the branch CI. If it is all green and `main` can be fast-forwarded, pushes the commit to `main`, then watches the `main` CI. |
 
 ## Before you start
 
 - `gh` must be installed and logged in with access to the repository.
 - The repository comes from `repository` in `package.json` (`github:owner/name`), so a stale `origin` URL cannot break the GitHub requests. If that field is missing, it comes from the `origin` remote. To use another repository, set `REPO=owner/name` before the command. After renaming the repository, update `repository` in `package.json`.
-- Use the full commit sha of the commit you pushed: `git rev-parse HEAD`.
+- Use the full commit sha of the commit you pushed: `git rev-parse HEAD`. GitHub's runs lookup only matches a full sha, so `ci:watch` with a short one (and a branch) finds no run and gives up after a minute. `ci:ship` resolves a short sha itself.
 
 ## Watching CI: `ci:watch`
 
@@ -71,8 +71,8 @@ bun run ci:ship "$sha"
 
 Run it right after pushing the branch. The script:
 
-1. Waits until the branch CI for the commit has completed.
-2. Stops without pushing if any check failed or was cancelled. A skipped job counts as green: on a branch the "Deploy to dev" job is always skipped, since it runs only on `main`.
+1. Finds the commit's branch run: its newest workflow run on the branch you name, or on any branch but `main` when you name none. It waits up to a minute for GitHub to register it, then stops without pushing if none appeared. Only that run's checks count, so a run of the same commit on another branch cannot make it look green or red.
+2. Waits until that run has completed, then stops without pushing if any of its checks failed or was cancelled, or it has none. A skipped job counts as green: on a branch the "Deploy to dev" job is always skipped, since it runs only on `main`.
 3. Fetches `origin/main` and stops without pushing if `main` is not an ancestor of the commit, which means a fast-forward is not possible.
 4. Pushes the commit to `main` (never forced).
 5. Waits for the `main` run to register, then runs `ci-watch.sh` on it. That run includes the "Deploy to dev" job, so a green `main` run means dev is serving the commit.
@@ -124,7 +124,7 @@ Read `/tmp/ci-ship.out` when the job ends. Or run it as a background task and re
 ## Exit status
 
 - `ci:watch` exits 0 once the checks have completed, whatever their results. Read the printed lines to see whether any failed. It exits 1 if GitHub requests keep failing (see below) or, with a branch, if no run of the commit appears on that branch within a minute, and 2 if no sha is given.
-- `ci:ship` takes a short or a full sha, and resolves it to the full one before it compares anything. It exits 1 if it stopped before pushing, if GitHub requests keep failing (see below) or if the push to `main` is refused, and 2 if no sha is given or the sha is not a commit. After a push, its status comes from the last line: 0 when `origin/main` equals the commit, 1 if it does not.
+- `ci:ship` takes a short or a full sha, and resolves it to the full one before it compares anything. It exits 1 if it stopped before pushing (including when no branch run appeared within a minute), if GitHub requests keep failing (see below) or if the push to `main` is refused, and 2 if no sha is given or the sha is not a commit. After a push, its status comes from the last line: 0 when `origin/main` equals the commit, 1 if it does not.
 
 ### When GitHub requests fail
 

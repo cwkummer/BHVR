@@ -13,10 +13,10 @@ Never commit either. `.dev.vars` is git-ignored.
 
 ## Client build
 
-| Name                    | Where                                                               | What                                                                                                                                                                                         |
-| ----------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VITE_BUILD_ID`         | the environment of the build; `deploy:dev` and `deploy:prod` set it | The id of this build (`scripts/build-id.sh`), compiled into the bundle. The page asks for a reload when the server reports a different one. Unset in development, which turns the check off. |
-| `VITE_GOOGLE_CLIENT_ID` | `apps/client/.env.local`, or the environment of the build           | The same Google client id, compiled into the bundle. Without it the sign-in screen shows "Missing VITE_GOOGLE_CLIENT_ID".                                                                    |
+| Name                    | Where                                                     | What                                                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_BUILD_ID`         | the environment of the build; `scripts/deploy.sh` sets it | The id of this build (`scripts/build-id.sh`), compiled into the bundle. The page asks for a reload when the server reports a different one. Unset in development, which turns the check off. |
+| `VITE_GOOGLE_CLIENT_ID` | `apps/client/.env.local`, or the environment of the build | The same Google client id, compiled into the bundle. Without it the sign-in screen shows "Missing VITE_GOOGLE_CLIENT_ID".                                                                    |
 
 ## Match settings (`MATCH_*`)
 

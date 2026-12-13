@@ -514,7 +514,11 @@ Without them the job fails and names what is missing. To deploy dev by hand (a b
 bun run deploy:dev    # typecheck, unit tests, migrate dev D1, build client, deploy
 bun run deploy:prod   # same, plus integration tests, against prod
 bun run preview:prod  # build and run locally with the prod config
+sh scripts/deploy.sh dev --dry-run   # build the client and bundle the Worker; touches nothing remote
 ```
+
+After their checks, both scripts and the CI job run `scripts/deploy.sh <dev|prod>`: the D1 migrations, the client
+build and the Worker deploy, with one build id.
 
 The client is built into `apps/client/dist` and served by the same Worker, so one deploy ships both. Both get the same
 build id (`scripts/build-id.sh`: the short commit, with `-dirty-<time>` when the tree has uncommitted changes), so a page

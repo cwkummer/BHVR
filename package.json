@@ -32,10 +32,10 @@
     "cf:analytics": "sh scripts/cf-analytics.sh",
     "screens": "cd apps/client && bun scripts/screens.tsx",
     "load:remote-bots": "sh scripts/remote-bots.sh",
-    "deploy:dev": "export BUILD_ID=$(sh scripts/build-id.sh) && bun run typecheck && bun run test && bun run db:migrate:dev && VITE_BUILD_ID=$BUILD_ID bun --filter client build && cd apps/server && bunx wrangler deploy --env=\"\" --var BUILD_ID:$BUILD_ID",
+    "deploy:dev": "bun run typecheck && bun run test && sh scripts/deploy.sh dev",
     "balance:duel": "bun apps/server/scripts/duel-balance.ts",
     "balance:duel:exact": "bun apps/server/scripts/duel-exact.ts",
-    "deploy:prod": "export BUILD_ID=$(sh scripts/build-id.sh) && bun run typecheck && bun run test && bun run test:integration && bun run db:migrate:prod && VITE_BUILD_ID=$BUILD_ID bun --filter client build && cd apps/server && bunx wrangler deploy --env prod --var BUILD_ID:$BUILD_ID"
+    "deploy:prod": "bun run typecheck && bun run test && bun run test:integration && sh scripts/deploy.sh prod"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
@@ -45,7 +45,7 @@
   "_comment_overview": "Root Bun workspace manifest orchestrating development, testing, typechecking, database migrations, and Cloudflare deployment across apps/client, apps/server, and shared.",
   "_comment_scripts": {
     "dev": "Runs dev scripts concurrently across all workspace packages.",
-    "test": "Runs the fast unit tests (apps/server/src); needs no running services.",
+    "test": "Runs the fast unit tests (apps/server/src and apps/client/src); needs no running services.",
     "screens": "Usage: bun run screens [sample...] | --list. Renders the client's screens with sample states (apps/client/scripts/screens.tsx) and saves desktop and phone screenshots to apps/client/.screens/ (git-ignored). Needs Playwright with Chromium; see docs/client.md.",
     "ci:watch": "Usage: bun run ci:watch <sha> [branch]. Waits for every CI check on a commit, or with a branch only that branch's run, then prints each job's result and times (plus failing test names and errors for failed jobs). Run it as a background task after a push.",
     "ci:ship": "Usage: bun run ci:ship <sha>. Waits for the branch CI of a commit; only if all checks succeeded and main can be fast-forwarded, pushes the commit to main, then watches the main CI and confirms origin/main matches. Run it as a background task.",
@@ -62,11 +62,15 @@
     "cf:do-locations": "Usage: bun run cf:do-locations [days]. Read only. Lists the deployed Durable Objects active in the last days (default 7) and the Cloudflare data center each ran in, from Cloudflare's analytics. Needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and jq.",
     "cf:analytics": "Usage: bun run cf:analytics [minutes | <from> [<to>]] [--json]. Read only. What the deployed Worker, its Durable Objects and its D1 database did in a window (default the last 60 minutes), from Cloudflare's analytics: billed active time, CPU, rows, WebSocket messages, invocations by type, slowest D1 queries. Needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and jq; see README (Deployment: Analytics).",
     "load:remote-bots": "Usage: bun run load:remote-bots secret <file> | seed <count> | status | clear. Prepares the deployed dev Worker for the full-match load test's LOAD_TARGET mode: replaces its JWT_SECRET (signs everyone out), adds or deletes the loadbot users in dev D1, or counts them. Changes the remote dev deployment (except status); see docs/load-tests.md.",
-    "deploy:dev": "Runs typecheck, tests, remote dev DB migrations, client build, and default Worker deploy.",
-    "deploy:prod": "Runs typecheck, unit and integration tests, remote prod DB migrations, client build, and prod Worker deploy.",
+    "deploy:dev": "Runs typecheck and tests, then scripts/deploy.sh dev: remote dev DB migrations, client build and Worker deploy with one build id. Add --dry-run to the script (sh scripts/deploy.sh dev --dry-run) to bundle and validate without touching anything remote.",
+    "deploy:prod": "Runs typecheck, unit and integration tests, then scripts/deploy.sh prod: remote prod DB migrations, client build and Worker deploy with one build id.",
     "balance:duel": "Simulates 10,000 duels per pairing of the seven builds at full gear and checks win rates and fight lengths against the combat spec's targets (under 10 seconds; --duels to change).",
     "balance:duel:exact": "Computes the same duel balance metrics exactly, plus the spec's gear-gap and weapon-minus-armor tables (no sampling noise, under a second); use while tuning apps/server/src/duel/config.ts.",
     "test:load": "Not part of CI or test:integration. Runs both load tests (a few minutes): test:load:match plays whole matches of up to 20 players with scripted bots (LOAD_PLAYERS, LOAD_MATCHES, LOAD_SEED), test:load:lobby has a crowd queue for matches (LOAD_QUEUE, LOAD_ARRIVAL, LOAD_SEED, LOAD_MAX_P95_MS). Each prints a report. test:load:crowd is the lobby test with 1000 players arriving over 5 seconds.",
+    "test:load:match": "Not part of CI. The full-match load test: whole matches of up to 20 players played to the end by bots at the fast pace (a tenth of production's timers), with a report and a CPU log (LOAD_PLAYERS, LOAD_MATCHES, LOAD_TOTAL, LOAD_SEED, LOAD_PACE, LOAD_TARGET; see docs/load-tests.md).",
+    "test:load:match:production": "Not part of CI. The full-match load test at the real pace: 120 matches of 20 players, 20 at a time, each running to the 20-minute limit (about two hours).",
+    "test:load:lobby": "Not part of CI. The lobby load test: a crowd (300 by default) queues for matches and polls the way the real client does; checks nobody is lost or matched twice and that polls stay fast (LOAD_QUEUE, LOAD_ARRIVAL, LOAD_SEED).",
+    "test:load:crowd": "Not part of CI. The lobby load test with 1000 players arriving over 5 seconds.",
     "test:load:match:quick": "Not part of CI. The full-match load test at the fast pace with 5 matches of 20 players, all at once and 5 in all (about 2 minutes); prints the same report and writes the CPU log.",
     "test:integration": "Boots a real local Worker + Durable Object + D1 per test file (wrangler dev) and runs the integration suites in apps/server/integration, four files at a time; takes about 2 minutes."
   }

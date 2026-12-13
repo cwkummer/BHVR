@@ -15,10 +15,11 @@ if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
   echo "Warning: this clone is shallow, so older commits are not checked (git fetch --unshallow to check them all)." >&2
 fi
 
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 bad=$(git log --format='%h %ae %ce' "$range" | while read -r sha author committer; do
-  for role in author committer; do
-    eval "email=\$$role"
-    email=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')
+  for entry in "author $author" "committer $committer"; do
+    role=${entry%% *}
+    email=$(lower "${entry#* }")
     case " $allowed " in
       *" $email "*) ;;
       *) echo "$sha $role $email" ;;

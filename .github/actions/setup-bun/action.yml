@@ -1,0 +1,19 @@
+name: Set up Bun and install dependencies
+description: Installs the Bun version the project is built with, restores its package cache and installs from the lockfile.
+inputs:
+  bun-version:
+    description: The Bun version to install.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ inputs.bun-version }}
+    - uses: actions/cache@v6
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-
+    - run: bun install --frozen-lockfile
+      shell: bash

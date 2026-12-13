@@ -11,9 +11,8 @@
 # CLOUDFLARE_API_TOKEN (account analytics read), CLOUDFLARE_ACCOUNT_ID, curl and jq. Three API requests per run.
 # Most datasets are sampled, so small counts are estimates; analytics arrive a few minutes late. See README.md (Deployment: Analytics).
 set -eu
-: "${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN}"
-: "${CLOUDFLARE_ACCOUNT_ID:?set CLOUDFLARE_ACCOUNT_ID}"
-command -v jq >/dev/null || { echo "jq is required" >&2; exit 2; }
+dir=$(cd "$(dirname "$0")" && pwd)
+. "$dir/lib/cloudflare.sh"
 worker="${CF_WORKER:-bhvr-rpg-game}"
 d1_name="${CF_D1_NAME:-rpg-global-db-dev}"
 
@@ -27,17 +26,12 @@ for arg in "$@"; do
   esac
 done
 
-iso_ago() { date -u -d "@$(($(date -u +%s) - $1))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ; }
 end=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 case "${from:-60}" in
   *[!0-9]*) start="$from"; end="${to:-$end}" ;;
   *) start=$(iso_ago $((${from:-60} * 60))) ;;
 esac
 
-api="https://api.cloudflare.com/client/v4"
-auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-namespaces=$(curl -sf "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/durable_objects/namespaces" -H "$auth") ||
-  { echo "Could not list Durable Object namespaces (check the token and account id)" >&2; exit 1; }
 d1_id=$(curl -sf "$api/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=$d1_name" -H "$auth" |
   jq -r --arg n "$d1_name" '[.result[] | select(.name == $n) | .uuid][0] // ""') ||
   { echo "Could not look up the D1 database $d1_name" >&2; exit 1; }
@@ -51,12 +45,7 @@ d1:d1QueriesAdaptiveGroups(limit:15,filter:{datetime_geq:$s,datetime_leq:$e,data
 }}}'
 body=$(jq -n --arg q "$query" --arg a "$CLOUDFLARE_ACCOUNT_ID" --arg s "$start" --arg e "$end" --arg w "$worker" \
   --arg d "$d1_id" '{query:$q,variables:{a:$a,s:$s,e:$e,w:$w,d:$d}}')
-result=$(curl -sf "$api/graphql" -H "$auth" -H 'Content-Type: application/json' -d "$body") ||
-  { echo "GraphQL analytics request failed" >&2; exit 1; }
-if [ "$(printf '%s' "$result" | jq '.errors | length')" != "0" ]; then
-  printf '%s' "$result" | jq -r '.errors[].message' >&2
-  exit 1
-fi
+result=$(graphql "$body") || exit 1
 if [ "$json" = 1 ]; then printf '%s\n' "$result"; exit 0; fi
 
 # Durable Objects of this Worker only, named by class.
