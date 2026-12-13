@@ -1,13 +1,20 @@
 /**
  * The build version check (`build.ts`): when a page decides it is out of date, what tells it so (API answers and the
- * room's first message), and the prompt it shows.
+ * room's first message), and the reload it makes: once by itself, then a Reload button if that did not help.
  */
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { createApiClient } from "../api/client";
-import { buildWatch, CLIENT_BUILD_ID, createBuildWatch } from "../build";
+import {
+  buildWatch,
+  CLIENT_BUILD_ID,
+  createBuildWatch,
+  RELOADED_FOR_KEY,
+  resetAutoReloadDecisions,
+  shouldAutoReload,
+} from "../build";
 import { UpdateRequired } from "../components/UpdateRequired";
 
 describe("createBuildWatch", () => {
@@ -18,8 +25,10 @@ describe("createBuildWatch", () => {
     expect(w.outdated()).toBe(false);
     w.report("abc");
     expect(w.outdated()).toBe(false);
+    expect(w.serverBuildId()).toBeNull();
     w.report("def");
     expect(w.outdated()).toBe(true);
+    expect(w.serverBuildId()).toBe("def");
     w.report("def");
     w.report("abc"); // only a reload clears it
     expect(w.outdated()).toBe(true);
@@ -82,24 +91,88 @@ describe("what feeds the page's watch", () => {
   });
 });
 
+/** A stand-in for `sessionStorage`. */
+const memoryStorage = (initial: Record<string, string> = {}) => {
+  const items = new Map(Object.entries(initial));
+  return {
+    items,
+    getItem: (k: string) => items.get(k) ?? null,
+    setItem: (k: string, v: string) => void items.set(k, v),
+  };
+};
+
+describe("shouldAutoReload", () => {
+  afterEach(() => resetAutoReloadDecisions());
+
+  test("reloads once for a new server build and notes it", () => {
+    const storage = memoryStorage();
+    expect(shouldAutoReload("v2", storage)).toBe(true);
+    expect(storage.items.get(RELOADED_FOR_KEY)).toBe("v2");
+  });
+
+  test("after reloading for a build, the page does not reload for it again (no loop)", () => {
+    expect(shouldAutoReload("v2", memoryStorage({ [RELOADED_FOR_KEY]: "v2" }))).toBe(false);
+  });
+
+  test("a later deploy is reloaded for again", () => {
+    expect(shouldAutoReload("v3", memoryStorage({ [RELOADED_FOR_KEY]: "v2" }))).toBe(true);
+  });
+
+  test("without working storage it cannot guard against a loop, so it does not reload by itself", () => {
+    expect(shouldAutoReload("v2", null)).toBe(false);
+    resetAutoReloadDecisions();
+    const broken = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {},
+    };
+    expect(shouldAutoReload("v2", broken)).toBe(false);
+  });
+
+  test("asking again in the same page gives the same answer", () => {
+    const storage = memoryStorage();
+    expect(shouldAutoReload("v2", storage)).toBe(true);
+    expect(shouldAutoReload("v2", storage)).toBe(true);
+  });
+});
+
 describe("UpdateRequired", () => {
   beforeAll(() => {
     const win = new Window({ url: "https://game.test/" });
     Object.assign(globalThis, { window: win, document: win.document, IS_REACT_ACT_ENVIRONMENT: true });
   });
+  afterEach(() => resetAutoReloadDecisions());
 
-  test("explains the update and reloads when asked", async () => {
+  const render = async (storage: ReturnType<typeof memoryStorage>) => {
     let reloads = 0;
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => root.render(<UpdateRequired onReload={() => void reloads++} />));
+    await act(async () =>
+      root.render(<UpdateRequired serverBuildId="v2" storage={storage} onReload={() => void reloads++} />),
+    );
+    return { host, root, reloads: () => reloads };
+  };
+
+  test("reloads by itself and says it is updating", async () => {
+    const { host, root, reloads } = await render(memoryStorage());
+    expect(reloads()).toBeGreaterThanOrEqual(1);
     expect(host.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(host.textContent).toContain("Updating to the new version");
+    expect(host.textContent).toContain("you come back to it where you left off");
+    expect(host.querySelector("button")).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  test("if a reload for this build already happened, it explains and reloads only when asked", async () => {
+    const { host, root, reloads } = await render(memoryStorage({ [RELOADED_FOR_KEY]: "v2" }));
+    expect(reloads()).toBe(0);
     expect(host.textContent).toContain("A new version is available");
     expect(host.textContent).toContain("you come back to it where you left off");
     const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Reload")!;
     await act(async () => button.click());
-    expect(reloads).toBe(1);
+    expect(reloads()).toBe(1);
     await act(async () => root.unmount());
   });
 });

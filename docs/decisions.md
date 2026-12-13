@@ -80,6 +80,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** it is a single-page app, so a tab opened before a deploy keeps its old code. After the items deploy a player on an old tab could still join a match and play it with no item buttons and a broken duel log, and nothing told them. Reloading is safe mid-match, because the room restores the player's place and duel.
 - **Rejected:** having the server refuse an old client (every deploy would throw players out of their matches, and a match can outlast a deploy); polling a version file (a second request path for the same information); a service worker (more moving parts than the problem needs); a version number kept by hand (it would be forgotten, where the commit is always right).
 - **Where:** `scripts/build-id.sh`, `package.json` (`deploy:dev`, `deploy:prod`), `apps/server/src/index.ts`, `apps/server/src/game-room.ts`, `shared/protocol.ts`, `apps/client/src/build.ts`, `components/UpdateRequired.tsx`, `App.tsx`, `api/client.ts`, `hooks/useGameRoom.ts`, `apps/client/src/__tests__/build.test.tsx`, `apps/server/integration/build-version.integration.test.ts`.
+- **Changed by:** [An out-of-date page reloads itself](#an-out-of-date-page-reloads-itself) (the prompt is now the fallback).
 
 ### The duel screen: a health bar on each side, whole numbers beside them, a plain log, and a match timer
 
@@ -105,6 +106,15 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Rejected:** keeping finds in the feed (they pushed kills out), a scrolling feed (it competes with the map for attention).
 - **Tests changed with it:** the hook's kill-feed test expected 4 kept and a 12-second expiry, and its item tests checked the list of finds; they now expect 30 kept, no expiry, a period at the end and the `found` popup. The tests for `PlaceLine`, `placeText` and `SignOutConfirm` were deleted with them. The map's dropdown test was deleted and the "names only on small maps" tests became "names on every map". New tests cover the panel, the popup, `timeOfDayText` and the player's own travelling dot.
 - **Where:** `apps/client/src/components/MatchHeader.tsx`, `FoundPopup.tsx`, `BuildingMap.tsx`, `MatchTimer.tsx`, `App.tsx`, `hooks/useGameRoom.ts`, `screen-text.ts`, `apps/client/src/__tests__/`, `docs/client.md`.
+
+### An out-of-date page reloads itself
+
+- **Date:** 2026-12-13.
+- **Decision:** when the page finds the server on another build, it reloads at once, showing "Updating to the new version…", instead of waiting for the player to press Reload. It does so once per server build: it notes the build in `sessionStorage` before reloading, and if it is still out of date for that build afterwards it shows the old prompt with the Reload button. Without working storage it shows the button. This replaces the prompt in [A page left open across a deploy is told to reload](#a-page-left-open-across-a-deploy-is-told-to-reload); the build ids and how they are compared are unchanged.
+- **Why:** the owner asked for it. An old page cannot play the new version, so there is nothing to gain by waiting, and a reload mid-match costs only a moment because the room keeps the player's place and duel.
+- **Rejected:** waiting for a quiet moment (the end of a duel) before reloading: until then the old page plays the new server badly. Reloading every time without a guard: a cached old bundle would reload forever.
+- **Tests changed with it:** the prompt's test expected it to wait for a click; it now expects a reload by itself, and new tests cover the once-per-build guard, a later deploy, missing storage and the button fallback.
+- **Where:** `apps/client/src/build.ts` (`shouldAutoReload`), `components/UpdateRequired.tsx`, `App.tsx`, `apps/client/src/__tests__/build.test.tsx`, `docs/client.md`.
 
 ## Tests and pace
 

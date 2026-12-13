@@ -153,15 +153,15 @@ function requestSilentGoogleCredential(): Promise<string | null> {
 }
 
 /**
- * The whole page: the game's screens, with a reload prompt over them when the server was deployed again after this page
- * loaded (see `build.ts`).
+ * The whole page: the game's screens, reloading itself when the server was deployed again after this page loaded
+ * (see `build.ts`).
  */
 export default function App() {
   const outdated = useSyncExternalStore(buildWatch.subscribe, buildWatch.outdated);
   return (
     <>
       <Screens />
-      {outdated && <UpdateRequired />}
+      {outdated && <UpdateRequired serverBuildId={buildWatch.serverBuildId() ?? ""} />}
     </>
   );
 }
