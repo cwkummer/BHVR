@@ -91,7 +91,11 @@ describe("rounds", () => {
     expect(endA.participantIds.sort()).toEqual(["alice3", "bob3"]);
     expect(rounds.at(-1)!.attacks.at(-1)!.defenderId).toBe(endA.loserId!);
     expect(rounds.at(-1)!.attacks.at(-1)!.defenderHpHalf).toBeLessThanOrEqual(0);
-    expect(Object.keys(endA).sort()).toEqual(["fledIds", "log", "loserId", "outcome", "participantIds", "type"]);
+    // The loser's result is plain; the winner's also lists what they took (private to them).
+    const plainKeys = ["fledIds", "log", "loserId", "outcome", "participantIds", "type"];
+    const [lostEnd, wonEnd] = endA.loserId === "alice3" ? [endA, endB] : [endB, endA];
+    expect(Object.keys(lostEnd).sort()).toEqual(plainKeys);
+    expect(Object.keys(wonEnd).sort()).toEqual([...plainKeys, "loot"].sort());
     // No reward columns or tables exist.
     const cols = (battle.server.db.query("PRAGMA table_info(users)").all() as { name: string }[]).map((c) => c.name);
     expect(cols).not.toContain("xp");
