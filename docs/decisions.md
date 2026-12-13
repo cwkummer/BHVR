@@ -440,3 +440,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** a quality pass on `apps/client` with no change to what the player sees or does. The focus-and-Escape code of three dialogs became `useDialogFocus`, the two ticking clocks `useNow`, the reconnect wait `scheduleReconnect` (inside `useGameRoom`), saving a session `saveSession`. Half-point text, the health bar colour and the duel hint line moved to `screen-text.ts` (`halfText`, `hpBarColor`, `duelHintText`) and are unit tested. Google sign-in code left `App.tsx` for `auth/google.ts`, the two error classes for `api/errors.ts`, and the match screen's frame became `MatchLayout`, used by `App` and the screenshot script. Unused exports (`GoogleAuthSuccess`, the `AppType` re-export) and stale comments were removed.
 - **Why:** the same code was written two or three times, so a fix to one copy could miss the others, and `App.tsx` held more than the shell.
 - **Where:** `apps/client/src/` (`hooks/`, `auth/`, `api/`, `components/`, `screen-text.ts`, `session-token.ts`, `App.tsx`), `apps/client/scripts/screens.tsx`, `docs/client.md`, `README.md`.
+
+### Lobby polls report the server build
+
+- **Date:** 2026-12-13.
+- **Decision:** `/api/join` requests (including the lobby poll every second) are made with `apiFetch`, the same fetch the API client uses, so their `X-Build-Id` answers reach the build watch. A page left open in the lobby across a deploy now reloads at once instead of when its match socket connects.
+- **Why:** the join request used plain `fetch`, so the page that waits longest without another API call (the lobby) was the last to notice a new build.
+- **Where:** `apps/client/src/api/client.ts`, `apps/client/src/App.tsx`, `apps/client/src/__tests__/build.test.tsx`, `docs/client.md`.

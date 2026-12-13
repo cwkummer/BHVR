@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { createApiClient } from "../api/client";
+import { apiFetch, createApiClient } from "../api/client";
 import {
   buildWatch,
   CLIENT_BUILD_ID,
@@ -79,6 +79,14 @@ describe("what feeds the page's watch", () => {
       })) as unknown as typeof fetch;
     const res = await createApiClient("token").api.health.$get();
     expect(res.status).toBe(200);
+    expect(heard).toEqual(["newer"]);
+  });
+
+  test("the join request, made with the shared fetch, passes on the build id too", async () => {
+    buildWatch.report = (id) => void heard.push(id);
+    globalThis.fetch = (async () =>
+      new Response("{}", { headers: { "X-Build-Id": "newer" } })) as unknown as typeof fetch;
+    await apiFetch("/api/join", { method: "POST" });
     expect(heard).toEqual(["newer"]);
   });
 

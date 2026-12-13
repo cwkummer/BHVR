@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildingLabel, buildingMapOfSize } from "shared/building-map";
 import type { CoreStats } from "shared/duel-config";
-import { createApiClient, type JoinSuccess, publicApiClient, readApiError } from "./api/client";
+import { apiFetch, createApiClient, type JoinSuccess, publicApiClient, readApiError } from "./api/client";
 import { AuthExpiredError, RoomUnavailableError } from "./api/errors";
 import { GOOGLE_CLIENT_ID, loadGsi, requestSilentGoogleCredential } from "./auth/google";
 import { buildWatch } from "./build";
@@ -241,7 +241,7 @@ function Screens() {
     async (stats?: CoreStats): Promise<JoinState> => {
       // The stats chosen for this game go with the request that joins the lobby; later polls carry none.
       const res = await authedRequest((token) =>
-        fetch("/api/join", {
+        apiFetch("/api/join", {
           method: "POST",
           headers: { Authorization: `Bearer ${token}`, ...(stats ? { "Content-Type": "application/json" } : {}) },
           body: stats ? JSON.stringify(stats) : undefined,

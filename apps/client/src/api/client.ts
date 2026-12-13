@@ -8,6 +8,16 @@ import type { AppType } from "../../../server/src/index";
 import { buildWatch } from "../build";
 
 /**
+ * `fetch` that also reports which build the server runs (its `X-Build-Id` header) to `buildWatch`, so a page left open
+ * across a deploy finds out (see `build.ts`). Every request the page makes to the API goes through it.
+ */
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const res = await globalThis.fetch(input, init);
+  buildWatch.report(res.headers.get("X-Build-Id"));
+  return res;
+}
+
+/**
  * Creates a Hono RPC client targeting the same origin ("/").
  * When `authToken` is provided, attaches a `Bearer` Authorization header to every request
  * so session-authenticated endpoints (/api/join, /api/username, /api/lobby/leave, /api/match/leave) can verify identity.
@@ -15,12 +25,7 @@ import { buildWatch } from "../build";
 export function createApiClient(authToken?: string) {
   return hc<AppType>("/", {
     headers: (): Record<string, string> => (authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-    // Every answer says which build the server runs, so a page left open across a deploy finds out (see `build.ts`).
-    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
-      const res = await globalThis.fetch(input, init);
-      buildWatch.report(res.headers.get("X-Build-Id"));
-      return res;
-    },
+    fetch: apiFetch,
   });
 }
 
@@ -29,7 +34,6 @@ export function createApiClient(authToken?: string) {
  */
 export const publicApiClient = createApiClient();
 
-// Inferred 200 OK response type derived directly from the server route definition.
 /** What `/api/join` answers: the player's match (with a ticket), the results of a finished match, or the lobby. */
 export type JoinSuccess = InferResponseType<typeof publicApiClient.api.join.$post, 200>;
 
