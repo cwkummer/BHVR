@@ -9,6 +9,7 @@ import { env } from "cloudflare:workers";
 import { buildingMapFor, stepsBetween } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm, storageGetAlarm, storageList } from "../src/cf-async";
+import { seededRandom } from "../src/duel/random";
 import type { GameRoom, MatchSpec } from "../src/game-room";
 import { connect } from "../src/room/queries";
 import type { RosterCache } from "../src/room/roster-cache";
@@ -834,5 +835,310 @@ describe("alarm ticks", () => {
     vi.setSystemTime(Math.floor(Date.now() / TICK) * TICK + 10);
     await travel(stub, "a", 1);
     expect((await inspect(stub)).alarm).toBe(Date.now() + stepMs);
+  });
+});
+
+describe("items", () => {
+  type ItemRowSql = { id: number; kind: string; value: number; owner: string | null; building: number | null };
+  type ItemSeed = [id: number, kind: string, value: number, owner: string | null, building: number | null];
+  type ItemInternals = {
+    rng: { nextInt(n: number): number };
+    rosterRow(id: string): object;
+    useItem(entry: object, msg: object): void;
+    shareOutItemsInTx(loser: string, building: number, winner: string | null, arriver: string | null): unknown;
+    eliminateInTx(id: string, now: number): unknown;
+  };
+  /** Dice and coin that always answer 0: the first fighter in the duel goes first and every roll is a 1, so each hit does the least (1 half-point). */
+  const noDamage = { nextInt: () => 0 };
+
+  /** Replaces the match's loot with exactly these items (the room keeps a copy, which is dropped). */
+  const seedItems = (stub: DurableObjectStub<GameRoom>, rows: ItemSeed[]) =>
+    runInDurableObject(stub, (room, state) => {
+      state.storage.sql.exec("DELETE FROM items");
+      for (const r of rows) {
+        state.storage.sql.exec(
+          "INSERT INTO items (id, kind, value, owner_id, building_id) VALUES (?, ?, ?, ?, ?)",
+          ...r,
+        );
+      }
+      (room as unknown as { items: { clear(): void } }).items.clear();
+    });
+  const itemRows = (stub: DurableObjectStub<GameRoom>) =>
+    runInDurableObject(
+      stub,
+      (_room, state) =>
+        state.storage.sql
+          .exec("SELECT id, kind, value, owner_id AS owner, building_id AS building FROM items ORDER BY id")
+          .toArray() as ItemRowSql[],
+    );
+  const ownedBy = async (stub: DurableObjectStub<GameRoom>, owner: string) =>
+    (await itemRows(stub)).filter((i) => i.owner === owner).map((i) => i.id);
+  const inBuilding = async (stub: DurableObjectStub<GameRoom>, building: number) =>
+    (await itemRows(stub)).filter((i) => i.building === building).map((i) => i.id);
+  const setBonuses = (stub: DurableObjectStub<GameRoom>, id: string, weapon: number, armor: number) =>
+    runInDurableObject(stub, (room, state) => {
+      forgetRosterRows(room);
+      state.storage.sql.exec(
+        "UPDATE roster SET weapon_bonus = ?, armor_bonus = ? WHERE player_id = ?",
+        weapon,
+        armor,
+        id,
+      );
+    });
+  const bonusesOf = (stub: DurableObjectStub<GameRoom>, id: string) =>
+    runInDurableObject(
+      stub,
+      (_room, state) =>
+        state.storage.sql
+          .exec("SELECT weapon_bonus AS weapon, armor_bonus AS armor FROM roster WHERE player_id = ?", id)
+          .toArray()[0] as { weapon: number; armor: number },
+    );
+  const useRng = (stub: DurableObjectStub<GameRoom>, rng: { nextInt(n: number): number }) =>
+    runInDurableObject(stub, (room) => {
+      (room as unknown as ItemInternals).rng = rng;
+    });
+  const battleRow = (stub: DurableObjectStub<GameRoom>) =>
+    runInDurableObject(
+      stub,
+      (_room, state) =>
+        state.storage.sql.exec("SELECT * FROM battles").toArray()[0] as
+          | Record<string, string | number | null>
+          | undefined,
+    );
+
+  /** `id` leaves for building `to` and the alarm completes the trip. */
+  async function arrive(stub: DurableObjectStub<GameRoom>, id: string, to: number) {
+    await travel(stub, id, to);
+    const { arrivesAt } = (await whereabouts(stub)).players.find((p) => p.id === id)!;
+    vi.setSystemTime(arrivesAt);
+    await runDurableObjectAlarm(stub);
+  }
+
+  test("every building starts with one piece of gear and one consumable, in a table that is WITHOUT ROWID and has no index", async () => {
+    const { stub } = await newMatch(120);
+    const rows = await itemRows(stub);
+    const map = buildingMapFor(3);
+    expect(rows).toHaveLength(2 * map.count);
+    expect(rows.map((r) => r.id)).toEqual(Array.from({ length: rows.length }, (_, i) => i + 1));
+    for (let b = 0; b < map.count; b++) {
+      const here = rows.filter((r) => r.building === b);
+      expect(here.map((r) => r.kind === "weapon" || r.kind === "armor")).toEqual([true, false]);
+      expect(here.every((r) => r.owner === null)).toBe(true);
+    }
+    for (const r of rows) {
+      if (r.kind === "weapon") expect([1, 2, 3]).toContain(r.value);
+      else if (r.kind === "armor") expect([1, 2]).toContain(r.value);
+      else expect(r.value).toBe(0);
+    }
+    const { definition, indexes } = await runInDurableObject(stub, (_room, state) => ({
+      definition: (
+        state.storage.sql.exec("SELECT sql FROM sqlite_master WHERE name = 'items'").toArray()[0] as { sql: string }
+      ).sql,
+      indexes: state.storage.sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'items' AND name NOT LIKE 'sqlite_%'")
+        .toArray(),
+    }));
+    expect(definition).toMatch(/WITHOUT ROWID/i);
+    expect(indexes).toEqual([]);
+  });
+
+  test("nobody is given the loot of the building they start in; arriving later takes it", async () => {
+    const { stub } = await parkedMatch(120);
+    await seedItems(stub, [
+      [1, "armor", 2, null, 9], // where a stands
+      [2, "armor", 1, null, 5],
+      [3, "haste", 0, null, 5],
+    ]);
+    await arrive(stub, "a", 5);
+    expect(await ownedBy(stub, "a")).toEqual([2, 3]);
+    expect(await inBuilding(stub, 9)).toEqual([1]);
+    expect(await bonusesOf(stub, "a")).toEqual({ weapon: 0, armor: 1 });
+    // Going back to the first building now takes what was left there.
+    await arrive(stub, "a", 9);
+    expect(await ownedBy(stub, "a")).toEqual([1, 2, 3]);
+    expect(await bonusesOf(stub, "a")).toEqual({ weapon: 0, armor: 3 });
+  });
+
+  test("what would pass a bonus or a stack stays in the building", async () => {
+    const { stub } = await parkedMatch(120);
+    await setBonuses(stub, "a", 6, 0);
+    await seedItems(stub, [
+      [1, "weapon", 3, null, 5],
+      [2, "weapon", 1, null, 5],
+      [3, "chicken", 0, "a", null],
+      [4, "chicken", 0, "a", null],
+      [5, "chicken", 0, "a", null],
+      [6, "chicken", 0, null, 5],
+    ]);
+    await arrive(stub, "a", 5);
+    expect(await inBuilding(stub, 5)).toEqual([1, 6]); // +3 would make 9; a fourth chicken does not fit
+    expect(await ownedBy(stub, "a")).toEqual([2, 3, 4, 5]);
+    expect(await bonusesOf(stub, "a")).toEqual({ weapon: 7, armor: 0 });
+  });
+
+  test("an arrival that starts a duel does not take the loot: a duel comes first", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 5, Date.now() - 1_000); // b is waiting there
+    await seedItems(stub, [
+      [1, "weapon", 2, null, 5],
+      [2, "haste", 0, null, 5],
+    ]);
+    await arrive(stub, "a", 5);
+    const battle = await battleRow(stub);
+    expect(battle).toMatchObject({ building_id: 5, arriver_id: "a", uses_json: "[]" });
+    expect(await inBuilding(stub, 5)).toEqual([1, 2]);
+    expect(await bonusesOf(stub, "a")).toEqual({ weapon: 0, armor: 0 });
+  });
+
+  test("the winner who arrived takes the building's loot first, then what is drawn from the loser; a drawn item that does not fit is left behind and the rest is lost", async () => {
+    const { stub } = await parkedMatch(120);
+    await setBonuses(stub, "a", 6, 0);
+    await seedItems(stub, [
+      [1, "armor", 2, null, 5], // lying in the building
+      [2, "weapon", 3, "b", null], // the loser's weapon: a would pass +7
+      [3, "armor", 1, "b", null],
+      [4, "haste", 0, "b", null],
+      [5, "chicken", 0, "b", null],
+      [6, "heal_minor", 0, "b", null],
+    ]);
+    await runInDurableObject(stub, (room, state) => {
+      const r = room as unknown as ItemInternals;
+      r.rng = seededRandom(1);
+      state.storage.transactionSync(() => r.shareOutItemsInTx("b", 5, "a", "a"));
+    });
+    const mine = await ownedBy(stub, "a");
+    expect(mine).toContain(1); // the loot that was in the building
+    expect(mine).toContain(3); // the loser's only armor
+    expect(mine).not.toContain(2); // the weapon would overcap, so it stays in the building
+    expect(mine.filter((id) => id >= 4)).toHaveLength(2); // two of the three consumables
+    // The consumable that was not drawn is lost: not taken, not left in the building, and out of reach on b's row.
+    const lost = (await ownedBy(stub, "b"))[0];
+    expect(await ownedBy(stub, "b")).toHaveLength(1);
+    expect(lost).toBeGreaterThanOrEqual(4);
+    expect(mine).not.toContain(lost);
+    expect(await inBuilding(stub, 5)).toEqual([2]); // only the drawn weapon that did not fit
+    expect(await bonusesOf(stub, "a")).toEqual({ weapon: 6, armor: 3 });
+  });
+
+  test("a winner who did not arrive leaves the building's own loot alone", async () => {
+    const { stub } = await parkedMatch(120);
+    await seedItems(stub, [
+      [1, "armor", 2, null, 5],
+      [2, "haste", 0, "b", null],
+    ]);
+    await runInDurableObject(stub, (room, state) => {
+      const r = room as unknown as ItemInternals;
+      r.rng = seededRandom(1);
+      state.storage.transactionSync(() => r.shareOutItemsInTx("b", 5, "a", null));
+    });
+    expect(await ownedBy(stub, "a")).toEqual([2]);
+    expect(await inBuilding(stub, 5)).toEqual([1]);
+  });
+
+  test("a player who forfeits leaves what is drawn from their items in the building, the rest is lost; the last elimination moves nothing", async () => {
+    const { stub } = await parkedMatch(120);
+    await seedItems(stub, [
+      [1, "weapon", 2, "a", null],
+      [2, "haste", 0, "a", null],
+      [3, "chicken", 0, "b", null],
+    ]);
+    await runInDurableObject(stub, (room, state) => {
+      state.storage.transactionSync(() => (room as unknown as ItemInternals).eliminateInTx("a", Date.now()));
+    });
+    expect(await inBuilding(stub, 9)).toEqual([1, 2]); // a was in building 9
+    expect(await ownedBy(stub, "b")).toEqual([3]);
+    // Two are left: b going out now ends the match, and nobody can use what b held, so it is not moved.
+    await runInDurableObject(stub, (room, state) => {
+      state.storage.transactionSync(() => (room as unknown as ItemInternals).eliminateInTx("b", Date.now()));
+    });
+    expect(await ownedBy(stub, "b")).toEqual([3]);
+  });
+
+  test("using items in a duel: a heal works at once, one item a round, haste decides who strikes first, chicken leaves the duel", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await runInDurableObject(stub, (room, state) => {
+      forgetRosterRows(room);
+      state.storage.sql.exec("UPDATE roster SET hp_half = 20 WHERE player_id = 'a'"); // a is hurt: 10 of 19 hit points
+    });
+    await seedItems(stub, [
+      [1, "heal_minor", 0, "a", null],
+      [2, "haste", 0, "a", null],
+      [3, "chicken", 0, "a", null],
+      [4, "haste", 0, "b", null],
+    ]);
+    await arrive(stub, "a", 5);
+    await useRng(stub, noDamage);
+    const use = async (kind: string, round = 1) => {
+      const battle = (await battleRow(stub))!;
+      await runInDurableObject(stub, (room) => {
+        const r = room as unknown as ItemInternals;
+        r.useItem(r.rosterRow("a"), { type: "USE_ITEM", battleId: battle.id, round, kind });
+      });
+    };
+
+    // Round 1: a heals. Dice of 1 and 6 hit points make 12 half-points: 20 + 12 = 32.
+    await useRng(stub, { nextInt: () => 5 });
+    await use("heal_minor", 2); // a round that is not the current one is ignored
+    expect(await ownedBy(stub, "a")).toEqual([1, 2, 3]);
+    await use("heal_minor");
+    expect((await battleRow(stub))!.hp2_half).toBe(32); // a arrived last, so a is the second fighter
+    expect(JSON.parse((await battleRow(stub))!.uses_json as string)).toEqual([
+      { playerId: "a", kind: "heal_minor", healedHalf: 12, hpHalf: 32 },
+    ]);
+    expect(await ownedBy(stub, "a")).toEqual([2, 3]);
+    await use("haste"); // a second item in the same round is refused and kept
+    expect(await ownedBy(stub, "a")).toEqual([2, 3]);
+    await useRng(stub, noDamage);
+    vi.setSystemTime(Date.now() + 3_100);
+    await runDurableObjectAlarm(stub);
+    let battle = (await battleRow(stub))!;
+    expect(battle).toMatchObject({ round: 2, uses_json: "[]", hp2_half: 31 }); // the heal, then one half-point of damage
+    const rounds = JSON.parse(battle.rounds_json as string);
+    expect(rounds[0].uses).toEqual([{ playerId: "a", kind: "heal_minor", healedHalf: 12, hpHalf: 32 }]);
+    expect(rounds[0].attacks.every((x: object) => !("attackRoll" in x))).toBe(true);
+
+    // Round 2: haste makes a strike first (b is the first fighter, so the coin would have given b the first attack).
+    await use("haste", 2);
+    vi.setSystemTime(Date.now() + 3_100);
+    await runDurableObjectAlarm(stub);
+    battle = (await battleRow(stub))!;
+    expect(JSON.parse(battle.rounds_json as string)[1]).toMatchObject({
+      firstAttackerId: "a",
+      uses: [{ kind: "haste" }],
+    });
+
+    // Round 3: chicken. a is out of the duel without being hit, on a trip to a neighbouring building.
+    await use("chicken", 3);
+    vi.setSystemTime(Date.now() + 3_100);
+    await runDurableObjectAlarm(stub);
+    expect(await battleRow(stub)).toBeUndefined();
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.travelTo).not.toBeNull();
+    expect(a.hp).toBe(30); // 32 after the heal, 1 lost in each of rounds 1 and 2, nothing in the chicken round
+    expect(await ownedBy(stub, "a")).toEqual([]);
+  });
+
+  test("a heal at full health is refused and the item is kept; an item the player does not have does nothing", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await seedItems(stub, [[1, "heal_large", 0, "a", null]]);
+    await arrive(stub, "a", 5);
+    const battle = (await battleRow(stub))!;
+    await runInDurableObject(stub, (room) => {
+      const r = room as unknown as ItemInternals;
+      r.useItem(r.rosterRow("a"), { type: "USE_ITEM", battleId: battle.id, round: 1, kind: "heal_large" });
+      r.useItem(r.rosterRow("a"), { type: "USE_ITEM", battleId: battle.id, round: 1, kind: "chicken" });
+      r.useItem(r.rosterRow("a"), { type: "USE_ITEM", battleId: battle.id, round: 1, kind: "not-an-item" });
+    });
+    expect(await ownedBy(stub, "a")).toEqual([1]);
+    expect((await battleRow(stub))!.uses_json).toBe("[]");
+  });
+
+  test("a room that was evicted keeps its items", async () => {
+    const { stub } = await newMatch(120);
+    const before = await itemRows(stub);
+    await evictDurableObject(stub);
+    expect(await itemRows(stub)).toEqual(before);
   });
 });

@@ -1,7 +1,9 @@
 /**
  * Pure projections of room state into the compact values sent to clients.
  */
-import type { BattleState, BattleStatus, DuelAction, DuelFighter, DuelRound, SelfState, Trip } from "shared/protocol";
+import type { Inventory } from "shared/item-config";
+import type { BattleState, BattleStatus, DuelAction, DuelItemUse, DuelRound, SelfState, Trip } from "shared/protocol";
+import { publicFighter, type StoredFighter } from "./duels";
 
 /** The columns of a `battles` row that clients are shown. */
 export type BattleSource = {
@@ -17,13 +19,15 @@ export type BattleSource = {
   action1: string | null;
   action2: string | null;
   status: BattleStatus;
+  usesJson: string;
 };
 
 const asAction = (v: string | null): DuelAction | null => (v === "ATTACK" || v === "FLEE" ? v : null);
 
 /**
  * Projects a stored duel into the `BattleState` sent to one of its players: the rounds resolved so far, the
- * current round's deadline, and what that player (only) has chosen for the current round.
+ * current round's deadline, and what that player (only) has chosen for the current round. The stored fighters carry
+ * their gear; the players are sent the fighters without it.
  */
 export function toBattleState(row: BattleSource, forPlayerId: string): BattleState {
   const mine = forPlayerId === row.player1Id ? row.action1 : forPlayerId === row.player2Id ? row.action2 : null;
@@ -32,7 +36,9 @@ export function toBattleState(row: BattleSource, forPlayerId: string): BattleSta
     buildingId: row.buildingId,
     player1Id: row.player1Id,
     player2Id: row.player2Id,
-    fighters: JSON.parse(row.fightersJson) as [DuelFighter, DuelFighter],
+    fighters: (JSON.parse(row.fightersJson) as [StoredFighter, StoredFighter]).map(
+      publicFighter,
+    ) as BattleState["fighters"],
     rounds: JSON.parse(row.roundsJson) as DuelRound[],
     round: row.round,
     roundStartedAt: row.roundStartedAt,
@@ -40,6 +46,7 @@ export function toBattleState(row: BattleSource, forPlayerId: string): BattleSta
     roundMs: row.roundEndsAt - row.roundStartedAt,
     status: row.status,
     myAction: asAction(mine),
+    uses: JSON.parse(row.usesJson) as DuelItemUse[],
   };
 }
 
@@ -52,6 +59,8 @@ export type PlacedPlayer = {
   departedAt: number;
   arrivesAt: number;
   hpHalf: number;
+  weaponBonus: number;
+  armorBonus: number;
 };
 
 /** The public trip of a player who is travelling, or null when they are inside a building. */
@@ -67,8 +76,17 @@ export function toTrip(p: PlacedPlayer): Trip | null {
   };
 }
 
-/** What a player is told about themselves: where they are and their hit points. */
-export function toSelfState(p: PlacedPlayer, maxHpHalf: number): SelfState {
+/** What a player is told about themselves: where they are, their hit points, their gear and the consumables they carry. */
+export function toSelfState(p: PlacedPlayer, maxHpHalf: number, inventory: Inventory): SelfState {
   const trip = toTrip(p);
-  return { username: p.username, buildingId: trip ? null : p.buildingId, trip, hpHalf: p.hpHalf, maxHpHalf };
+  return {
+    username: p.username,
+    buildingId: trip ? null : p.buildingId,
+    trip,
+    hpHalf: p.hpHalf,
+    maxHpHalf,
+    weaponBonus: p.weaponBonus,
+    armorBonus: p.armorBonus,
+    inventory,
+  };
 }

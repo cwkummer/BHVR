@@ -168,6 +168,8 @@ const battle = (id: string, over: Partial<BattleRow> = {}): BattleRow => ({
   action1: null,
   action2: null,
   status: "ACTIVE",
+  usesJson: "[]",
+  arriverId: null,
   ...over,
 });
 

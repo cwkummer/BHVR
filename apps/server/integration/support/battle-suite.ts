@@ -72,24 +72,29 @@ export function useBattleServer() {
   };
 }
 
-/** Checks that a duel's rounds add up: damage, remaining HP, the +1 armor bonus and that nothing follows the end. */
+/**
+ * Checks that a duel's rounds add up: the hit points after each heal and attack, and that nothing follows the end.
+ * The dice, totals and gear never reach a client (they would give the other player's gear away), so the attack formula is
+ * checked where the numbers are, in the rules' unit tests; here only what a player is shown has to be consistent.
+ */
 export function expectConsistentRounds(battle: Pick<BattleState, "fighters">, rounds: DuelRound[]) {
-  const byId = new Map(battle.fighters.map((f) => [f.id, f]));
   const hp = new Map(battle.fighters.map((f) => [f.id, f.startHpHalf]));
+  const maxHp = new Map(battle.fighters.map((f) => [f.id, f.maxHpHalf]));
   rounds.forEach((round, i) => {
     expect(round.round).toBe(i + 1);
+    // Consumables came first: a heal adds what it says and never goes past the maximum.
+    for (const use of round.uses) {
+      expect(use.healedHalf).toBeGreaterThanOrEqual(0);
+      expect(use.hpHalf).toBe(hp.get(use.playerId)! + use.healedHalf);
+      expect(use.hpHalf).toBeLessThanOrEqual(maxHp.get(use.playerId)!);
+      hp.set(use.playerId, use.hpHalf);
+    }
     for (const atk of round.attacks) {
-      const attacker = byId.get(atk.attackerId)!;
-      const defender = byId.get(atk.defenderId)!;
       // Whoever chose Flee makes no attack.
       expect(round.actions[atk.attackerId]).toBe("ATTACK");
-      const bonus = defender.armorBonus >= 3 ? 1 : 0;
-      expect(atk.attackBonus).toBe(bonus);
-      expect(atk.attackTotal).toBe(atk.attackRoll + attacker.attack + attacker.weaponBonus + bonus);
-      expect(atk.defenseTotal).toBe(atk.defenseRoll + defender.defense + defender.armorBonus);
-      expect(atk.damageHalf).toBe(Math.max(0, 2 * (atk.attackTotal - atk.defenseTotal) - defender.drHalf));
-      hp.set(defender.id, hp.get(defender.id)! - atk.damageHalf);
-      expect(atk.defenderHpHalf).toBe(hp.get(defender.id)!);
+      expect(atk.damageHalf).toBeGreaterThanOrEqual(0);
+      hp.set(atk.defenderId, hp.get(atk.defenderId)! - atk.damageHalf);
+      expect(atk.defenderHpHalf).toBe(hp.get(atk.defenderId)!);
     }
   });
 }

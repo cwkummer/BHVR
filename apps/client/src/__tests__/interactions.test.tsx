@@ -464,8 +464,6 @@ describe("BattleModal countdown", () => {
       attack: 5,
       defense: 4,
       stamina: 3,
-      weaponBonus: 0,
-      armorBonus: 0,
       maxHpHalf: 20,
       startHpHalf: 20,
       drHalf: 0,
@@ -476,8 +474,6 @@ describe("BattleModal countdown", () => {
       attack: 5,
       defense: 4,
       stamina: 3,
-      weaponBonus: 0,
-      armorBonus: 0,
       maxHpHalf: 20,
       startHpHalf: 20,
       drHalf: 0,
@@ -496,6 +492,7 @@ describe("BattleModal countdown", () => {
     roundMs: 2750,
     status: "ACTIVE",
     myAction: null,
+    uses: [],
     ...over,
   });
 
@@ -504,7 +501,16 @@ describe("BattleModal countdown", () => {
     Date.now = () => t;
     {
       const host = await mount(
-        <BattleModal myId="me" where="D1" battle={battle(t)} clockOffsetMs={0} latencyMs={0} onAction={() => {}} />,
+        <BattleModal
+          myId="me"
+          where="D1"
+          battle={battle(t)}
+          clockOffsetMs={0}
+          latencyMs={0}
+          onAction={() => {}}
+          inventory={{}}
+          onUseItem={() => {}}
+        />,
       );
       const bar = () => Number(host.querySelector('[data-testid="round-timer"]')!.getAttribute("aria-valuenow"));
       expect(bar()).toBe(100);
@@ -529,13 +535,22 @@ describe("BattleModal countdown", () => {
     let scrolls = 0;
     proto.scrollIntoView = () => void scrolls++;
     try {
-      const round = { round: 1, firstAttackerId: "me", actions: {}, attacks: [], fledIds: [] };
+      const round = { round: 1, firstAttackerId: "me", actions: {}, uses: [], attacks: [], fledIds: [] };
       const host = document.createElement("div");
       document.body.appendChild(host);
       const root = createRoot(host);
       roots.push(root);
       const el = (b: BattleState) => (
-        <BattleModal myId="me" where="D1" battle={b} clockOffsetMs={0} latencyMs={0} onAction={() => {}} />
+        <BattleModal
+          myId="me"
+          where="D1"
+          battle={b}
+          clockOffsetMs={0}
+          latencyMs={0}
+          onAction={() => {}}
+          inventory={{}}
+          onUseItem={() => {}}
+        />
       );
       await act(async () => root.render(el(battle(t))));
       const first = scrolls;
@@ -556,8 +571,6 @@ describe("BattleModal buttons", () => {
       attack: 5,
       defense: 4,
       stamina: 3,
-      weaponBonus: 0,
-      armorBonus: 0,
       maxHpHalf: 20,
       startHpHalf: 20,
       drHalf: 0,
@@ -575,6 +588,7 @@ describe("BattleModal buttons", () => {
       roundMs: 2750,
       status: "ACTIVE",
       myAction: null,
+      uses: [],
     } as unknown as BattleState;
     const chosen: string[] = [];
     const host = await mount(
@@ -585,6 +599,8 @@ describe("BattleModal buttons", () => {
         clockOffsetMs={0}
         latencyMs={0}
         onAction={(a) => chosen.push(a)}
+        inventory={{}}
+        onUseItem={() => {}}
       />,
     );
     await click(button(host, "Flee"));
@@ -910,6 +926,9 @@ describe("PlaceLine", () => {
     trip: null,
     hpHalf: 30,
     maxHpHalf: 38,
+    weaponBonus: 0,
+    armorBonus: 0,
+    inventory: {},
     ...over,
   });
 

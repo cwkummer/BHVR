@@ -30,13 +30,15 @@ export const WRITE_SQL = {
   completeArrival: "UPDATE roster SET building_id = ?, travel_to = NULL, arrived_at = ? WHERE player_id = ?",
   markAbsent: "UPDATE roster SET absent_since = ? WHERE player_id = ? AND absent_since IS NULL AND place IS NULL",
   leaveDuel: "UPDATE roster SET hp_half = ? WHERE player_id = ?",
+  setGear: "UPDATE roster SET weapon_bonus = ?, armor_bonus = ? WHERE player_id = ?",
   eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL WHERE player_id = ?",
   insertBattle:
-    "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status, uses_json, arriver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   setAction1: "UPDATE battles SET action1 = ? WHERE id = ?",
   setAction2: "UPDATE battles SET action2 = ? WHERE id = ?",
   nextRound:
-    "UPDATE battles SET rounds_json = ?, round = ?, round_started_at = ?, round_ends_at = ?, hp1_half = ?, hp2_half = ?, action1 = NULL, action2 = NULL WHERE id = ?",
+    "UPDATE battles SET rounds_json = ?, round = ?, round_started_at = ?, round_ends_at = ?, hp1_half = ?, hp2_half = ?, action1 = NULL, action2 = NULL, uses_json = '[]' WHERE id = ?",
+  setUses: "UPDATE battles SET hp1_half = ?, hp2_half = ?, uses_json = ? WHERE id = ?",
   deleteBattle: "DELETE FROM battles WHERE id = ?",
   battleById: "SELECT * FROM battles WHERE id = ?",
   battleForAction: "SELECT id, status, round, round_ends_at, player1_id FROM battles WHERE id = ?",
@@ -187,6 +189,17 @@ export const setBattle = (cache: RosterCache, playerId: string, battleId: string
   cache.patch(playerId, { battleId });
 };
 
+/** Changes a player's weapon and armor bonuses (they picked something up). */
+export const setGear = (
+  sql: SqlStorage,
+  cache: RosterCache,
+  playerId: string,
+  gear: { weaponBonus: number; armorBonus: number },
+) => {
+  run(sql, WRITE_SQL.setGear, gear.weaponBonus, gear.armorBonus, playerId);
+  cache.patch(playerId, gear);
+};
+
 /** Takes a player out of their duel and keeps the hit points they have left (delete the duel's row too). */
 export const leaveDuel = (sql: SqlStorage, cache: RosterCache, playerId: string, hpHalf: number) => {
   run(sql, WRITE_SQL.leaveDuel, hpHalf, playerId);
@@ -218,11 +231,17 @@ export const insertBattle = (sql: SqlStorage, b: BattleRow) =>
     b.action1,
     b.action2,
     b.status,
+    b.usesJson,
+    b.arriverId,
   );
 
 /** Records what one fighter chose for the current round. */
 export const setAction = (sql: SqlStorage, battleId: string, isFirstFighter: boolean, action: string) =>
   run(sql, isFirstFighter ? WRITE_SQL.setAction1 : WRITE_SQL.setAction2, action, battleId);
+
+/** Records a consumable used in the current round: both fighters' hit points (a heal changed one) and the round's uses so far. */
+export const setUses = (sql: SqlStorage, battleId: string, hp1Half: number, hp2Half: number, usesJson: string) =>
+  run(sql, WRITE_SQL.setUses, hp1Half, hp2Half, usesJson, battleId);
 
 /** Moves a duel on to its next round. */
 export const nextRound = (
@@ -259,6 +278,8 @@ const toBattle = (r: Row): BattleRow => ({
   action1: r.action1 as string | null,
   action2: r.action2 as string | null,
   status: r.status as BattleRow["status"],
+  usesJson: r.uses_json as string,
+  arriverId: r.arriver_id as string | null,
 });
 
 /** A duel by id. */

@@ -8,6 +8,9 @@
  * (see `pace.ts`) gets bots that are a tenth as patient.
  */
 import { buildingMapOfSize, stepsBetween } from "shared/building-map";
+import { hpNow } from "shared/duel-playback";
+import type { ConsumableKind } from "shared/item-config";
+import type { BattleState } from "shared/protocol";
 import { seededRandom } from "../../src/duel/random";
 import { isHunting, moveToward, pickMove, World } from "./bot-moves";
 import { type BotTraceDetail, type BotTraceEvent, TRACE_ALIVE } from "./bot-trace";
@@ -53,6 +56,29 @@ export type BotOptions = {
   /** The bot reports while this many players or fewer are left in its match (default `TRACE_ALIVE`). */
   traceAlive?: number;
 };
+
+const HEALS: readonly ConsumableKind[] = ["heal_large", "heal_medium", "heal_minor"];
+
+/**
+ * The consumable a bot uses this round of a duel, if any (the room allows one a round): chicken in place of a flee it was
+ * going to make, a heal when it is below half its hit points, haste when it has fewer hit points than the other fighter.
+ * It takes no random draws, so what a bot does with its items does not change anything else it chooses.
+ */
+export function chooseItem(c: GameClient, battle: BattleState, action: "ATTACK" | "FLEE"): ConsumableKind | null {
+  const have = (kind: ConsumableKind) => (c.self?.inventory[kind] ?? 0) > 0;
+  if (action === "FLEE" && have("chicken")) return "chicken";
+  const hp = hpNow(battle.fighters, battle.rounds, battle.uses);
+  const me = battle.fighters.find((f) => f.id === c.selfId);
+  const other = battle.fighters.find((f) => f.id !== c.selfId);
+  if (!me || !other) return null;
+  const mine = hp[me.id] ?? 0;
+  if (mine * 2 < me.maxHpHalf) {
+    const heal = HEALS.find(have);
+    if (heal) return heal;
+  }
+  if (mine < (hp[other.id] ?? 0) && have("haste")) return "haste";
+  return null;
+}
 
 /** One bot: travels, fights, and drops once if it is a dropper. Runs until the player is out or the match is over. */
 export async function playBot(c: GameClient, world: World, options: BotOptions) {
@@ -111,7 +137,10 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       const key = `${battle.id}:${battle.round}`;
       if (key !== lastRound) {
         lastRound = key;
-        c.chooseAction(rng.nextInt(10) === 0 ? "FLEE" : "ATTACK");
+        const action = rng.nextInt(10) === 0 ? "FLEE" : "ATTACK";
+        c.chooseAction(action);
+        const item = chooseItem(c, battle, action);
+        if (item) c.useItem(item);
       }
       await wait(() => c.battle !== battle, lookMs); // a round resolved, or the duel ended
       continue;

@@ -14,18 +14,38 @@ describe("trips and self state", () => {
     departedAt: 100,
     arrivesAt: 200,
     hpHalf: 30,
+    weaponBonus: 2,
+    armorBonus: 1,
   };
 
   test("a player inside a building has no public trip and knows their building", () => {
     expect(toTrip(base)).toBeNull();
-    expect(toSelfState(base, 38)).toEqual({ username: "Ann", buildingId: 3, trip: null, hpHalf: 30, maxHpHalf: 38 });
+    expect(toSelfState(base, 38, { haste: 1 })).toEqual({
+      username: "Ann",
+      buildingId: 3,
+      trip: null,
+      hpHalf: 30,
+      maxHpHalf: 38,
+      weaponBonus: 2,
+      armorBonus: 1,
+      inventory: { haste: 1 },
+    });
   });
 
   test("a travelling player has a public trip and no building", () => {
     const moving = { ...base, travelTo: 9 };
     const trip = { playerId: "p1", username: "Ann", from: 3, to: 9, departedAt: 100, arrivesAt: 200 };
     expect(toTrip(moving)).toEqual(trip);
-    expect(toSelfState(moving, 38)).toEqual({ username: "Ann", buildingId: null, trip, hpHalf: 30, maxHpHalf: 38 });
+    expect(toSelfState(moving, 38, {})).toEqual({
+      username: "Ann",
+      buildingId: null,
+      trip,
+      hpHalf: 30,
+      maxHpHalf: 38,
+      weaponBonus: 2,
+      armorBonus: 1,
+      inventory: {},
+    });
   });
 
   test("a trip carries no hit points or other private numbers", () => {
@@ -49,6 +69,7 @@ describe("toBattleState", () => {
     action1: "ATTACK",
     action2: "FLEE",
     status: "ACTIVE",
+    usesJson: "[]",
   };
 
   test("parses the stored duel and derives the round length", () => {

@@ -11,6 +11,7 @@ import {
   duelConfigFromEnv,
   isActionOnTime,
   maxHpHalfFor,
+  publicFighter,
   resolveDuelRound,
   roundResolveAt,
 } from "../room/duels";
@@ -45,6 +46,30 @@ describe("duels for the room", () => {
     expect(hurt[0]).toMatchObject({ maxHpHalf: 38, startHpHalf: 11 });
     expect(hurt[1]).toMatchObject({ maxHpHalf: 50, startHpHalf: 50 });
     expect(fighters.map((f) => f.startHpHalf)).toEqual([38, 50]);
+  });
+
+  test("a resolved round tells the players the damage only: no dice, totals or gear", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { round } = resolveDuelRound(fighters, full, 1, {}, seededRandom(seed));
+      for (const atk of round.attacks) {
+        expect(Object.keys(atk).sort()).toEqual(["attackerId", "damageHalf", "defenderHpHalf", "defenderId"]);
+      }
+    }
+  });
+
+  test("the consumables used in the round are recorded with it, and haste and chicken change how it resolves", () => {
+    const use = { playerId: "b", kind: "haste" as const, healedHalf: 0, hpHalf: 50 };
+    for (let seed = 1; seed <= 20; seed++) {
+      const hasted = resolveDuelRound(fighters, full, 1, {}, seededRandom(seed), undefined, { b: { haste: true } }, [
+        use,
+      ]);
+      expect(hasted.round.uses).toEqual([use]);
+      expect(hasted.round.firstAttackerId).toBe("b");
+      const chicken = resolveDuelRound(fighters, full, 1, {}, seededRandom(seed), undefined, { a: { chicken: true } });
+      expect(chicken.round.actions.a).toBe("FLEE");
+      expect(chicken.fledIds).toEqual(["a"]);
+      expect(chicken.hpHalf[0]).toBe(full[0]); // nothing could hit the one who used chicken
+    }
   });
 
   test("maxHpHalfFor is the starting hit points for the chosen stats", () => {
@@ -136,10 +161,14 @@ describe("duels for the room", () => {
       action1: "FLEE",
       action2: null,
       status: "ACTIVE" as const,
+      usesJson: "[]",
     };
     const forA = toBattleState(row, "a");
     expect(forA).toMatchObject({ id: "battle-1", buildingId: 7, roundMs: 400, round: 1, myAction: "FLEE" });
-    expect(forA.fighters).toEqual(fighters);
+    // The stored fighters carry their gear; the players are sent them without it.
+    expect(forA.fighters).toEqual([publicFighter(fighters[0]), publicFighter(fighters[1])]);
+    for (const f of forA.fighters) expect(Object.keys(f)).not.toContain("weaponBonus");
+    expect(forA.uses).toEqual([]);
     expect(toBattleState(row, "b").myAction).toBeNull();
   });
 });

@@ -8,6 +8,10 @@
  * (`DUEL_ACTION`); a fighter who has not picked when the round ends attacks. The server accepts choices for a
  * further 0.25 seconds (the grace period for choices that arrive just late), then resolves the round and sends
  * `ROUND_RESOLVED`; the duel ends when someone is defeated or flees.
+ *
+ * Gear is private: nothing here tells one player another's weapon or armor bonus, and the dice and totals of an attack
+ * stay on the server (a total would give the bonus away), so a player sees only the damage of each attack. Items a
+ * player holds are sent only to that player; when one is used in a duel both fighters are told.
  */
 
 /**
@@ -18,36 +22,43 @@ export const BATTLE_STATUSES = ["ACTIVE"] as const;
 export type BattleStatus = (typeof BATTLE_STATUSES)[number];
 
 import type { Trip } from "./building-map";
+import type { ConsumableKind, Inventory } from "./item-config";
 
 export type { Trip };
 
-/** One duelist, as shown on the duel screen. HP, damage and damage reduction are in half-points (HP × 2). */
+/**
+ * One duelist, as shown on the duel screen. HP, damage and damage reduction are in half-points (HP × 2). The
+ * duelist's gear is not here: the server keeps it (see `StoredFighter` in `apps/server/src/room/duels.ts`).
+ */
 export type DuelFighter = {
   id: string;
   username: string;
   attack: number;
   defense: number;
   stamina: number;
-  weaponBonus: number;
-  armorBonus: number;
   maxHpHalf: number;
   /** Hit points the fighter brought into this duel: hit points carry over from one duel to the next. */
   startHpHalf: number;
   drHalf: number;
 };
 
-/** One attack: the dice, the totals, the damage dealt and what the defender has left (half-points). */
+/** One attack: the damage dealt and what the defender has left (half-points). The dice and totals are not sent. */
 export type DuelAttack = {
   attackerId: string;
   defenderId: string;
-  attackRoll: number;
-  defenseRoll: number;
-  /** +1 when the defender's armor is high enough, else 0; already included in `attackTotal`. */
-  attackBonus: number;
-  attackTotal: number;
-  defenseTotal: number;
   damageHalf: number;
   defenderHpHalf: number;
+};
+
+/**
+ * A consumable used during a round. A heal restores `healedHalf` half-points at once (never past the maximum) and
+ * leaves the user with `hpHalf`; haste and chicken change how the round resolves and have no numbers.
+ */
+export type DuelItemUse = {
+  playerId: string;
+  kind: ConsumableKind;
+  healedHalf: number;
+  hpHalf: number;
 };
 
 /** What a fighter does in a round. Fleeing means leaving the duel at the end of the round, without attacking. */
@@ -62,7 +73,10 @@ export type DuelAction = (typeof DUEL_ACTIONS)[number];
 export type DuelRound = {
   round: number;
   firstAttackerId: string;
+  /** What each fighter did: a fighter who used chicken is shown as fleeing. */
   actions: Record<string, DuelAction>;
+  /** The consumables used during this round, in order. They happened before the attacks. */
+  uses: DuelItemUse[];
   attacks: DuelAttack[];
   fledIds: string[];
 };
@@ -86,6 +100,8 @@ export type BattleState = {
   roundMs: number;
   status: BattleStatus;
   myAction: DuelAction | null;
+  /** The consumables used so far in the current round (heals are already in the fighters' hit points). */
+  uses: DuelItemUse[];
 };
 
 /** How a duel ended: someone was defeated, or someone fled. */
@@ -116,6 +132,11 @@ export type SelfState = {
   trip: Trip | null;
   hpHalf: number;
   maxHpHalf: number;
+  /** The player's own weapon and armor bonuses (nobody else is told them). */
+  weaponBonus: number;
+  armorBonus: number;
+  /** The consumables the player carries. */
+  inventory: Inventory;
 };
 
 /** Where the regional lobby stands for a player waiting in it. `startsAt` is null until enough have queued. */
@@ -138,7 +159,9 @@ export type ClientMessage =
   // Start a trip to another building. Allowed only from a building, not during a duel or another trip.
   | { type: "TRAVEL"; to: number }
   // The player's choice for the current round of their duel; the last choice before the round ends counts.
-  | { type: "DUEL_ACTION"; battleId: string; round: number; action: DuelAction };
+  | { type: "DUEL_ACTION"; battleId: string; round: number; action: DuelAction }
+  // Use one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. One per round.
+  | { type: "USE_ITEM"; battleId: string; round: number; kind: ConsumableKind };
 
 /**
  * Messages broadcast or unicast by `GameRoom` to connected clients.
@@ -169,6 +192,10 @@ export type ServerMessage =
   // A duel ended in a death. Sent to everyone, by name only: nothing about where it happened.
   | { type: "PLAYER_KILLED"; winnerName: string; loserName: string }
   | { type: "BATTLE_STARTED"; serverNow: number; battle: BattleState }
+  // A fighter used a consumable; sent at once to both fighters (a heal has already changed the hit points).
+  | { type: "ITEM_USED"; battleId: string; round: number; use: DuelItemUse }
+  // The receiving player picked up items (on arriving in a building, or by winning a duel). Private to them.
+  | { type: "ITEMS_GAINED"; source: "building" | "defeated"; items: GainedItem[] }
   // A round was resolved. `next` is the following round's deadline, or null when this round ended the duel.
   | {
       type: "ROUND_RESOLVED";
@@ -189,3 +216,6 @@ export type ServerMessage =
       participantIds: [string, string];
       log: string;
     };
+
+/** An item a player has just picked up, as told to that player. Weapons and armor give `bonus`. */
+export type GainedItem = { kind: "weapon" | "armor"; bonus: number } | { kind: ConsumableKind; bonus: 0 };

@@ -5,6 +5,7 @@
  *    (a building, or a trip between two), their hit points and their duel.
  *  - `battles`: active duels, played round by round: each row holds the fighters, the rounds resolved so far, the
  *    current round's deadline and what each player has chosen for it.
+ *  - `items`: the match's loot, one row per item, lying in a building or carried by a player.
  */
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { BATTLE_STATUSES } from "shared/protocol";
@@ -82,6 +83,25 @@ export const battles = sqliteTable("battles", {
   action1: text("action1"),
   action2: text("action2"),
   status: text("status", { enum: BATTLE_STATUSES }).notNull().default("ACTIVE"),
+  // The consumables used so far in the current round (`DuelItemUse[]`), cleared when the next round starts.
+  usesJson: text("uses_json").notNull().default("[]"),
+  // The fighter whose arrival started this duel, or null when it started another way (a duel ended and the waiting
+  // players paired up). They pick up the building's loot only if they win: a duel comes before the loot.
+  arriverId: text("arriver_id"),
+});
+
+/**
+ * The match's loot. An item is in a building (`buildingId`) or carried by a player (`ownerId`), never both. A weapon's or
+ * armor's `value` is its bonus; the item stays on the table once picked up, because a winner can take it from a loser.
+ * A used consumable is deleted. No indexes and WITHOUT ROWID, like the other tables here (see the note above `roster`):
+ * the migration is hand-written, and the room keeps the table in memory (`room/item-store.ts`).
+ */
+export const items = sqliteTable("items", {
+  id: integer("id").primaryKey(),
+  kind: text("kind").notNull(),
+  value: integer("value").notNull().default(0),
+  ownerId: text("owner_id"),
+  buildingId: integer("building_id"),
 });
 
 export type MatchStateRow = typeof matchState.$inferSelect;

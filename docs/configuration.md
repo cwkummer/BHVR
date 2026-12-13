@@ -49,6 +49,22 @@ Read by `duelConfigFromEnv` in `apps/server/src/room/duels.ts`. Each is checked 
 
 The other duel numbers (stat arrays, damage, hit points) are in `shared/duel-config.ts` and are not configurable per deployment.
 
+## Items (`shared/item-config.ts`)
+
+Every item number is in `ITEM_CONFIG` and is not configurable per deployment: change it in the file. The rules that use it are in `apps/server/src/room/items.ts`.
+
+| Setting                                                       | Default                                                             | What                                                                                                                                                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lootSlots(rng)`                                              | `["gear", "consumable"]`                                            | Called once per building when the match is created: one loot item per entry. It gets the random source, so it can return a random number of slots (for example `rng.nextInt(3) + 1`).        |
+| `GEAR_KIND_WEIGHTS`                                           | weapon 1, armor 1                                                   | What a gear slot holds.                                                                                                                                                                      |
+| `WEAPON_BONUS_WEIGHTS`, `ARMOR_BONUS_WEIGHTS`                 | +1/+2/+3 at 50/35/15, +1/+2 at 60/40                                | The bonus of a weapon or armor. A player's total stops at `DUEL_CONFIG.WEAPON_MAX` (7) and `ARMOR_MAX` (5).                                                                                  |
+| `CONSUMABLE_FAMILY_WEIGHTS`, `HEAL_SIZE_WEIGHTS`, `HEAL_DICE` | a third each; minor 50, medium 35, large 15; 1, 2, 3 six-sided dice | What a consumable slot holds, and how many hit points a heal restores.                                                                                                                       |
+| `CONSUMABLE_STACK_MAX`                                        | 3                                                                   | The most a player carries of each of the five consumable kinds.                                                                                                                              |
+| `USES_PER_ROUND`                                              | 1                                                                   | Consumables a player may use in one round of a duel.                                                                                                                                         |
+| `DEFEAT_LOOT`                                                 | 1 weapon, 1 armor, 2 consumables                                    | What is drawn at random from a player who loses a duel or forfeits: the winner takes what they can carry, the rest of the draw goes into the building, and the loser's other items are lost. |
+
+Weights are whole numbers, and a table's weights need not add up to 100. Each loot item is one row written in the room's SQLite when the match is created, and each pickup is another, so more loot costs writes (see [decisions.md](decisions.md), "Items")
+
 ## Diagnostics
 
 | Variable      | Default | What                                                                                                                                                                                                                                                |

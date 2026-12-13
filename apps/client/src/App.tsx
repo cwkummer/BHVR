@@ -26,7 +26,10 @@ import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
 import {
   connectionStatusText,
+  gainedText,
+  gearText,
   hpText,
+  inventoryText,
   matchStatusText,
   QUEUE_DROPPED_NOTICE,
   wasDroppedFromQueue,
@@ -513,6 +516,7 @@ export default function App() {
     self,
     trips,
     announcements,
+    finds,
     battle,
     battleResult,
     matchInfo,
@@ -520,6 +524,7 @@ export default function App() {
     gameOver,
     dismissBattleResult,
     sendDuelAction,
+    sendUseItem,
     sendTravel,
     reconnectNow,
   } = useGameRoom(
@@ -647,6 +652,18 @@ export default function App() {
           <PlaceLine self={self} map={map} clockOffsetMs={clockOffsetMs} />
           {self ? ` · ${hpText(self)}` : ""}
         </div>
+        {self && (
+          <div className="text-emerald-300" data-testid="gear-line">
+            {gearText(self)} · Items: {inventoryText(self.inventory)}
+          </div>
+        )}
+        {finds.length > 0 && (
+          <ul className="mt-1 text-emerald-200" aria-live="polite" aria-label="Recent finds">
+            {finds.map((f) => (
+              <li key={f.id}>{gainedText(f.source, f.items)}</li>
+            ))}
+          </ul>
+        )}
         <div className="text-slate-400 mt-1">
           You are inside a building and nobody can see which. Travel to another building: if another player is there,
           you fight. Lose a duel and you are out; flee and you run to a building next door.
@@ -714,6 +731,8 @@ export default function App() {
           clockOffsetMs={clockOffsetMs}
           latencyMs={latencyMs}
           onAction={sendDuelAction}
+          inventory={self?.inventory ?? {}}
+          onUseItem={sendUseItem}
         />
       )}
 

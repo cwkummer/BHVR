@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ConsumableKind, Inventory } from "shared/item-config";
 import type { BattleState, DuelFighter, DuelRound } from "shared/protocol";
 import { BattleModal } from "../components/BattleModal";
 
@@ -13,8 +14,6 @@ const fighter = (id: string, username: string, over: Partial<DuelFighter> = {}):
   attack: 5,
   defense: 4,
   stamina: 3,
-  weaponBonus: 0,
-  armorBonus: 0,
   maxHpHalf: 20,
   startHpHalf: 20,
   drHalf: 0,
@@ -34,10 +33,14 @@ const battle = (over: Partial<BattleState> = {}, now = Date.now()): BattleState 
   roundMs: 2750,
   status: "ACTIVE",
   myAction: null,
+  uses: [],
   ...over,
 });
 
-const render = (b: BattleState, opts: { offset?: number; latency?: number } = {}) =>
+const render = (
+  b: BattleState,
+  opts: { offset?: number; latency?: number; inventory?: Inventory; onUseItem?: (kind: ConsumableKind) => void } = {},
+) =>
   renderToStaticMarkup(
     <BattleModal
       myId="me"
@@ -46,6 +49,8 @@ const render = (b: BattleState, opts: { offset?: number; latency?: number } = {}
       clockOffsetMs={opts.offset ?? 0}
       latencyMs={opts.latency ?? 0}
       onAction={() => {}}
+      inventory={opts.inventory ?? {}}
+      onUseItem={opts.onUseItem ?? (() => {})}
     />,
   );
 
@@ -53,26 +58,17 @@ const attackRound: DuelRound = {
   round: 1,
   firstAttackerId: "me",
   actions: { me: "ATTACK", bob: "ATTACK" },
+  uses: [],
   attacks: [
     {
       attackerId: "me",
       defenderId: "bob",
-      attackRoll: 4,
-      defenseRoll: 2,
-      attackBonus: 0,
-      attackTotal: 9,
-      defenseTotal: 6,
       damageHalf: 3,
       defenderHpHalf: 17,
     },
     {
       attackerId: "bob",
       defenderId: "me",
-      attackRoll: 1,
-      defenseRoll: 5,
-      attackBonus: 0,
-      attackTotal: 3,
-      defenseTotal: 9,
       damageHalf: 0,
       defenderHpHalf: 20,
     },
@@ -109,12 +105,13 @@ describe("BattleModal", () => {
       round: 2,
       firstAttackerId: "bob",
       actions: { me: "FLEE", bob: "ATTACK" },
+      uses: [],
       attacks: [],
       fledIds: ["me"],
     };
     const html = render(battle({ rounds: [attackRound, fled], round: 3 }));
-    expect(html).toContain("R1: Me attacks Bob: 9 vs 6, 1.5 damage");
-    expect(html).toContain("R1: Bob attacks Me: 3 vs 9, blocked");
+    expect(html).toContain("R1: Me attacks Bob: 1.5 damage");
+    expect(html).toContain("R1: Bob attacks Me: blocked");
     expect(html).toContain("R2: Me flees");
     expect(html).not.toContain("Choose Attack or Flee...");
   });
@@ -124,16 +121,12 @@ describe("BattleModal", () => {
       round: 1,
       firstAttackerId: "bob",
       actions: { me: "FLEE", bob: "ATTACK" },
+      uses: [],
       fledIds: [],
       attacks: [
         {
           attackerId: "bob",
           defenderId: "me",
-          attackRoll: 6,
-          defenseRoll: 1,
-          attackBonus: 0,
-          attackTotal: 12,
-          defenseTotal: 5,
           damageHalf: 20,
           defenderHpHalf: 0,
         },
@@ -189,5 +182,76 @@ describe("BattleModal", () => {
     // Client clock 5 s behind the server: the server's time is already past the round's end.
     expect(render(b, { offset: 5000 })).toContain("Locked in");
     expect(render(b, { offset: 0 })).not.toContain("Locked in");
+  });
+
+  describe("items", () => {
+    const heal = { playerId: "me", kind: "heal_minor" as const, healedHalf: 4, hpHalf: 14 };
+
+    test("the player's consumables are listed with their counts, and nothing is listed when there are none", () => {
+      const html = render(battle(), { inventory: { heal_minor: 2, haste: 1 } });
+      expect(html).toContain("Minor heal ×2");
+      expect(html).toContain("Haste ×1");
+      expect(html).not.toContain("Chicken");
+      expect(render(battle())).not.toContain("One item per round");
+    });
+
+    test("the opponent's items and gear are never shown", () => {
+      const html = render(battle(), { inventory: { chicken: 1 } });
+      expect(html).not.toMatch(/weapon|armor/i);
+      expect(html).not.toMatch(/\bvs\b/); // no attack totals either
+    });
+
+    test("an item can be used while there is time, and its button reports the kind", () => {
+      const used: string[] = [];
+      const html = render(battle(), { inventory: { haste: 1 }, onUseItem: (k) => used.push(k) });
+      expect(html).toMatch(/<button[^>]*title="You attack first this round\."[^>]*>Haste ×1/);
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*title="You attack first/);
+    });
+
+    test("after using one the other items lock for the round", () => {
+      const html = render(battle({ uses: [{ playerId: "me", kind: "haste", healedHalf: 0, hpHalf: 20 }] }), {
+        inventory: { heal_minor: 1, chicken: 1 },
+      });
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Chicken ×1/);
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      expect(html).toContain("You will strike first this round.");
+    });
+
+    test("the opponent's use does not lock mine", () => {
+      const html = render(battle({ uses: [{ playerId: "bob", kind: "haste", healedHalf: 0, hpHalf: 20 }] }), {
+        inventory: { chicken: 1 },
+      });
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Chicken ×1/);
+    });
+
+    test("a heal cannot be used at full health, and a heal changes the hit points at once", () => {
+      const full = render(battle(), { inventory: { heal_minor: 1 } });
+      expect(full).toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      const hurt = render(battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")] }), {
+        inventory: { heal_minor: 1 },
+      });
+      expect(hurt).not.toMatch(/<button[^>]*disabled=""[^>]*>Minor heal ×1/);
+      const after = render(
+        battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")], uses: [heal] }),
+      );
+      expect(after).toContain("HP 7 / 10");
+    });
+
+    test("chicken marks the round as a flee and locks the buttons", () => {
+      const html = render(battle({ uses: [{ playerId: "me", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }));
+      expect(html).toContain("You will flee at the end of this round and nothing can hit you.");
+      expect(html).toMatch(/aria-pressed="true"[^>]*>Flee/);
+      expect((html.match(/<button[^>]* disabled=""/g) ?? []).length).toBe(2);
+    });
+
+    test("uses are in the log, for resolved rounds and for the one being played", () => {
+      const past: DuelRound = { ...attackRound, uses: [heal] };
+      const html = render(
+        battle({ rounds: [past], round: 2, uses: [{ playerId: "bob", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }),
+      );
+      expect(html).toContain("R1: Me used Minor heal (+2 HP)");
+      expect(html).toContain("R2: Bob used Chicken");
+      expect(html).not.toContain("Choose Attack or Flee...");
+    });
   });
 });

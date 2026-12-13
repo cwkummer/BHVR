@@ -97,6 +97,9 @@ describe("a match's roster", () => {
         trip: null,
         hpHalf: 38,
         maxHpHalf: 38,
+        weaponBonus: 0,
+        armorBonus: 0,
+        inventory: {},
       });
       expect(sync.trips).toEqual([]); // nobody has set off yet
       expect(sync.match).toMatchObject({ playersAlive: 3, playersTotal: 3, buildingCount: 12 });

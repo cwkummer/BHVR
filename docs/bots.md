@@ -70,6 +70,8 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 In a duel a bot chooses once per round: **Attack nine times in ten, Flee one time in ten.**
 
+Each round a bot also uses **at most one consumable** (`chooseItem` in `integration/support/bot.ts`), so the item paths run under load: **chicken** in place of a Flee it was going to make, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter. The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
+
 _Why:_ Flee is a real option with its own server rules (a fled round still takes the hit, nobody is eliminated, a fled player can be fought again). A little of it in every match keeps those paths exercised under load without making matches endless.
 
 ### Dropping and coming back

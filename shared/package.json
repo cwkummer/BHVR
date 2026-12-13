@@ -7,6 +7,7 @@
     "./building-map": "./building-map.ts",
     "./shard-config": "./shard-config.ts",
     "./duel-config": "./duel-config.ts",
+    "./item-config": "./item-config.ts",
     "./duel-playback": "./duel-playback.ts",
     "./username": "./username.ts"
   },

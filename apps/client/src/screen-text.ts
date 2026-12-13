@@ -1,4 +1,6 @@
 import { type BuildingMap, buildingLabel } from "shared/building-map";
+import { CONSUMABLE_KINDS, type Inventory, ITEM_LABELS } from "shared/item-config";
+import type { GainedItem } from "shared/protocol";
 
 /** Wording and small decisions for the screens, kept apart from `App` so they can be tested on their own. */
 
@@ -46,4 +48,37 @@ export function hpText(self: { hpHalf: number; maxHpHalf: number } | null): stri
   if (!self) return "";
   const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
   return `HP ${half(Math.max(0, self.hpHalf))} / ${half(self.maxHpHalf)}`;
+}
+
+/** The player's own weapon and armor bonuses: "Weapon +2 · Armor +1". */
+export function gearText(self: { weaponBonus: number; armorBonus: number } | null): string {
+  if (!self) return "";
+  return `Weapon +${self.weaponBonus} · Armor +${self.armorBonus}`;
+}
+
+/** The consumables the player carries, in the order of `CONSUMABLE_KINDS`: "Minor heal ×2, Haste ×1" ("none" when empty). */
+export function inventoryText(inventory: Inventory | null | undefined): string {
+  const parts = CONSUMABLE_KINDS.filter((k) => (inventory?.[k] ?? 0) > 0).map(
+    (k) => `${ITEM_LABELS[k].name} ×${inventory?.[k]}`,
+  );
+  return parts.length > 0 ? parts.join(", ") : "none";
+}
+
+/** One item as told to the player who picked it up: "Weapon +2", "Haste". */
+export function itemText(item: GainedItem): string {
+  if (item.kind === "weapon") return `Weapon +${item.bonus}`;
+  if (item.kind === "armor") return `Armor +${item.bonus}`;
+  return ITEM_LABELS[item.kind].name;
+}
+
+/** The line shown when the player picks something up: "Found Weapon +2, Haste" or, after a duel, "Looted ...". */
+export function gainedText(source: "building" | "defeated", items: readonly GainedItem[]): string {
+  return `${source === "defeated" ? "Looted" : "Found"} ${items.map(itemText).join(", ")}`;
+}
+
+/** What a consumable used in a duel did, for the duel log: "Ann used Minor heal (+2.5 HP)". */
+export function itemUseText(name: string, use: { kind: keyof typeof ITEM_LABELS; healedHalf: number }): string {
+  const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
+  const label = ITEM_LABELS[use.kind].name;
+  return use.healedHalf > 0 ? `${name} used ${label} (+${half(use.healedHalf)} HP)` : `${name} used ${label}`;
 }

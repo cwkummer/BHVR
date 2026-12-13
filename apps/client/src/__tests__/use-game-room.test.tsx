@@ -93,6 +93,9 @@ const selfState = (over: Partial<SelfState> = {}): SelfState => ({
   trip: null,
   hpHalf: 30,
   maxHpHalf: 38,
+  weaponBonus: 0,
+  armorBonus: 0,
+  inventory: {},
   ...over,
 });
 
@@ -119,6 +122,7 @@ const battleState = (over: Partial<BattleState> = {}): BattleState => ({
   roundMs: 2750,
   status: "ACTIVE",
   myAction: null,
+  uses: [],
   ...over,
 });
 
@@ -272,6 +276,55 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
+  test("items: a use is added to the round being played and cleared when the next round starts; finds are kept for a while", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState() })));
+    const use = { playerId: "bob", kind: "haste" as const, healedHalf: 0, hpHalf: 20 };
+    await run(() => s.ws().message({ type: "ITEM_USED", battleId: "b1", round: 1, use } as unknown as ServerMessage));
+    expect(s.hook().battle?.uses).toEqual([use]);
+    // A use for another duel or another round is ignored.
+    await run(() =>
+      s.ws().message({ type: "ITEM_USED", battleId: "other", round: 1, use } as unknown as ServerMessage),
+    );
+    await run(() => s.ws().message({ type: "ITEM_USED", battleId: "b1", round: 9, use } as unknown as ServerMessage));
+    expect(s.hook().battle?.uses).toHaveLength(1);
+
+    await run(() => s.hook().sendUseItem("heal_minor"));
+    expect(JSON.parse(s.ws().sent.at(-1)!)).toEqual({ type: "USE_ITEM", battleId: "b1", round: 1, kind: "heal_minor" });
+
+    const round: DuelRound = {
+      round: 1,
+      firstAttackerId: "bob",
+      actions: {},
+      uses: [use],
+      attacks: [],
+      fledIds: [],
+    };
+    await run(() =>
+      s.ws().message({
+        type: "ROUND_RESOLVED",
+        battleId: "b1",
+        round,
+        serverNow: Date.now(),
+        next: { round: 2, startedAt: 4000, endsAt: 6750 },
+      } as unknown as ServerMessage),
+    );
+    expect(s.hook().battle?.uses).toEqual([]);
+    expect(s.hook().battle?.rounds[0].uses).toEqual([use]);
+
+    expect(s.hook().finds).toEqual([]);
+    await run(() =>
+      s.ws().message({
+        type: "ITEMS_GAINED",
+        source: "building",
+        items: [{ kind: "weapon", bonus: 2 }],
+      } as unknown as ServerMessage),
+    );
+    expect(s.hook().finds).toMatchObject([{ source: "building", items: [{ kind: "weapon", bonus: 2 }] }]);
+    await unmount(s);
+  });
+
   test("a duel: choice is sent and remembered, rounds are added, the result is kept until dismissed", async () => {
     const s = await mount();
     await run(() => s.ws().open());
@@ -282,7 +335,7 @@ describe("useGameRoom", () => {
     expect(JSON.parse(s.ws().sent[1])).toEqual({ type: "DUEL_ACTION", battleId: "b1", round: 1, action: "FLEE" });
     expect(s.hook().battle?.myAction).toBe("FLEE");
 
-    const round: DuelRound = { round: 1, firstAttackerId: "me", actions: {}, attacks: [], fledIds: [] };
+    const round: DuelRound = { round: 1, firstAttackerId: "me", actions: {}, uses: [], attacks: [], fledIds: [] };
     await run(() =>
       s.ws().message({
         type: "ROUND_RESOLVED",
@@ -582,7 +635,7 @@ describe("useGameRoom edge cases", () => {
     expect(s.hook().battle?.id).toBe("b2");
     expect(s.hook().battleResult).toBeNull();
 
-    const round: DuelRound = { round: 1, firstAttackerId: "me", actions: {}, attacks: [], fledIds: [] };
+    const round: DuelRound = { round: 1, firstAttackerId: "me", actions: {}, uses: [], attacks: [], fledIds: [] };
     await run(() =>
       s.ws().message({
         type: "ROUND_RESOLVED",

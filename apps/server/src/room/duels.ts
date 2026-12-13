@@ -3,10 +3,10 @@
  * Pure: the random source and the clock are passed in, so it is unit tested with a seeded source. The duel
  * rules themselves live in `../duel/rules.ts`.
  */
-import type { DuelAction, DuelFighter, DuelRound } from "shared/protocol";
+import type { DuelAction, DuelFighter, DuelItemUse, DuelRound } from "shared/protocol";
 import { DUEL_CONFIG, type DuelConfig } from "../duel/config";
 import type { RandomSource } from "../duel/random";
-import { createFighter, type DuelStats, type Fighter, resolveRound } from "../duel/rules";
+import { createFighter, type DuelStats, type Fighter, type RoundEffects, resolveRound } from "../duel/rules";
 
 /** Smallest and largest round length `DUEL_ROUND_MS` may set. */
 const MIN_ROUND_MS = 50;
@@ -44,6 +44,26 @@ export function isActionOnTime(now: number, roundEndsAt: number, config: Pick<Du
   return now < roundResolveAt(roundEndsAt, config);
 }
 
+/**
+ * A duelist as the room stores it: what the players are shown (`DuelFighter`) plus the gear, which only the room knows.
+ * `toBattleState` (`snapshots.ts`) sends the public part only.
+ */
+export type StoredFighter = DuelFighter & { weaponBonus: number; armorBonus: number };
+
+/** A fighter without the gear: what a player is allowed to see of another. */
+export function publicFighter(f: StoredFighter): DuelFighter {
+  return {
+    id: f.id,
+    username: f.username,
+    attack: f.attack,
+    defense: f.defense,
+    stamina: f.stamina,
+    maxHpHalf: f.maxHpHalf,
+    startHpHalf: f.startHpHalf,
+    drHalf: f.drHalf,
+  };
+}
+
 /** A player about to duel: their stats and the hit points (half-points) they bring, which carry over from earlier duels. */
 export type Duelist = { id: string; username: string; stats: DuelStats; hpHalf: number };
 
@@ -57,8 +77,8 @@ export function createDuelFighters(
   first: Duelist,
   second: Duelist,
   config: DuelConfig = DUEL_CONFIG,
-): [DuelFighter, DuelFighter] {
-  const wire = (d: Duelist): DuelFighter => {
+): [StoredFighter, StoredFighter] {
+  const wire = (d: Duelist): StoredFighter => {
     const f = createFighter(d.id, d.stats, config);
     return {
       id: d.id,
@@ -91,14 +111,16 @@ export type ResolvedRound = {
  * chose (a missing choice attacks). Returns the round as sent to the players and the fighters' new hit points.
  */
 export function resolveDuelRound(
-  fighters: readonly [DuelFighter, DuelFighter],
+  fighters: readonly [StoredFighter, StoredFighter],
   hpHalf: readonly [number, number],
   roundNumber: number,
   actions: Readonly<Record<string, DuelAction>>,
   rng: RandomSource,
   config: DuelConfig = DUEL_CONFIG,
+  effects: RoundEffects = {},
+  uses: readonly DuelItemUse[] = [],
 ): ResolvedRound {
-  const toFighter = (f: DuelFighter, hp: number): Fighter => ({
+  const toFighter = (f: StoredFighter, hp: number): Fighter => ({
     id: f.id,
     stats: {
       attack: f.attack,
@@ -116,19 +138,16 @@ export function resolveDuelRound(
     fighters: [toFighter(fighters[0], hpHalf[0]), toFighter(fighters[1], hpHalf[1])] as [Fighter, Fighter],
     winnerId: null,
   };
-  const { state: next, result } = resolveRound(state, rng, config, actions);
+  const { state: next, result } = resolveRound(state, rng, config, actions, effects);
+  // The dice and totals stay here: they would tell a player the other's gear (see shared/protocol.ts).
   const round: DuelRound = {
     round: result.round,
     firstAttackerId: result.firstAttackerId,
     actions: result.actions,
+    uses: [...uses],
     attacks: result.attacks.map((x) => ({
       attackerId: x.attackerId,
       defenderId: x.defenderId,
-      attackRoll: x.attackRoll,
-      defenseRoll: x.defenseRoll,
-      attackBonus: x.attackBonus,
-      attackTotal: x.attackTotal,
-      defenseTotal: x.defenseTotal,
       damageHalf: x.damageHalf,
       defenderHpHalf: x.defenderHpHalf,
     })),

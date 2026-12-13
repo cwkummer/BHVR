@@ -69,6 +69,9 @@ export type RoundResult = {
   fledIds: string[];
 };
 
+/** What consumables did to a round, per fighter id (a fighter with no entry used none). Items are in `shared/item-config.ts`. */
+export type RoundEffects = Readonly<Record<string, { haste?: boolean; chicken?: boolean }>>;
+
 export type DuelState = {
   /** The number of rounds resolved so far. */
   round: number;
@@ -235,37 +238,44 @@ export function startDuel(a: Fighter, b: Fighter): DuelState {
  * attack, but is still hit by an enemy attack made before they leave; a fighter who flees and survives the round
  * leaves the duel. The initiative coin decides who attacks first, and a defeated defender never strikes back.
  *
- * Random draws, in order: the initiative coin, then the attack and defense dice of the first attack, then
- * those of the second attack if there is one. Two attacking fighters therefore draw exactly as before flee existed.
+ * `effects` are the consumables used this round. Haste makes its user attack first (when both used it, the coin
+ * decides as usual). Chicken makes its user flee, whatever they chose, and no attack against them is made that round.
+ *
+ * Random draws, in order: the initiative coin (always drawn, so haste does not change what the dice do after it), then
+ * the attack and defense dice of the first attack, then those of the second attack if there is one. Two attacking
+ * fighters therefore draw exactly as before flee existed.
  */
 export function resolveRound(
   state: DuelState,
   rng: RandomSource,
   config: DuelConfig = DUEL_CONFIG,
   actions: Readonly<Record<string, DuelAction>> = {},
+  effects: RoundEffects = {},
 ): { state: DuelState; result: RoundResult } {
   if (state.winnerId) throw new Error("The duel is already over");
   const fighters: [Fighter, Fighter] = [{ ...state.fighters[0] }, { ...state.fighters[1] }];
   const round = state.round + 1;
 
-  const firstIndex = rng.nextInt(2);
+  const coin = rng.nextInt(2);
+  const hasted = fighters.map((f) => effects[f.id]?.haste === true);
+  const firstIndex = hasted[0] !== hasted[1] ? (hasted[0] ? 0 : 1) : coin;
   const first = fighters[firstIndex];
   const second = fighters[1 - firstIndex];
   const chosen: Record<string, DuelAction> = {
-    [first.id]: actions[first.id] ?? "ATTACK",
-    [second.id]: actions[second.id] ?? "ATTACK",
+    [first.id]: effects[first.id]?.chicken ? "FLEE" : (actions[first.id] ?? "ATTACK"),
+    [second.id]: effects[second.id]?.chicken ? "FLEE" : (actions[second.id] ?? "ATTACK"),
   };
 
   const attacks: AttackResult[] = [];
   let defeatedId: string | null = null;
 
-  if (chosen[first.id] === "ATTACK") {
+  if (chosen[first.id] === "ATTACK" && !effects[second.id]?.chicken) {
     attacks.push(
       applyAttack(first, second, { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) }, config),
     );
     if (second.hpHalf <= 0) defeatedId = second.id; // the defeated defender does not strike back
   }
-  if (defeatedId === null && chosen[second.id] === "ATTACK") {
+  if (defeatedId === null && chosen[second.id] === "ATTACK" && !effects[first.id]?.chicken) {
     attacks.push(
       applyAttack(second, first, { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) }, config),
     );

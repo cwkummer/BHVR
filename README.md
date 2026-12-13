@@ -119,10 +119,37 @@ The room is the authoritative game server for one match. It is created by the lo
     still takes the opponent's attack, if it comes before they flee;
   - a defeated player loses the duel and is eliminated; if nobody is defeated and someone chose Flee, **the duel
     ends at the end of the round** and the fleer leaves alive (both can flee); otherwise the next round starts.
-    A duel decides no reward: there are no XP, gold or other prizes, and there is no immunity after a duel.
+    A duel gives no XP or gold, and there is no immunity after a duel; the winner takes some of the loser's items
+    (see **Items**).
     **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
     screen. When a fleer survives the round, the duel ends and the fleer takes a 1-step trip to a random adjacent
     building (if both flee they go to different ones); the stayer then fights the next waiting player.
+- **Items.** Every building starts the match with loot, laid out by the room when it is created
+  (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**
+  (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**
+  (a heal, haste or chicken, a third each; a heal is minor 1d6, medium 2d6 or large 3d6 hit points at 50/35/15%). The
+  number of items per building is a function (`lootSlots`), so it can become a random formula.
+  - **Picking up.** A player who arrives in a building takes everything there that they can carry, and is told what
+    they found (`ITEMS_GAINED`). Nobody takes the loot of the building they start in until they come back to it.
+    **A duel comes before the loot**: an arrival that starts a duel takes nothing until it wins (the winner who
+    arrived then takes what was lying in the building, before looting the loser). Fleeing takes nothing.
+  - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor
+    bonus (up to +5), and stacks. A piece that would pass the maximum stays in the building. It is still tracked as an
+    item, because it can be taken from the loser of a duel.
+  - **Consumables** are carried, at most 3 of each of the five kinds, and listed in the duel screen. A player may use
+    **one per round, free** (it does not replace Attack or Flee): `USE_ITEM`. A heal works at once (never above the
+    maximum; refused at full health). **Haste** makes its user attack first that round (if both use it, the coin
+    decides). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
+    (`ITEM_USED`).
+  - **Looting.** One weapon, one armor and two consumables are drawn at random from what the loser held. The winner of
+    the duel takes the drawn items they can carry, and the drawn items they cannot carry are left in the building. The
+    loser's other items are lost. A player who forfeits is treated the same way, with no winner: what is drawn from
+    what they carried is left in the building they were last in, and the rest is lost. When a defeat ends the match
+    nothing is moved.
+  - **Secrecy.** Gear, loot and what players carry are private: a player is told only their own gear and inventory, and
+    the duel shows the other fighter's build but never their gear. The dice and totals of an attack stay on the server
+    (a total would reveal the gear), so a player sees only each attack's damage. Items last for one match and never
+    reach D1.
 - **Elimination.** The loser of a duel is eliminated: they place as many players as were still alive, leave the
   world and see an elimination screen (there is no spectating). When one player is left they win, everyone
   receives the final standings (`GAME_OVER`) and the match ends. A match also ends after `maxMinutes` (20); then
@@ -152,6 +179,7 @@ The room is the authoritative game server for one match. It is created by the lo
 | D1 (global)                | `matches`                               | One row per match: region, status (`ACTIVE`/`FINISHED`) and, once finished, the results                                     |
 | Lobby storage (per region) | queue, countdown, a match being started | The players waiting in the lobby                                                                                            |
 | Room SQLite (per match)    | `match_state`, `roster`, `battles`      | The match, its fixed roster (with each player's stats for this game) and places, transient room state and the running duels |
+| Room SQLite (per match)    | `items`                                 | The match's loot, one row per item, lying in a building or carried by a player; the room keeps a copy in memory             |
 
 **Writes are kept to what changes.**
 
@@ -563,7 +591,7 @@ What to know when reading it:
 - **Not yet tested:** continent routing and Durable Object location hints outside North America (the dev deployment
   has only had North American players), a prod deployment, and a real D1 outage. These are covered by mocks and local
   simulations only.
-- **Gameplay:** there are no rewards, and gear doesn't change yet (gear bonuses are stored, all 0). Any two players in a building
+- **Gameplay:** the only rewards are the items found in buildings and looted from defeated players, which last for one match; accounts earn nothing, and the weapon and armor bonuses stored on accounts are all 0. Any two players in a building
   battle automatically, without a consent step. Players start in buildings spread evenly across the map. While a player is away (up to the
   forfeit limit) their character stays on the map and can be fought.
 - **Client tests:** unit and render tests cover the screens, the duel screen, the room hook, the API client and the building map. The `App` shell itself (sign-in, session handling, and the wiring of the screens) has no automated

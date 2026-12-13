@@ -23,21 +23,27 @@
  *    Attack); the alarm resolves the round at its deadline, stores it in the round log and starts the next one,
  *    until someone is defeated or flees (a survivor who fled then takes a one-step trip to a neighbouring building).
  *    A per-battle queue makes sure each round is resolved exactly once.
- *  - There are no rewards. The only thing written to D1 is the finished match's result, retried until it succeeds.
+ *  - Items (`room/items.ts`, `room/item-store.ts`): every building starts with loot. A player who arrives in a building
+ *    takes what they can carry, unless the arrival started a duel: then they take it only if they win. The winner of a
+ *    duel takes some of the loser's items and the rest are left in the building. Consumables are used with `USE_ITEM`,
+ *    one per round, and a heal works at once. Items last for the match and nothing about them reaches D1.
+ *  - The only thing written to D1 is the finished match's result, retried until it succeeds.
  */
 import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { type BuildingMap, buildingMapFor, FLEE_STEPS, isBuildingId, stepsBetween } from "shared/building-map";
+import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
   CLOSE_ELIMINATED,
   CLOSE_MATCH_OVER,
   type ClientMessage,
   type DuelAction,
-  type DuelFighter,
+  type DuelItemUse,
   type DuelRound,
+  type GainedItem,
   type MatchInfo,
   type MatchResults,
   type SelfState,
@@ -61,8 +67,11 @@ import {
   maxHpHalfFor,
   resolveDuelRound,
   roundResolveAt,
+  type StoredFighter,
 } from "./room/duels";
 import { dueForfeits, type ForfeitTimes, nextForfeitDeadline } from "./room/forfeit";
+import { ItemStore } from "./room/item-store";
+import { drawLoot, gained, inventoryOf, layOutLoot, pickUpFromBuilding, takeFromDefeated } from "./room/items";
 import { KeyedSerialQueue } from "./room/keyed-queue";
 import { isSilent } from "./room/liveness";
 import { type Occupant, pairWaitingPlayers } from "./room/pairing";
@@ -88,6 +97,8 @@ import {
   rosterSize,
   setAction,
   setBattle,
+  setGear,
+  setUses,
   startTrip,
   travellers,
 } from "./room/queries";
@@ -122,6 +133,8 @@ export class GameRoom extends DurableObject<Env> {
   // The room's SQL, for the statements written out by hand (see `room/queries.ts`); counted like `db` when the stats are on.
   private readonly sql: SqlStorage;
   private readonly rosterCache = new RosterCache();
+  // The match's loot (see `room/item-store.ts`).
+  private readonly items: ItemStore;
   private readonly hub: SocketHub;
   private readonly alarms: AlarmScheduler;
   private readonly battleQueue = new KeyedSerialQueue();
@@ -159,6 +172,7 @@ export class GameRoom extends DurableObject<Env> {
     const storage = statsEnabled(env) ? this.stats.wrap(ctx.storage) : ctx.storage;
     this.db = drizzle(storage, { logger: false });
     this.sql = storage.sql;
+    this.items = new ItemStore(this.sql);
     this.hub = new SocketHub(ctx);
     this.alarms = new AlarmScheduler(ctx.storage, matchConfigFromEnv(env).alarmTickMs);
     // Respond automatically to lightweight "ping" frames without waking or running full message handlers.
@@ -226,6 +240,16 @@ export class GameRoom extends DurableObject<Env> {
           })
           .run();
       });
+      // Loot in every building, including the ones players start in (they take it only by arriving later).
+      this.items.insertAll(
+        layOutLoot(map.count, this.rng).map((l) => ({
+          id: l.id,
+          kind: l.item.kind,
+          value: l.item.value,
+          ownerId: null,
+          buildingId: l.buildingId,
+        })),
+      );
     });
     this.mayHaveAbsent = true; // every player starts away, until they connect
     this.rosterCache.clear();
@@ -321,7 +345,7 @@ export class GameRoom extends DurableObject<Env> {
 
   /** What a player is told about themselves. */
   private selfState(entry: RosterRow): SelfState {
-    return toSelfState(entry, maxHpHalfFor(entry));
+    return toSelfState(entry, maxHpHalfFor(entry), inventoryOf(this.items.ownedBy(entry.playerId)));
   }
 
   /** Tells a player about themselves, from `row` when the caller has just written it, else from the database. */
@@ -517,6 +541,8 @@ export class GameRoom extends DurableObject<Env> {
 
     if (msg.type === "DUEL_ACTION") {
       this.recordDuelAction(entry, msg);
+    } else if (msg.type === "USE_ITEM") {
+      this.useItem(entry, msg);
     } else if (msg.type === "TRAVEL") {
       await this.requestTravel(entry, msg.to, now);
     }
@@ -598,10 +624,133 @@ export class GameRoom extends DurableObject<Env> {
     const due = dueArrivals(this.sql, this.rosterCache, now);
     for (const p of due) {
       completeArrival(this.sql, this.rosterCache, p.playerId, p.travelTo!, p.arrivesAt);
-      this.sendSelf(p.playerId, { ...p, buildingId: p.travelTo!, travelTo: null, arrivedAt: p.arrivesAt });
       this.dirtyBuildings.add(p.travelTo!);
-      this.startDueDuels(now);
+      this.startDueDuels(now, p.playerId);
+      // A duel that the arrival started comes before the loot: the arriver takes it only by winning (see `shareOutItemsInTx`).
+      // The player is told once about their arrival: `pickUpLoot` does it when they found something.
+      const inDuel = this.rosterRow(p.playerId)?.battleId !== null;
+      if (inDuel || !this.pickUpLoot(p.playerId)) {
+        this.sendSelf(p.playerId, { ...p, buildingId: p.travelTo!, travelTo: null, arrivedAt: p.arrivesAt });
+      }
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Items
+  // ---------------------------------------------------------------------------------------------
+
+  /** What a player can carry now: their gear bonuses and consumables. */
+  private carryOf(entry: RosterRow) {
+    return {
+      weaponBonus: entry.weaponBonus,
+      armorBonus: entry.armorBonus,
+      inventory: inventoryOf(this.items.ownedBy(entry.playerId)),
+    };
+  }
+
+  /**
+   * `playerId`, who just arrived in a building without a duel, takes what they can carry from it. Tells them what they
+   * found, and nobody else (the building's loot and what others carry are not public). Returns whether they took anything
+   * (and so were sent their new state).
+   */
+  private pickUpLoot(playerId: string): boolean {
+    const entry = this.rosterRow(playerId);
+    if (!entry || entry.place !== null || entry.travelTo !== null) return false;
+    const here = this.items.inBuilding(entry.buildingId);
+    if (here.length === 0) return false;
+    const { taken, carry } = pickUpFromBuilding(here, this.carryOf(entry));
+    if (taken.length === 0) return false;
+    this.ctx.storage.transactionSync(() => {
+      for (const item of taken) this.items.give(item.id, playerId);
+      if (carry.weaponBonus !== entry.weaponBonus || carry.armorBonus !== entry.armorBonus) {
+        setGear(this.sql, this.rosterCache, playerId, carry);
+      }
+    });
+    this.sendSelf(playerId);
+    this.hub.sendToPlayers([playerId], { type: "ITEMS_GAINED", source: "building", items: taken.map(gained) });
+    return true;
+  }
+
+  /**
+   * A player leaves the match (call inside `transactionSync`, before they are eliminated, and not when their elimination
+   * ends the match): items are drawn from what they carry (see `drawLoot`): the winner takes the ones they can
+   * carry and the others are left in `buildingId`, and with no winner (a forfeit) all of them are. The items not drawn are lost. A winner who arrived in that building to start this duel first takes what was already lying there. Returns
+   * what the winner gained, to be sent after the transaction commits.
+   */
+  private shareOutItemsInTx(
+    loserId: string,
+    buildingId: number,
+    winnerId: string | null,
+    arriverId: string | null,
+  ): { source: "building" | "defeated"; items: GainedItem[] }[] {
+    const gains: { source: "building" | "defeated"; items: GainedItem[] }[] = [];
+    const winner = winnerId ? this.rosterRow(winnerId) : undefined;
+    let carry = winner ? this.carryOf(winner) : null;
+    if (winner && carry && winnerId === arriverId) {
+      const picked = pickUpFromBuilding(this.items.inBuilding(buildingId), carry);
+      for (const item of picked.taken) this.items.give(item.id, winner.playerId);
+      carry = picked.carry;
+      if (picked.taken.length > 0) gains.push({ source: "building", items: picked.taken.map(gained) });
+    }
+    // Only what is drawn from the loser can go anywhere: to the winner, or into the building. The rest is lost (it stays
+    // on the loser's rows, which nobody can reach; deleting it would only cost row writes).
+    const loserItems = this.items.ownedBy(loserId);
+    let left = drawLoot(loserItems, this.rng);
+    if (winner && carry) {
+      const looted = takeFromDefeated(loserItems, carry, this.rng);
+      for (const item of looted.taken) this.items.give(item.id, winner.playerId);
+      carry = looted.carry;
+      left = looted.left;
+      if (looted.taken.length > 0) gains.push({ source: "defeated", items: looted.taken.map(gained) });
+    }
+    for (const item of left) this.items.drop(item.id, buildingId);
+    if (winner && carry && (carry.weaponBonus !== winner.weaponBonus || carry.armorBonus !== winner.armorBonus)) {
+      setGear(this.sql, this.rosterCache, winner.playerId, carry);
+    }
+    return gains;
+  }
+
+  /**
+   * Uses one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. Ignored
+   * unless it is in time (like a choice, see `ACTION_GRACE_MS`), the player has not used one this round and has one of
+   * that kind, and, for a heal, has hit points to restore. A heal works at once; haste and chicken are applied when
+   * the round is resolved. Both fighters are told, and the user is told their new inventory.
+   */
+  private useItem(p: RosterRow, msg: Extract<ClientMessage, { type: "USE_ITEM" }>): void {
+    if (!p.battleId || msg.battleId !== p.battleId || !isConsumableKind(msg.kind)) return;
+    const battle = battleById(this.sql, p.battleId);
+    if (battle?.status !== "ACTIVE") return;
+    if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig())) return;
+    const uses = JSON.parse(battle.usesJson) as DuelItemUse[];
+    if (uses.filter((u) => u.playerId === p.playerId).length >= ITEM_CONFIG.USES_PER_ROUND) return;
+    const item = this.items.ownedBy(p.playerId).find((i) => i.kind === msg.kind);
+    if (!item) return;
+    const fighters = JSON.parse(battle.fightersJson) as [StoredFighter, StoredFighter];
+    const mine = battle.player1Id === p.playerId ? 0 : 1;
+    const hpHalf: [number, number] = [battle.hp1Half, battle.hp2Half];
+    let healedHalf = 0;
+    const dice = ITEM_CONFIG.HEAL_DICE[msg.kind];
+    if (dice !== undefined) {
+      const missing = fighters[mine].maxHpHalf - hpHalf[mine];
+      if (missing <= 0) return; // nothing to heal: keep the item
+      let points = 0;
+      for (let i = 0; i < dice; i++) points += 1 + this.rng.nextInt(ITEM_CONFIG.HEAL_DIE_SIDES);
+      healedHalf = Math.min(missing, 2 * points);
+      hpHalf[mine] += healedHalf;
+    }
+    const use: DuelItemUse = { playerId: p.playerId, kind: msg.kind, healedHalf, hpHalf: hpHalf[mine] };
+    uses.push(use);
+    this.ctx.storage.transactionSync(() => {
+      this.items.remove(item.id);
+      setUses(this.sql, battle.id, hpHalf[0], hpHalf[1], JSON.stringify(uses));
+    });
+    this.hub.sendToPlayers([battle.player1Id, battle.player2Id], {
+      type: "ITEM_USED",
+      battleId: battle.id,
+      round: battle.round,
+      use,
+    });
+    this.sendSelf(p.playerId);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -612,7 +761,7 @@ export class GameRoom extends DurableObject<Env> {
    * Starts every duel that is now possible: in each building the players who are not in a duel pair up in order of
    * arrival (see `room/pairing.ts`). A player who is not connected can be fought too.
    */
-  private startDueDuels(now: number): void {
+  private startDueDuels(now: number, arrivingId: string | null = null): void {
     if (!this.checkAllBuildings && this.dirtyBuildings.size === 0) return;
     // No new duel once the time limit has passed: each one would hold the match open past its limit (it only ends
     // when no duel is running), and could knock players out after time is up.
@@ -641,7 +790,7 @@ export class GameRoom extends DurableObject<Env> {
     for (const { buildingId, first, second } of pairWaitingPlayers(occupants)) {
       const a = this.duelist(first.id);
       const b = this.duelist(second.id);
-      if (a && b) this.startBattle(a, b, buildingId, now);
+      if (a && b) this.startBattle(a, b, buildingId, now, arrivingId);
     }
   }
 
@@ -660,7 +809,7 @@ export class GameRoom extends DurableObject<Env> {
    * Stores a new duel (round 1 starts now) and marks both participants as in it, then sends each of them
    * `BATTLE_STARTED`. The alarm resolves each round at its deadline.
    */
-  private startBattle(p1: Duelist, p2: Duelist, buildingId: number, now: number) {
+  private startBattle(p1: Duelist, p2: Duelist, buildingId: number, now: number, arrivingId: string | null) {
     this.stats.duels++;
     const config = this.duelConfig();
     const fighters = createDuelFighters(p1, p2, config);
@@ -679,6 +828,9 @@ export class GameRoom extends DurableObject<Env> {
       action1: null,
       action2: null,
       status: "ACTIVE" as const,
+      usesJson: "[]",
+      // Whoever just arrived and was paired at once: they take the building's loot only if they win.
+      arriverId: arrivingId === p1.id || arrivingId === p2.id ? arrivingId : null,
     };
 
     this.ctx.storage.transactionSync(() => {
@@ -719,8 +871,14 @@ export class GameRoom extends DurableObject<Env> {
     if (battle?.status !== "ACTIVE" || resolveAt > now) return;
 
     const participantIds: [string, string] = [battle.player1Id, battle.player2Id];
-    const fighters = JSON.parse(battle.fightersJson) as [DuelFighter, DuelFighter];
+    const fighters = JSON.parse(battle.fightersJson) as [StoredFighter, StoredFighter];
     const rounds = JSON.parse(battle.roundsJson) as DuelRound[];
+    const uses = JSON.parse(battle.usesJson) as DuelItemUse[];
+    const effects: Record<string, { haste?: boolean; chicken?: boolean }> = {};
+    for (const u of uses) {
+      if (u.kind === "haste") effects[u.playerId] = { ...effects[u.playerId], haste: true };
+      if (u.kind === "chicken") effects[u.playerId] = { ...effects[u.playerId], chicken: true };
+    }
     const chosen: Record<string, DuelAction> = {};
     if (battle.action1 === "ATTACK" || battle.action1 === "FLEE") chosen[battle.player1Id] = battle.action1;
     if (battle.action2 === "ATTACK" || battle.action2 === "FLEE") chosen[battle.player2Id] = battle.action2;
@@ -732,6 +890,8 @@ export class GameRoom extends DurableObject<Env> {
       chosen,
       this.rng,
       config,
+      effects,
+      uses,
     );
     rounds.push(resolved.round);
     this.stats.rounds++;
@@ -765,13 +925,23 @@ export class GameRoom extends DurableObject<Env> {
     // left), all in one transaction.
     const outcomeKind: BattleOutcome = resolved.defeatedId ? "defeat" : "fled";
     this.dirtyBuildings.add(battle.buildingId); // whoever is still waiting there may fight now
-    const outcome: { elimination?: { place: number; results: MatchResults | null }; trips: Trip[] } = { trips: [] };
+    const outcome: {
+      elimination?: ReturnType<GameRoom["eliminateInTx"]>;
+      trips: Trip[];
+      gains: { source: "building" | "defeated"; items: GainedItem[] }[];
+    } = { trips: [], gains: [] };
+    const winnerId = resolved.defeatedId ? participantIds.find((id) => id !== resolved.defeatedId)! : null;
     this.ctx.storage.transactionSync(() => {
       deleteBattle(this.sql, battle.id);
       participantIds.forEach((id, i) => {
         leaveDuel(this.sql, this.rosterCache, id, resolved.hpHalf[i]);
       });
-      if (resolved.defeatedId) outcome.elimination = this.eliminateInTx(resolved.defeatedId, now);
+      if (resolved.defeatedId) {
+        outcome.elimination = this.eliminateInTx(resolved.defeatedId, now, (loserId) =>
+          this.shareOutItemsInTx(loserId, battle.buildingId, winnerId, battle.arriverId),
+        );
+        outcome.gains = outcome.elimination?.gains ?? [];
+      }
       const map = this.map();
       const destinations = fleeDestinations(map, battle.buildingId, resolved.fledIds.length, this.rng);
       const stepMs = matchConfigFromEnv(this.env).travelStepMs;
@@ -809,6 +979,9 @@ export class GameRoom extends DurableObject<Env> {
     });
     for (const trip of outcome.trips) this.announceTrip(trip);
     for (const id of participantIds) this.sendSelf(id);
+    for (const g of outcome.gains) {
+      this.hub.sendToPlayers([winnerId!], { type: "ITEMS_GAINED", source: g.source, items: g.items });
+    }
     if (resolved.defeatedId) {
       this.hub.broadcast({ type: "PLAYER_KILLED", winnerName: winnerName!, loserName: name(resolved.defeatedId) });
       this.announceElimination(resolved.defeatedId, outcome.elimination);
@@ -824,14 +997,30 @@ export class GameRoom extends DurableObject<Env> {
    * player is left the match finishes with that player as the winner. Returns the place and the results when the
    * match finished, or undefined if the player was already out.
    */
-  private eliminateInTx(loserId: string, now: number): { place: number; results: MatchResults | null } | undefined {
+  private eliminateInTx(
+    loserId: string,
+    now: number,
+    shareOut?: (loserId: string) => { source: "building" | "defeated"; items: GainedItem[] }[],
+  ):
+    | {
+        place: number;
+        results: MatchResults | null;
+        gains?: { source: "building" | "defeated"; items: GainedItem[] }[];
+      }
+    | undefined {
     const entry = this.rosterRow(loserId);
     if (!entry || entry.place !== null) return undefined;
     const { alive } = this.rosterCounts();
+    const lastStanding = alive - 1 <= 1;
+    // What the loser carried goes to the winner and the building, unless this ends the match (nobody will use it).
+    // A player who forfeits has no winner: everything is left in the building they were in or left.
+    const gains = lastStanding
+      ? undefined
+      : (shareOut?.(loserId) ?? this.shareOutItemsInTx(loserId, entry.buildingId, null, null));
     eliminate(this.sql, this.rosterCache, loserId, alive, now);
     this.cachedAlive = null;
-    const results = alive - 1 <= 1 ? this.finishMatchInTx("last_standing", now) : null;
-    return { place: alive, results };
+    const results = lastStanding ? this.finishMatchInTx("last_standing", now) : null;
+    return { place: alive, results, gains };
   }
 
   /**
@@ -929,6 +1118,7 @@ export class GameRoom extends DurableObject<Env> {
     this.tripTimer = null;
     this.tripBatch = [];
     this.rosterCache.clear();
+    this.items.clear();
     this.cachedMatch = null;
     this.hub.closeAll(CLOSE_MATCH_OVER, "Match over");
     await storageDeleteAlarm(this.ctx.storage);

@@ -1,7 +1,16 @@
 /**
  * A scripted game client over the real HTTP API and WebSocket protocol, plus small polling helpers.
  */
-import type { BattleState, ClientMessage, DuelAction, SelfState, ServerMessage, Trip } from "shared/protocol";
+import type { ConsumableKind } from "shared/item-config";
+import type {
+  BattleState,
+  ClientMessage,
+  DuelAction,
+  GainedItem,
+  SelfState,
+  ServerMessage,
+  Trip,
+} from "shared/protocol";
 import type { ServerEndpoint } from "./server";
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -99,6 +108,8 @@ export class GameClient {
   /** What the room last told this player about themselves: their building or trip, and their hit points. */
   self: SelfState | null = null;
   battle: BattleState | null = null;
+  /** Everything this player has picked up so far (from buildings and from defeated players), in the order told. */
+  gains: { source: "building" | "defeated"; items: GainedItem[] }[] = [];
   closeCode: number | null = null;
   /** How many "pong" replies to our "ping" frames have arrived. */
   pongs = 0;
@@ -209,13 +220,27 @@ export class GameClient {
       case "BATTLE_STARTED":
         this.battle = m.battle;
         break;
+      case "ITEM_USED":
+        if (this.battle?.id === m.battleId && this.battle.round === m.round) {
+          this.battle = { ...this.battle, uses: [...this.battle.uses, m.use] };
+        }
+        break;
+      case "ITEMS_GAINED":
+        this.gains.push({ source: m.source, items: m.items });
+        break;
       case "ROUND_RESOLVED":
         if (this.battle?.id === m.battleId) {
           this.battle = {
             ...this.battle,
             rounds: [...this.battle.rounds, m.round],
             ...(m.next
-              ? { round: m.next.round, roundStartedAt: m.next.startedAt, roundEndsAt: m.next.endsAt, myAction: null }
+              ? {
+                  round: m.next.round,
+                  roundStartedAt: m.next.startedAt,
+                  roundEndsAt: m.next.endsAt,
+                  myAction: null,
+                  uses: [],
+                }
               : {}),
           };
         }
@@ -291,6 +316,13 @@ export class GameClient {
     const b = this.battle;
     if (!b) throw new Error(`${this.userId} is not in a duel`);
     this.send({ type: "DUEL_ACTION", battleId: b.id, round: b.round, action });
+  }
+
+  /** Uses one consumable in the current round of the player's duel. */
+  useItem(kind: ConsumableKind): void {
+    const b = this.battle;
+    if (!b) throw new Error(`${this.userId} is not in a duel`);
+    this.send({ type: "USE_ITEM", battleId: b.id, round: b.round, kind });
   }
 
   /** Index to pass as `from` so later waits ignore everything received so far. */

@@ -27,7 +27,7 @@ There is no canvas and no game loop on the client: the map and the duel are ordi
 3. **`choose_stats`**: `StatChoiceScreen`. The player picks a build for this game (5/4/3 in any order, or 4/4/4) and can rename themselves (`NameEditor`). Picking a build joins the lobby.
 4. **The player's game is over** (eliminated, or the match ended, from the socket or from `/api/join` after a reload): `MatchEndScreen`. "Back to lobby" calls `/api/match/leave`.
 5. **In the lobby queue**: `LobbyScreen`, with the countdown, "Change build" (which opens `StatChoiceScreen` while staying queued) and "Leave queue".
-6. **In a match**: the match view. A header with the player's name, where they are (`PlaceLine`), HP, connection status and the kill feed; the map (`BuildingMap`); and, while a duel runs, `BattleModal` with the round bar and Attack and Flee. When a duel ends, `BattleResultModal` shows how it went until the player closes it.
+6. **In a match**: the match view. A header with the player's name, where they are (`PlaceLine`), HP, connection status and the kill feed; the map (`BuildingMap`); and, while a duel runs, `BattleModal` with the round bar, Attack and Flee, and the player's consumables. The header also shows the player's own gear and inventory, and what they just found or looted (`finds` from `useGameRoom`). When a duel ends, `BattleResultModal` shows how it went until the player closes it.
 
 The lobby and build screens fill most of the window: their panels grow to `max-w-3xl` (lobby) and `max-w-5xl` (build, three columns from the `lg` breakpoint) with larger text. The build panel scrolls on short windows.
 
@@ -65,7 +65,7 @@ The client's tests are in `src/__tests__` and run with `bun run test` from the r
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `interactions.test.tsx`    | Using the screens: choosing stats, renaming, the lobby, the end screen, the duel countdown and buttons, the duel result. |
 | `screens.test.tsx`         | What each screen renders.                                                                                                |
-| `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP.                                                                         |
+| `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP, the item buttons and what the log shows (damage only, no totals).       |
 | `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings.                                                            |
 | `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                              |
 | `screen-text.test.ts`      | The shared wording.                                                                                                      |

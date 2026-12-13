@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { smoothRtt } from "shared/duel-playback";
+import type { ConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
   type BattleState,
@@ -21,6 +22,7 @@ import {
   CLOSE_MATCH_OVER,
   type ClientMessage,
   type DuelAction,
+  type GainedItem,
   type MatchInfo,
   type MatchResults,
   type SelfState,
@@ -30,6 +32,13 @@ import {
 
 /** One line of the kill feed: who killed whom. */
 export type Announcement = { id: number; text: string };
+
+/** Something this player picked up, shown for a while. */
+export type Find = { id: number; source: "building" | "defeated"; items: GainedItem[] };
+
+/** How many finds are kept, and for how long each stays. */
+const MAX_FINDS = 4;
+const FIND_MS = 12_000;
 
 /** How many kill announcements are kept, and for how long each stays. */
 const MAX_ANNOUNCEMENTS = 4;
@@ -80,6 +89,8 @@ export function useGameRoom(
   const [trips, setTrips] = useState<Record<string, Trip>>({});
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const nextAnnouncementId = useRef(1);
+  const [finds, setFinds] = useState<Find[]>([]);
+  const nextFindId = useRef(1);
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [battleResult, setBattleResult] = useState<BattleResult | null>(null);
   const [matchInfo, setMatchInfo] = useState<MatchInfo | null>(null);
@@ -247,6 +258,21 @@ export function useGameRoom(
             setBattleResult(null);
             break;
 
+          case "ITEM_USED":
+            setBattle((prev) =>
+              prev && prev.id === msg.battleId && prev.round === msg.round
+                ? { ...prev, uses: [...prev.uses, msg.use] }
+                : prev,
+            );
+            break;
+
+          case "ITEMS_GAINED": {
+            const id = nextFindId.current++;
+            setFinds((prev) => [...prev, { id, source: msg.source, items: msg.items }].slice(-MAX_FINDS));
+            announcementTimers.add(setTimeout(() => setFinds((prev) => prev.filter((f) => f.id !== id)), FIND_MS));
+            break;
+          }
+
           case "ROUND_RESOLVED":
             // The room resolved a round: add it to the duel and start the next round's clock, if there is one.
             setClockOffsetMs(msg.serverNow - Date.now());
@@ -261,6 +287,7 @@ export function useGameRoom(
                           roundStartedAt: msg.next.startedAt,
                           roundEndsAt: msg.next.endsAt,
                           myAction: null,
+                          uses: [],
                         }
                       : {}),
                   }
@@ -398,6 +425,16 @@ export function useGameRoom(
     [sendMessage],
   );
 
+  /** Uses one consumable in the current round. The room decides whether it is allowed; the answer is `ITEM_USED`. */
+  const sendUseItem = useCallback(
+    (kind: ConsumableKind) => {
+      const b = battleRef.current;
+      if (!b) return;
+      sendMessage({ type: "USE_ITEM", battleId: b.id, round: b.round, kind });
+    },
+    [sendMessage],
+  );
+
   /** Asks the room to start a trip to building `to`. The room decides whether it is allowed. */
   const sendTravel = useCallback((to: number) => sendMessage({ type: "TRAVEL", to }), [sendMessage]);
 
@@ -411,6 +448,7 @@ export function useGameRoom(
     self,
     trips,
     announcements,
+    finds,
     battle,
     battleResult,
     matchInfo,
@@ -418,6 +456,7 @@ export function useGameRoom(
     gameOver,
     dismissBattleResult,
     sendDuelAction,
+    sendUseItem,
     sendTravel,
     reconnectNow,
   };

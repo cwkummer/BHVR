@@ -3,7 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { buildingMapFor } from "shared/building-map";
 import {
   connectionStatusText,
+  gainedText,
+  gearText,
   hpText,
+  inventoryText,
+  itemText,
+  itemUseText,
   matchStatusText,
   placeText,
   QUEUE_DROPPED_NOTICE,
@@ -67,5 +72,39 @@ describe("hpText", () => {
     expect(hpText({ hpHalf: 19, maxHpHalf: 38 })).toBe("HP 9.5 / 19");
     expect(hpText({ hpHalf: -3, maxHpHalf: 38 })).toBe("HP 0 / 19");
     expect(hpText(null)).toBe("");
+  });
+});
+
+describe("items", () => {
+  test("gear is shown as the bonuses the player has", () => {
+    expect(gearText({ weaponBonus: 2, armorBonus: 0 })).toBe("Weapon +2 · Armor +0");
+    expect(gearText(null)).toBe("");
+  });
+
+  test("the inventory lists what is carried in a fixed order, and says none when empty", () => {
+    expect(inventoryText({ haste: 1, heal_minor: 2 })).toBe("Minor heal ×2, Haste ×1");
+    expect(inventoryText({ chicken: 3, heal_large: 1 })).toBe("Large heal ×1, Chicken ×3");
+    expect(inventoryText({})).toBe("none");
+    expect(inventoryText({ haste: 0 })).toBe("none");
+    expect(inventoryText(undefined)).toBe("none");
+  });
+
+  test("what the player picked up is named, and a duel's loot is told apart from a building's", () => {
+    expect(itemText({ kind: "weapon", bonus: 2 })).toBe("Weapon +2");
+    expect(itemText({ kind: "armor", bonus: 1 })).toBe("Armor +1");
+    expect(itemText({ kind: "heal_medium", bonus: 0 })).toBe("Medium heal");
+    const items = [
+      { kind: "weapon", bonus: 3 },
+      { kind: "chicken", bonus: 0 },
+    ] as const;
+    expect(gainedText("building", items)).toBe("Found Weapon +3, Chicken");
+    expect(gainedText("defeated", items)).toBe("Looted Weapon +3, Chicken");
+  });
+
+  test("a use is worded with what it restored, in whole and half hit points", () => {
+    expect(itemUseText("Ann", { kind: "heal_minor", healedHalf: 5 })).toBe("Ann used Minor heal (+2.5 HP)");
+    expect(itemUseText("Ann", { kind: "heal_large", healedHalf: 12 })).toBe("Ann used Large heal (+6 HP)");
+    expect(itemUseText("Bob", { kind: "haste", healedHalf: 0 })).toBe("Bob used Haste");
+    expect(itemUseText("Bob", { kind: "heal_minor", healedHalf: 0 })).toBe("Bob used Minor heal");
   });
 });

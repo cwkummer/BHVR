@@ -5,11 +5,18 @@
  * comes from the server's clock (`clockOffsetMs`, corrected by the connection's one-way delay `latencyMs`), so a
  * reconnect lands mid-round with the right time left. The bar ends when a choice made at that moment would still
  * reach the room in time, and the buttons lock then.
+ *
+ * Under the Attack and Flee buttons the player's consumables are listed. One may be used per round, free: a heal works
+ * at once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee
+ * this round without being hit. Both fighters see what was used. Neither fighter sees the other's gear, and an attack
+ * shows only its damage: the dice and totals stay on the server.
  */
 import { useEffect, useRef, useState } from "react";
 import { DUEL_CONFIG } from "shared/duel-config";
-import { effectiveRoundEnd, hpAfterRounds, roundTimeLeft } from "shared/duel-playback";
+import { effectiveRoundEnd, hpNow, roundTimeLeft } from "shared/duel-playback";
+import { CONSUMABLE_KINDS, type ConsumableKind, type Inventory, ITEM_LABELS } from "shared/item-config";
 import type { BattleState, DuelAction, DuelAttack } from "shared/protocol";
+import { itemUseText } from "../screen-text";
 
 type Props = {
   myId: string;
@@ -20,11 +27,14 @@ type Props = {
   /** Estimated one-way delay to the server in ms. */
   latencyMs: number;
   onAction: (action: DuelAction) => void;
+  /** The consumables the player carries. */
+  inventory: Inventory;
+  onUseItem: (kind: ConsumableKind) => void;
 };
 
 const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
 
-export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onAction }: Props) {
+export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onAction, inventory, onUseItem }: Props) {
   const { fighters, rounds, round, roundStartedAt, roundEndsAt } = battle;
   // The bar runs to the last moment a choice can still count; the clock is the server's, as seen one trip late.
   const barEnd = effectiveRoundEnd(roundEndsAt, latencyMs, DUEL_CONFIG.ACTION_GRACE_MS);
@@ -43,26 +53,31 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
     return () => cancelAnimationFrame(frame);
   }, [roundStartedAt, barEnd, clockOffsetMs, latencyMs]);
 
-  const hp = hpAfterRounds(fighters, rounds);
+  const hp = hpNow(fighters, rounds, battle.uses);
   const nameOf = (id: string) => fighters.find((f) => f.id === id)?.username ?? "?";
   const describe = (a: DuelAttack) =>
-    `${nameOf(a.attackerId)} attacks ${nameOf(a.defenderId)}: ${a.attackTotal} vs ${a.defenseTotal}` +
-    (a.damageHalf > 0 ? `, ${half(a.damageHalf)} damage` : ", blocked");
-  const choice: DuelAction = battle.myAction ?? "ATTACK";
+    `${nameOf(a.attackerId)} attacks ${nameOf(a.defenderId)}: ` +
+    (a.damageHalf > 0 ? `${half(a.damageHalf)} damage` : "blocked");
+  // One consumable per round: this round's uses decide what is still allowed and how the round will go for me.
+  const myUse = battle.uses.find((u) => u.playerId === myId);
+  const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
   const secondsLeft = Math.max(0, Math.ceil((left * (barEnd - roundStartedAt)) / 1000));
   // Out of time: a choice made now would arrive too late, so the buttons lock until the next round.
   const locked = left <= 0;
+  const me = fighters.find((f) => f.id === myId);
+  const myHpHalf = Math.max(0, hp[myId] ?? 0);
+  const usable = CONSUMABLE_KINDS.filter((k) => (inventory[k] ?? 0) > 0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rounds.length is the trigger; scroll to the newest entry when one is added
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the lengths are the trigger; scroll to the newest entry when one is added
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [rounds.length]);
+  }, [rounds.length, battle.uses.length]);
 
   const actionButton = (action: DuelAction, label: string, tone: string) => (
     <button
       type="button"
       onClick={() => onAction(action)}
-      disabled={locked}
+      disabled={locked || myUse?.kind === "chicken"}
       aria-pressed={choice === action}
       className={`flex-1 py-2 rounded font-bold text-sm cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 border ${
         choice === action
@@ -139,14 +154,42 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
           {actionButton("ATTACK", "Attack", "bg-rose-400")}
           {actionButton("FLEE", "Flee", "bg-sky-400")}
         </div>
+        {usable.length > 0 && (
+          <fieldset className="mt-2 min-w-0 border-0 p-0">
+            <legend className="sr-only">Items</legend>
+            <div className="flex flex-wrap gap-2">
+              {usable.map((kind) => {
+                const isHeal = kind.startsWith("heal_");
+                const fullHealth = isHeal && me !== undefined && myHpHalf >= me.maxHpHalf;
+                return (
+                  <button
+                    type="button"
+                    key={kind}
+                    onClick={() => onUseItem(kind)}
+                    disabled={locked || myUse !== undefined || fullHealth}
+                    title={ITEM_LABELS[kind].text}
+                    className="px-2 py-1 rounded text-xs border bg-slate-800 text-slate-200 border-slate-600 hover:bg-slate-700 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {ITEM_LABELS[kind].name} ×{inventory[kind]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">One item per round, and it costs nothing else.</p>
+          </fieldset>
+        )}
         <p className="mt-1 text-xs text-slate-400" aria-live="polite">
-          {locked
-            ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
-            : battle.myAction === null
-              ? `No choice yet: you will attack in ${secondsLeft}s.`
-              : battle.myAction === "ATTACK"
-                ? "You will attack this round."
-                : "You will flee at the end of this round (the enemy may still hit you)."}
+          {myUse?.kind === "chicken"
+            ? "You will flee at the end of this round and nothing can hit you."
+            : myUse?.kind === "haste"
+              ? "You will strike first this round."
+              : locked
+                ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
+                : battle.myAction === null
+                  ? `No choice yet: you will attack in ${secondsLeft}s.`
+                  : battle.myAction === "ATTACK"
+                    ? "You will attack this round."
+                    : "You will flee at the end of this round (the enemy may still hit you)."}
         </p>
 
         <div
@@ -154,9 +197,16 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
           aria-live="polite"
           className="mt-3 bg-slate-950 rounded p-3 h-32 overflow-y-auto text-xs space-y-1 font-mono text-slate-300"
         >
-          {rounds.length === 0 && <div className="text-slate-500">Choose Attack or Flee...</div>}
+          {rounds.length === 0 && battle.uses.length === 0 && (
+            <div className="text-slate-500">Choose Attack or Flee...</div>
+          )}
           {rounds.map((r) => (
             <div key={r.round}>
+              {r.uses.map((u) => (
+                <div key={`u${u.playerId}`}>
+                  &gt; R{r.round}: {itemUseText(nameOf(u.playerId), u)}
+                </div>
+              ))}
               {r.attacks.map((a, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: each round's attack list is append-only and never reordered
                 <div key={i}>
@@ -175,6 +225,11 @@ export function BattleModal({ myId, battle, where, clockOffsetMs, latencyMs, onA
                     &gt; R{r.round}: {nameOf(id)} tried to flee but was defeated
                   </div>
                 ))}
+            </div>
+          ))}
+          {battle.uses.map((u) => (
+            <div key={`now${u.playerId}`}>
+              &gt; R{round}: {itemUseText(nameOf(u.playerId), u)}
             </div>
           ))}
           <div ref={logEndRef} />
