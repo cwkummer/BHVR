@@ -23,6 +23,8 @@ type Props = {
 };
 
 const builds = statArrays();
+// With no current build, 4/4/4 is preselected so "Join lobby" works right away.
+const balancedIndex = builds.findIndex((b) => b.attack === 4 && b.defense === 4 && b.stamina === 4);
 const hp = (stamina: number) => DUEL_CONFIG.HP_BASE + DUEL_CONFIG.HP_PER_STAMINA * stamina;
 const dr = (stamina: number) => stamina / DUEL_CONFIG.DR_STAMINA_DIVISOR - DUEL_CONFIG.DR_OFFSET;
 
@@ -32,8 +34,6 @@ export function StatChoiceScreen({ onChoose, onSignOut, onCancel, current, usern
         (b) => b.attack === current.attack && b.defense === current.defense && b.stamina === current.stamina,
       )
     : -1;
-  // With no current build, 4/4/4 is preselected so "Join lobby" works right away.
-  const balancedIndex = builds.findIndex((b) => b.attack === 4 && b.defense === 4 && b.stamina === 4);
   const [selected, setSelected] = useState<number | null>(currentIndex >= 0 ? currentIndex : balancedIndex);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

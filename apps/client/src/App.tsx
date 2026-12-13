@@ -12,6 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { buildingLabel, buildingMapOfSize } from "shared/building-map";
 import type { CoreStats } from "shared/duel-config";
 import { createApiClient, type JoinSuccess, publicApiClient, readApiError } from "./api/client";
+import { AuthExpiredError, RoomUnavailableError } from "./api/errors";
+import { GOOGLE_CLIENT_ID, loadGsi, requestSilentGoogleCredential } from "./auth/google";
 import { buildWatch } from "./build";
 import { BattleModal } from "./components/BattleModal";
 import { BattleResultModal } from "./components/BattleResultModal";
@@ -22,135 +24,22 @@ import { JoinErrorScreen } from "./components/JoinErrorScreen";
 import { LobbyScreen } from "./components/LobbyScreen";
 import { MatchEndScreen } from "./components/MatchEndScreen";
 import { MatchHeader } from "./components/MatchHeader";
+import { MatchLayout } from "./components/MatchLayout";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
 import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
 import { QUEUE_DROPPED_NOTICE, wasDroppedFromQueue } from "./screen-text";
-import { loadSavedSession, SESSION_STORAGE_KEY, sessionTokenSubject } from "./session-token";
+import { loadSavedSession, SESSION_STORAGE_KEY, saveSession, sessionTokenSubject } from "./session-token";
+
+/** The signed-in player's session: only the token, since identity and profile come from the server over the socket. */
+type AuthSession = { token: string };
 
 /** The answer of `/api/join`, with the time it arrived (the lobby countdown is measured from it). */
 type JoinState = JoinSuccess & { receivedAt: number };
 
 /** How often a player waiting in the lobby asks again (the server forgets a silent player after 3 s). */
 const LOBBY_POLL_MS = 1_000;
-
-/**
- * Sentinel error thrown when an authenticated API call receives HTTP 401,
- * allowing callers (such as `useGameRoom` ticket fetches) to distinguish expired sessions
- * from transient network or shard errors and stop background reconnect retries.
- */
-class AuthExpiredError extends Error {
-  constructor(message = "Session expired. Please sign in with Google again.") {
-    super(message);
-    this.name = "AuthExpiredError";
-  }
-}
-
-/**
- * Thrown when `/api/join` no longer leads to the match the socket belongs to (it is over, or the player is out
- * of it), so reconnecting is pointless and the client should show where `/api/join` now sends the player.
- */
-class RoomUnavailableError extends Error {
-  constructor(message = "Room unavailable") {
-    super(message);
-    this.name = "RoomUnavailableError";
-  }
-}
-
-/**
- * Minimal client-side session container. User identity and profile stats remain
- * server-authoritative and arrive over the WebSocket (`SYNC_STATE`).
- */
-type AuthSession = {
-  token: string;
-};
-
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: {
-            client_id: string;
-            callback: (response: { credential?: string }) => void;
-            auto_select?: boolean;
-            cancel_on_tap_outside?: boolean;
-          }) => void;
-          prompt: (
-            onMoment?: (n: {
-              isNotDisplayed: () => boolean;
-              isSkippedMoment: () => boolean;
-              isDismissedMoment: () => boolean;
-            }) => void,
-          ) => void;
-          cancel: () => void;
-          renderButton: (
-            parent: HTMLElement,
-            options: { theme?: "outline" | "filled_blue" | "filled_black"; size?: "large" | "medium" | "small" },
-          ) => void;
-        };
-      };
-    };
-  }
-}
-
-// Public Google OAuth client ID injected at build time by Vite.
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-
-const GSI_SCRIPT_ID = "google-gsi-script";
-// How long to wait for Google to hand back a credential without any user interaction.
-const SILENT_REAUTH_TIMEOUT_MS = 8000;
-
-/** Loads Google Identity Services once; resolves when `window.google.accounts.id` is usable. */
-function loadGsi(): Promise<void> {
-  if (window.google?.accounts?.id) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const existing = document.getElementById(GSI_SCRIPT_ID) as HTMLScriptElement | null;
-    const script = existing ?? document.createElement("script");
-    script.addEventListener("load", () => resolve(), { once: true });
-    script.addEventListener("error", () => reject(new Error("Could not load Google sign-in")), { once: true });
-    if (!existing) {
-      script.id = GSI_SCRIPT_ID;
-      script.src = "https://accounts.google.com/gsi/client";
-      script.async = true;
-      script.defer = true;
-      document.head.appendChild(script);
-    }
-  });
-}
-
-/**
- * Asks Google for a credential without showing a sign-in screen (One Tap with auto-select, which
- * succeeds when the player is still signed in to Google and previously approved this app).
- * Resolves to null if Google shows nothing, the player dismisses it, or it takes too long.
- */
-function requestSilentGoogleCredential(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const gsi = window.google?.accounts?.id;
-    if (!gsi || !GOOGLE_CLIENT_ID) {
-      resolve(null);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      gsi.cancel();
-      resolve(null);
-    }, SILENT_REAUTH_TIMEOUT_MS);
-    const finish = (credential: string | null) => {
-      window.clearTimeout(timer);
-      resolve(credential);
-    };
-    gsi.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      auto_select: true,
-      cancel_on_tap_outside: false,
-      callback: (resp) => finish(resp.credential ?? null),
-    });
-    gsi.prompt((moment) => {
-      if (moment.isNotDisplayed() || moment.isSkippedMoment()) finish(null);
-    });
-  });
-}
 
 /**
  * The whole page: the game's screens, reloading itself when the server was deployed again after this page loaded
@@ -216,6 +105,13 @@ function Screens() {
     setJoinError("Session expired. Please sign in with Google again.");
   }, [clearExpiredSession]);
 
+  /** Makes `token` the current session: kept for the next visit, and read by running requests and connections. */
+  const adoptSession = useCallback((token: string) => {
+    const next = saveSession(localStorage, token);
+    authRef.current = next;
+    setAuth(next);
+  }, []);
+
   /**
    * Tries to renew an expired session without the player doing anything, by asking Google for a
    * credential silently and exchanging it for a new session token. Concurrent callers share one
@@ -236,10 +132,7 @@ function Screens() {
         const { token } = await res.json();
         // Never swap the account of a running game; a different Google account must sign in explicitly.
         if (previousSubject && sessionTokenSubject(token) !== previousSubject) return false;
-        const nextAuth: AuthSession = { token };
-        authRef.current = nextAuth;
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextAuth));
-        setAuth(nextAuth);
+        adoptSession(token);
         return true;
       } catch {
         return false;
@@ -249,7 +142,7 @@ function Screens() {
     });
     refreshInFlightRef.current = attempt;
     return attempt;
-  }, []);
+  }, [adoptSession]);
 
   /**
    * Runs an authenticated request with the current session token. On a 401 it first tries a silent
@@ -279,29 +172,27 @@ function Screens() {
    * Exchanges a Google credential JWT with `/api/auth/google` for a server-signed session token
    * and persists it in `localStorage` so every tab of this browser shares it.
    */
-  const handleGoogleCredential = useCallback(async (idToken: string) => {
-    setJoinError(null);
-    const res = await publicApiClient.api.auth.google.$post({
-      json: { idToken },
-    });
-    if (!res.ok) {
-      throw new Error(await readApiError(res, "Google sign-in failed"));
-    }
-    const data = await res.json();
-    const nextAuth: AuthSession = {
-      token: data.token,
-    };
-    authRef.current = nextAuth;
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(nextAuth));
-    setAuth(nextAuth);
-  }, []);
+  const handleGoogleCredential = useCallback(
+    async (idToken: string) => {
+      setJoinError(null);
+      const res = await publicApiClient.api.auth.google.$post({
+        json: { idToken },
+      });
+      if (!res.ok) {
+        throw new Error(await readApiError(res, "Google sign-in failed"));
+      }
+      adoptSession((await res.json()).token);
+    },
+    [adoptSession],
+  );
 
   /**
    * Lazily loads Google Identity Services (`gsi/client`) when unauthenticated and renders
    * the sign-in button into `googleBtnRef`.
    */
   useEffect(() => {
-    if (auth || !GOOGLE_CLIENT_ID) return;
+    const clientId = GOOGLE_CLIENT_ID;
+    if (auth || !clientId) return;
     let cancelled = false;
 
     loadGsi()
@@ -309,7 +200,7 @@ function Screens() {
         if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
         googleBtnRef.current.innerHTML = "";
         window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
+          client_id: clientId,
           callback: (resp) => {
             if (!resp.credential) {
               setJoinError("Missing Google credential");
@@ -421,7 +312,7 @@ function Screens() {
     [requestJoin],
   );
 
-  // Automatically ask `/api/join` once authenticated, or when the user clicks Retry World Join. A player with no
+  // Automatically ask `/api/join` once authenticated, or when the user presses "Try again". A player with no
   // match is answered `choose_stats`: they pick their stats for the game, then join the lobby with them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: retryNonce is not read inside; changing it is how Retry re-runs the join
   useEffect(() => {
@@ -598,15 +489,9 @@ function Screens() {
 
   // The player's game is over: the match ended (from the socket, or found on join after a reload) ...
   const finalResults = gameOver ?? (joined?.status === "results" ? joined.results : null);
-  if ((finalResults || eliminated) && (myUserId ?? lastSelfId)) {
-    return (
-      <MatchEndScreen
-        myId={(myUserId ?? lastSelfId)!}
-        results={finalResults}
-        eliminated={eliminated}
-        onBack={leaveMatch}
-      />
-    );
+  const myId = myUserId ?? lastSelfId;
+  if ((finalResults || eliminated) && myId) {
+    return <MatchEndScreen myId={myId} results={finalResults} eliminated={eliminated} onBack={leaveMatch} />;
   }
 
   // Waiting in the lobby queue for enough players.
@@ -644,7 +529,7 @@ function Screens() {
   }
 
   return (
-    <main className="w-full h-dvh overflow-y-auto bg-slate-950 text-white select-none p-4 flex flex-col lg:flex-row items-center lg:items-stretch gap-4">
+    <MatchLayout>
       {/* The player's health, gear and items, the match clock, the rules and recent kills */}
       <MatchHeader
         self={self}
@@ -696,6 +581,6 @@ function Screens() {
       {!battle && battleResult && lastSelfId && (
         <BattleResultModal myId={lastSelfId} result={battleResult} onClose={dismissBattleResult} />
       )}
-    </main>
+    </MatchLayout>
   );
 }

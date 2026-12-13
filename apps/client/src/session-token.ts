@@ -33,3 +33,10 @@ export function loadSavedSession(storage: Pick<Storage, "getItem" | "removeItem"
   storage.removeItem(SESSION_STORAGE_KEY);
   return null;
 }
+
+/** Keeps a new session in `storage` (browser-wide, see `SESSION_STORAGE_KEY`) and returns it. */
+export function saveSession(storage: Pick<Storage, "setItem">, token: string): { token: string } {
+  const session = { token };
+  storage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  return session;
+}

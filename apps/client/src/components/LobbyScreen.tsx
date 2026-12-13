@@ -2,9 +2,10 @@
  * Waiting room shown while the player is queued for a game. The server starts a match when enough players
  * have queued and a countdown has run out; this screen only displays that and the parent keeps polling.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { CoreStats } from "shared/duel-config";
 import type { LobbyStatus } from "shared/protocol";
+import { useNow } from "../hooks/useNow";
 
 type Props = {
   lobby: LobbyStatus;
@@ -20,7 +21,7 @@ type Props = {
 };
 
 export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild, onLeave }: Props) {
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNow(250);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,10 +36,6 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
       setLeaving(false);
     }
   };
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
 
   // `startsAt` is on the server's clock: compare it with how far the server's clock had got when this arrived.
   const secondsLeft =

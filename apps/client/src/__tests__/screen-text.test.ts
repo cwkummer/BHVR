@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   clockText,
   connectionStatusText,
+  duelHintText,
+  halfText,
+  hpBarColor,
   isLowOnTime,
   itemText,
   itemUseText,
@@ -87,5 +90,41 @@ describe("timeOfDayText", () => {
     expect(timeOfDayText(new Date(2026, 0, 1, 9, 5, 7).getTime())).toBe("09:05:07");
     expect(timeOfDayText(new Date(2026, 0, 1, 23, 59, 59).getTime())).toBe("23:59:59");
     expect(timeOfDayText(new Date(2026, 0, 1, 0, 0, 0).getTime())).toBe("00:00:00");
+  });
+});
+
+describe("halfText", () => {
+  test("shows a decimal only for an odd number of half-points", () => {
+    expect(halfText(6)).toBe("3");
+    expect(halfText(5)).toBe("2.5");
+    expect(halfText(0)).toBe("0");
+  });
+});
+
+describe("hpBarColor", () => {
+  test("is green above half, amber above a quarter, then red", () => {
+    expect(hpBarColor(100)).toBe("bg-emerald-500");
+    expect(hpBarColor(51)).toBe("bg-emerald-500");
+    expect(hpBarColor(50)).toBe("bg-amber-400");
+    expect(hpBarColor(26)).toBe("bg-amber-400");
+    expect(hpBarColor(25)).toBe("bg-rose-500");
+    expect(hpBarColor(0)).toBe("bg-rose-500");
+  });
+});
+
+describe("duelHintText", () => {
+  const base = { over: false, usedItem: null, locked: false, myAction: null, secondsLeft: 2 } as const;
+  test("says how the round will go in each state", () => {
+    expect(duelHintText({ ...base, over: true })).toBe("The duel is over. Exit when you are ready.");
+    expect(duelHintText({ ...base, usedItem: "chicken" })).toContain("flee at the end of this round and nothing");
+    expect(duelHintText({ ...base, usedItem: "haste" })).toBe("You will strike first this round.");
+    expect(duelHintText({ ...base, locked: true })).toBe("Locked in: you will attack this round.");
+    expect(duelHintText({ ...base, locked: true, myAction: "FLEE" })).toBe("Locked in: you will flee this round.");
+    expect(duelHintText(base)).toBe("No choice yet: you will attack in 2s.");
+    expect(duelHintText({ ...base, myAction: "ATTACK" })).toBe("You will attack this round.");
+    expect(duelHintText({ ...base, myAction: "FLEE" })).toContain("the enemy may still hit you");
+  });
+  test("a consumable that is neither haste nor chicken leaves the choice as it was", () => {
+    expect(duelHintText({ ...base, usedItem: "other", myAction: "ATTACK" })).toBe("You will attack this round.");
   });
 });

@@ -1,9 +1,10 @@
 /**
- * The time left in the match (the number alone: its label is for screen readers), counting down to its limit (`MatchInfo.endsAt`, on the server's clock, so `clockOffsetMs`
- * puts it on this page's). It turns red for the last two minutes. When it reaches 0:00 the match ends as soon as the duels
- * still being played are over.
+ * The time left in the match (the number alone: its label is for screen readers), counting down to its limit
+ * (`MatchInfo.endsAt`, on the server's clock, so `clockOffsetMs` puts it on this page's). It turns red for the last two
+ * minutes. When it reaches 0:00 the match ends as soon as the duels still being played are over.
  */
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useNow } from "../hooks/useNow";
 import { clockText, isLowOnTime } from "../screen-text";
 
 type Props = {
@@ -18,11 +19,7 @@ type Props = {
 };
 
 export function MatchTimer({ endsAt, clockOffsetMs, compact = false, className = "", children }: Props) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, []);
+  const now = useNow(250);
   const left = endsAt - (now + clockOffsetMs);
   const low = isLowOnTime(left);
   return (

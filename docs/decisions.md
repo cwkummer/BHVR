@@ -433,3 +433,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `bun run screens` renders the client's screens with sample states and saves desktop and phone screenshots to `apps/client/.screens/` (git-ignored). Layout changes are reviewed from those pictures before they are built into the game.
 - **Why:** looking at a screen used to mean playing a match on dev; the script shows any state (an 81-building map, a won duel) in seconds.
 - **Where:** `apps/client/scripts/screens.tsx`, `package.json` (`screens`), `docs/client.md`.
+
+### Client code review: shared pieces instead of copies
+
+- **Date:** 2026-12-13.
+- **Decision:** a quality pass on `apps/client` with no change to what the player sees or does. The focus-and-Escape code of three dialogs became `useDialogFocus`, the two ticking clocks `useNow`, the reconnect wait `scheduleReconnect` (inside `useGameRoom`), saving a session `saveSession`. Half-point text, the health bar colour and the duel hint line moved to `screen-text.ts` (`halfText`, `hpBarColor`, `duelHintText`) and are unit tested. Google sign-in code left `App.tsx` for `auth/google.ts`, the two error classes for `api/errors.ts`, and the match screen's frame became `MatchLayout`, used by `App` and the screenshot script. Unused exports (`GoogleAuthSuccess`, the `AppType` re-export) and stale comments were removed.
+- **Why:** the same code was written two or three times, so a fix to one copy could miss the others, and `App.tsx` held more than the shell.
+- **Where:** `apps/client/src/` (`hooks/`, `auth/`, `api/`, `components/`, `screen-text.ts`, `session-token.ts`, `App.tsx`), `apps/client/scripts/screens.tsx`, `docs/client.md`, `README.md`.

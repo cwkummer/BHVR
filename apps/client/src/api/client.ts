@@ -7,12 +7,10 @@ import { hc, type InferResponseType } from "hono/client";
 import type { AppType } from "../../../server/src/index";
 import { buildWatch } from "../build";
 
-export type { AppType };
-
 /**
  * Creates a Hono RPC client targeting the same origin ("/").
  * When `authToken` is provided, attaches a `Bearer` Authorization header to every request
- * so session-authenticated endpoints (/api/join, /api/lobby/leave, /api/match/leave) can verify identity.
+ * so session-authenticated endpoints (/api/join, /api/username, /api/lobby/leave, /api/match/leave) can verify identity.
  */
 export function createApiClient(authToken?: string) {
   return hc<AppType>("/", {
@@ -31,8 +29,7 @@ export function createApiClient(authToken?: string) {
  */
 export const publicApiClient = createApiClient();
 
-// Inferred 200 OK response types derived directly from the server route definitions.
-export type GoogleAuthSuccess = InferResponseType<typeof publicApiClient.api.auth.google.$post, 200>;
+// Inferred 200 OK response type derived directly from the server route definition.
 /** What `/api/join` answers: the player's match (with a ticket), the results of a finished match, or the lobby. */
 export type JoinSuccess = InferResponseType<typeof publicApiClient.api.join.$post, 200>;
 

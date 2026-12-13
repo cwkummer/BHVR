@@ -4,11 +4,12 @@
  */
 import { useState } from "react";
 import type { MatchResults } from "shared/protocol";
+import type { Elimination } from "../hooks/useGameRoom";
 
 type Props = {
   myId: string;
   results: MatchResults | null;
-  eliminated: { place: number; playersTotal: number } | null;
+  eliminated: Elimination | null;
   /** Leaves the match for the lobby; rejects with a readable message if that fails. */
   onBack: () => Promise<void>;
 };

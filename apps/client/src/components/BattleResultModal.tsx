@@ -2,7 +2,7 @@
  * Result screen shown after a duel ends: a victory, a defeat, or a flee, and the final log line.
  * Stays up until the player dismisses it, so the outcome is never missed. There are no rewards.
  */
-import { useEffect, useRef } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import type { BattleResult } from "../hooks/useGameRoom";
 
 type Props = {
@@ -29,17 +29,8 @@ export function describeBattleResult(
 export function BattleResultModal({ myId, result, onClose }: Props) {
   const opponentName = result.opponentName ?? "your opponent";
   const { title, subtitle, tone } = describeBattleResult(result, myId, opponentName);
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-
-  // Move focus into the dialog so keyboard players can dismiss it with Enter or Space, and Escape closes it.
-  useEffect(() => {
-    buttonRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Focus the button so keyboard players can dismiss the dialog with Enter or Space; Escape closes it too.
+  const buttonRef = useDialogFocus(onClose);
 
   const border =
     tone === "good" ? "border-emerald-400/60" : tone === "bad" ? "border-rose-400/50" : "border-sky-400/50";

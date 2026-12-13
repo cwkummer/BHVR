@@ -6,11 +6,12 @@
  * problem shows as a line of its own (with "Play in this tab" when another tab took the match over); a good connection
  * shows nothing.
  */
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CONSUMABLE_KINDS, type ConsumableKind, ITEM_LABELS } from "shared/item-config";
 import type { MatchInfo, SelfState } from "shared/protocol";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import type { Announcement } from "../hooks/useGameRoom";
-import { connectionStatusText, timeOfDayText, wholeHp } from "../screen-text";
+import { connectionStatusText, hpBarColor, timeOfDayText, wholeHp } from "../screen-text";
 import { MatchTimer } from "./MatchTimer";
 
 type Props = {
@@ -80,7 +81,7 @@ export function MatchHeader({
             aria-label="Your health"
           >
             <div
-              className={`h-full w-[var(--pct)] transition-all duration-300 ${pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-400" : "bg-rose-500"}`}
+              className={`h-full w-[var(--pct)] transition-all duration-300 ${hpBarColor(pct)}`}
               style={{ "--pct": `${pct}%` } as React.CSSProperties}
             />
           </div>
@@ -186,15 +187,7 @@ export function MatchHeader({
 
 /** The rules, over the match screen, until closed (the button or Escape). */
 export function RulesDialog({ onClose }: { onClose: () => void }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const closeRef = useDialogFocus(onClose);
   return (
     <div className="fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
       <div

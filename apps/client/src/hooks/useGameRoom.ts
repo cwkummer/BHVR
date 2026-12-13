@@ -29,6 +29,7 @@ import {
   type ServerMessage,
   type Trip,
 } from "shared/protocol";
+import { AUTH_EXPIRED_ERROR, ROOM_UNAVAILABLE_ERROR } from "../api/errors";
 import { buildWatch } from "../build";
 
 /** One line of the kill feed: who killed whom, and when this page heard of it (epoch ms, this page's clock). */
@@ -111,12 +112,8 @@ export function useGameRoom(
   selfIdRef.current = selfId;
   // biome-ignore lint/correctness/useExhaustiveDependencies: reconnectNonce is not read inside; bumping it forces a fresh connection
   useEffect(() => {
-    if (!fetchWsTicket || !roomId) {
-      setSynced(false);
-      return;
-    }
-
     setSynced(false);
+    if (!fetchWsTicket || !roomId) return;
 
     // The initial ticket is for the first connection of each run of this effect; later ones mint their own.
     let initialTicketUsed = false;
@@ -130,6 +127,14 @@ export function useGameRoom(
     let reconnectAttempt = 0;
     let openedOnce = false;
     let failedBeforeOpen = 0;
+
+    /** Tries `connect` again after an exponentially growing wait (capped), with jitter so clients do not retry in step. */
+    const scheduleReconnect = () => {
+      const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** reconnectAttempt);
+      const jitter = Math.floor(Math.random() * 400);
+      reconnectAttempt += 1;
+      reconnectTimer = setTimeout(() => void connect(), expDelay + jitter);
+    };
 
     /**
      * Acquires a WebSocket ticket (using `initialWsTicket` once for this `roomId`, then minting
@@ -146,18 +151,13 @@ export function useGameRoom(
           ticket = await fetchWsTicket(roomId);
         } catch (err) {
           // Do not retry if the session token itself is expired/invalid.
-          if (err instanceof Error && err.name === "AuthExpiredError") return;
+          if (err instanceof Error && err.name === AUTH_EXPIRED_ERROR) return;
           // The server cannot take us back into this room: re-matchmake instead of retrying it.
-          if (err instanceof Error && err.name === "RoomUnavailableError" && onShardUnavailableRef.current) {
+          if (err instanceof Error && err.name === ROOM_UNAVAILABLE_ERROR && onShardUnavailableRef.current) {
             onShardUnavailableRef.current();
             return;
           }
-          if (!isUnmounted) {
-            const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** reconnectAttempt);
-            const jitter = Math.floor(Math.random() * 400);
-            reconnectAttempt += 1;
-            reconnectTimer = setTimeout(() => void connect(), expDelay + jitter);
-          }
+          if (!isUnmounted) scheduleReconnect();
           return;
         }
       }
@@ -368,10 +368,7 @@ export function useGameRoom(
           }
         }
 
-        const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** reconnectAttempt);
-        const jitter = Math.floor(Math.random() * 400);
-        reconnectAttempt += 1;
-        reconnectTimer = setTimeout(() => void connect(), expDelay + jitter);
+        scheduleReconnect();
       };
       ws.onclose = (event) => handleClosed(event.code);
     };

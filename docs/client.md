@@ -6,18 +6,22 @@ There is no canvas and no game loop on the client: the map and the duel are ordi
 
 ## Files
 
-| File                        | What it does                                                                                                                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/main.tsx`              | Mounts `App`.                                                                                                                                                                                    |
-| `src/App.tsx`               | The shell: Google sign-in, the saved session, `/api/join` and lobby polling, and which screen to show.                                                                                           |
-| `src/api/client.ts`         | The typed Hono RPC client (`createApiClient`, `publicApiClient`) and `readApiError`. It is typed from the server's `AppType`, so an API change that breaks the client fails `bun run typecheck`. |
-| `src/session-token.ts`      | Loads the saved session from `localStorage` and reads a token's subject.                                                                                                                         |
-| `src/screen-text.ts`        | The wording decisions the screens share (connection status, HP, item names, the kill feed's times, the "dropped from the queue" notice), kept apart so they are unit tested.                     |
-| `src/hooks/useGameRoom.ts`  | The match's WebSocket: tickets, reconnecting, ping, and the state the screens show.                                                                                                              |
-| `src/hooks/useLobbyPoll.ts` | Repeats the lobby poll, and polls at once when a hidden tab becomes visible.                                                                                                                     |
-| `src/components/`           | The screens (below).                                                                                                                                                                             |
-| `scripts/screens.tsx`       | Renders the screens with sample states and saves screenshots (`bun run screens`; see "Looking at a screen" below).                                                                               |
-| `public/_headers`           | Security headers for the static files, including the Content-Security-Policy.                                                                                                                    |
+| File                          | What it does                                                                                                                                                                                                                |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/main.tsx`                | Mounts `App`.                                                                                                                                                                                                               |
+| `src/App.tsx`                 | The shell: the saved session, `/api/join` and lobby polling, and which screen to show.                                                                                                                                      |
+| `src/auth/google.ts`          | Google Identity Services: loads its script and asks for a credential without a sign-in screen (used to renew an expired session).                                                                                           |
+| `src/api/errors.ts`           | `AuthExpiredError` and `RoomUnavailableError`, which tell `useGameRoom` to stop reconnecting; the hook matches them by `name`.                                                                                              |
+| `src/api/client.ts`           | The typed Hono RPC client (`createApiClient`, `publicApiClient`) and `readApiError`. It is typed from the server's `AppType`, so an API change that breaks the client fails `bun run typecheck`.                            |
+| `src/session-token.ts`        | Loads and saves the session in `localStorage` and reads a token's subject.                                                                                                                                                  |
+| `src/screen-text.ts`          | The wording decisions the screens share (connection status, HP and its bar colour, half-points, the duel hint, item names, the kill feed's times, the "dropped from the queue" notice), kept apart so they are unit tested. |
+| `src/hooks/useGameRoom.ts`    | The match's WebSocket: tickets, reconnecting, ping, and the state the screens show.                                                                                                                                         |
+| `src/hooks/useLobbyPoll.ts`   | Repeats the lobby poll, and polls at once when a hidden tab becomes visible.                                                                                                                                                |
+| `src/hooks/useDialogFocus.ts` | Focuses a dialog's button when it opens and closes it on Escape (the rules, finds and duel result dialogs).                                                                                                                 |
+| `src/hooks/useNow.ts`         | The current time, refreshed on an interval, for countdowns (the lobby and the match timer).                                                                                                                                 |
+| `src/components/`             | The screens (below).                                                                                                                                                                                                        |
+| `scripts/screens.tsx`         | Renders the screens with sample states and saves screenshots (`bun run screens`; see "Looking at a screen" below).                                                                                                          |
+| `public/_headers`             | Security headers for the static files, including the Content-Security-Policy.                                                                                                                                               |
 
 ## Which screen is shown
 
@@ -100,7 +104,7 @@ The client's tests are in `src/__tests__` and run with `bun run test` from the r
 | `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings, the kill feed and the find popup.                                                                                       |
 | `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                                                                                           |
 | `screen-text.test.ts`      | The shared wording.                                                                                                                                                                   |
-| `session-token.test.ts`    | Reading the saved session.                                                                                                                                                            |
+| `session-token.test.ts`    | Reading and saving the session.                                                                                                                                                       |
 | `security-headers.test.ts` | The `_headers` file and its Content-Security-Policy.                                                                                                                                  |
 
 `App` itself has no automated test; its decisions live in the tested pieces above, and the whole is checked by hand and by browser smoke runs.

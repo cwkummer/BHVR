@@ -21,6 +21,7 @@ import { BattleModal } from "../src/components/BattleModal";
 import { BuildingMap } from "../src/components/BuildingMap";
 import { FoundPopup } from "../src/components/FoundPopup";
 import { MatchHeader, RulesDialog } from "../src/components/MatchHeader";
+import { MatchLayout } from "../src/components/MatchLayout";
 
 const CLIENT = join(import.meta.dir, "..");
 const OUT = join(CLIENT, ".screens");
@@ -58,7 +59,7 @@ const manyKills = [
 ].map((text, i) => kill(i + 1, 300 - i * 40, text));
 const trips = [{ playerId: "bob", username: "Bob", from: 3, to: 4, departedAt: now - 2000, arrivesAt: now + 3000 }];
 
-/** The match screen as `App` lays it out: the header, then the map, with anything shown over them. */
+/** The match screen as `App` lays it out (`MatchLayout`): the header, then the map, with anything shown over them. */
 function matchScreen(
   s: SelfState,
   opts: {
@@ -72,7 +73,7 @@ function matchScreen(
   } = {},
 ) {
   return (
-    <main className="w-full h-dvh overflow-y-auto bg-slate-950 text-white select-none p-4 flex flex-col lg:flex-row items-center lg:items-stretch gap-4">
+    <MatchLayout>
       <MatchHeader
         self={s}
         matchInfo={match(opts.minutesLeft ?? 12.7)}
@@ -93,7 +94,7 @@ function matchScreen(
         onTravel={() => {}}
       />
       {opts.over}
-    </main>
+    </MatchLayout>
   );
 }
 

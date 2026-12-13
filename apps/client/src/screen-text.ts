@@ -25,11 +25,38 @@ export function itemText(item: GainedItem): string {
   return ITEM_LABELS[item.kind].name;
 }
 
+/** Half-points as points, with a decimal only for an odd number: 5 gives "2.5", 6 gives "3". */
+export const halfText = (n: number): string => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
+
 /** What a consumable used in a duel did, for the duel log: "Ann used Minor heal (+2.5 HP)". */
 export function itemUseText(name: string, use: { kind: keyof typeof ITEM_LABELS; healedHalf: number }): string {
-  const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
   const label = ITEM_LABELS[use.kind].name;
-  return use.healedHalf > 0 ? `${name} used ${label} (+${half(use.healedHalf)} HP)` : `${name} used ${label}`;
+  return use.healedHalf > 0 ? `${name} used ${label} (+${halfText(use.healedHalf)} HP)` : `${name} used ${label}`;
+}
+
+/** The fill colour of a health bar (a Tailwind class) for the share of health left, 0 to 100. */
+export const hpBarColor = (pct: number): string =>
+  pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-400" : "bg-rose-500";
+
+/**
+ * The line under the duel buttons saying how the round will go for the player: `usedItem` is the consumable they
+ * used this round (if any), `locked` whether it is too late to choose, and `myAction` what they picked (null: nothing,
+ * which counts as Attack).
+ */
+export function duelHintText(state: {
+  over: boolean;
+  usedItem: "chicken" | "haste" | "other" | null;
+  locked: boolean;
+  myAction: "ATTACK" | "FLEE" | null;
+  secondsLeft: number;
+}): string {
+  if (state.over) return "The duel is over. Exit when you are ready.";
+  if (state.usedItem === "chicken") return "You will flee at the end of this round and nothing can hit you.";
+  if (state.usedItem === "haste") return "You will strike first this round.";
+  if (state.locked) return `Locked in: you will ${state.myAction === "FLEE" ? "flee" : "attack"} this round.`;
+  if (state.myAction === null) return `No choice yet: you will attack in ${state.secondsLeft}s.`;
+  if (state.myAction === "ATTACK") return "You will attack this round.";
+  return "You will flee at the end of this round (the enemy may still hit you).";
 }
 
 /** The last stretch of a match, in which its clock is shown in red. */

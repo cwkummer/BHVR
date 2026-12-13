@@ -258,7 +258,9 @@ breaking API change fails `bun run typecheck`. The WebSocket protocol is typed i
 ```
 apps/
   client/                    React frontend (Vite)
-    src/App.tsx              sign-in, silent re-auth, join and lobby polling, screens (see docs/client.md)
+    src/App.tsx              session, silent re-auth, join and lobby polling, screens (see docs/client.md)
+    src/auth/google.ts       Google Identity Services loading and silent credential
+    src/api/errors.ts        errors that stop the socket reconnecting
     src/api/client.ts        typed Hono RPC client
     src/hooks/useGameRoom.ts WebSocket connection, reconnect, message handling
     src/hooks/useLobbyPoll.ts the lobby poll loop

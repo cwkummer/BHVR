@@ -25,7 +25,7 @@ import { effectiveRoundEnd, hpNow, roundTimeLeft } from "shared/duel-playback";
 import { CONSUMABLE_KINDS, type ConsumableKind, type Inventory, ITEM_LABELS } from "shared/item-config";
 import type { BattleState, DuelAction, DuelAttack } from "shared/protocol";
 import type { DuelOver } from "../hooks/useGameRoom";
-import { itemText, itemUseText, wholeHp } from "../screen-text";
+import { duelHintText, halfText, hpBarColor, itemText, itemUseText, wholeHp } from "../screen-text";
 import { MatchTimer } from "./MatchTimer";
 
 type Props = {
@@ -47,8 +47,6 @@ type Props = {
   /** The player chooses to leave the finished duel. */
   onExit?: () => void;
 };
-
-const half = (n: number) => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
 
 export function BattleModal({
   myId,
@@ -84,7 +82,7 @@ export function BattleModal({
   const hp = hpNow(fighters, rounds, battle.uses);
   const nameOf = (id: string) => fighters.find((f) => f.id === id)?.username ?? "?";
   const describe = (a: DuelAttack) =>
-    `${nameOf(a.attackerId)} hits ${nameOf(a.defenderId)} for ${half(a.damageHalf)} damage.`;
+    `${nameOf(a.attackerId)} hits ${nameOf(a.defenderId)} for ${halfText(a.damageHalf)} damage.`;
   // One consumable per round: this round's uses decide what is still allowed and how the round will go for me.
   const myUse = battle.uses.find((u) => u.playerId === myId);
   const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
@@ -134,7 +132,7 @@ export function BattleModal({
           aria-label={`${f.username} health`}
         >
           <div
-            className={`w-[var(--pct)] sm:h-[var(--pct)] sm:w-full transition-all duration-300 ${pct > 50 ? "bg-emerald-500" : pct > 25 ? "bg-amber-400" : "bg-rose-500"}`}
+            className={`w-[var(--pct)] sm:h-[var(--pct)] sm:w-full transition-all duration-300 ${hpBarColor(pct)}`}
             style={{ "--pct": `${pct}%` } as React.CSSProperties}
           />
         </div>
@@ -255,19 +253,13 @@ export function BattleModal({
             )}
 
             <p className="text-sm text-slate-400" aria-live="polite">
-              {over
-                ? "The duel is over. Exit when you are ready."
-                : myUse?.kind === "chicken"
-                  ? "You will flee at the end of this round and nothing can hit you."
-                  : myUse?.kind === "haste"
-                    ? "You will strike first this round."
-                    : locked
-                      ? `Locked in: you will ${choice === "FLEE" ? "flee" : "attack"} this round.`
-                      : battle.myAction === null
-                        ? `No choice yet: you will attack in ${secondsLeft}s.`
-                        : battle.myAction === "ATTACK"
-                          ? "You will attack this round."
-                          : "You will flee at the end of this round (the enemy may still hit you)."}
+              {duelHintText({
+                over: over !== null,
+                usedItem: myUse ? (myUse.kind === "chicken" || myUse.kind === "haste" ? myUse.kind : "other") : null,
+                locked,
+                myAction: battle.myAction,
+                secondsLeft,
+              })}
             </p>
 
             <div

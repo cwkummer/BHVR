@@ -2,22 +2,14 @@
  * What the player picked up on arriving in a building, over the match screen until they press Exit (or Escape).
  * Pickups made while it is open are added to it. Loot won in a duel is shown on the duel screen instead.
  */
-import { useEffect, useRef } from "react";
 import type { GainedItem } from "shared/protocol";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import { itemText } from "../screen-text";
 
 type Props = { items: readonly GainedItem[]; onExit: () => void };
 
 export function FoundPopup({ items, onExit }: Props) {
-  const exitRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    exitRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onExit();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onExit]);
+  const exitRef = useDialogFocus(onExit);
   return (
     <div className="fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
       <div

@@ -3,7 +3,7 @@
  * cover every shape of token the client could be holding, including damaged ones.
  */
 import { describe, expect, test } from "bun:test";
-import { loadSavedSession, SESSION_STORAGE_KEY, sessionTokenSubject } from "../session-token";
+import { loadSavedSession, SESSION_STORAGE_KEY, saveSession, sessionTokenSubject } from "../session-token";
 
 /** Builds an unsigned token-shaped string: three dot-separated base64url parts, the middle one being the payload. */
 function tokenWith(payload: unknown): string {
@@ -75,5 +75,19 @@ describe("loadSavedSession", () => {
       expect(loadSavedSession(storage)).toBeNull();
       expect(storage.removed).toEqual([SESSION_STORAGE_KEY]);
     }
+  });
+});
+
+describe("saveSession", () => {
+  test("stores the token where loadSavedSession finds it, and returns the session", () => {
+    const items = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => items.get(k) ?? null,
+      setItem: (k: string, v: string) => void items.set(k, v),
+      removeItem: (k: string) => void items.delete(k),
+    };
+    const token = tokenWith({ sub: "user-9" });
+    expect(saveSession(storage, token)).toEqual({ token });
+    expect(loadSavedSession(storage)).toEqual({ token });
   });
 });
