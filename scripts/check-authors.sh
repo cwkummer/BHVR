@@ -16,7 +16,9 @@ if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
 fi
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
-bad=$(git log --format='%h %ae %ce' "$range" | while read -r sha author committer; do
+# The log is read first, so a range git cannot resolve fails here instead of looking like a clean history.
+log=$(git log --format='%h %ae %ce' "$range") || { echo "Could not read the commits in $range." >&2; exit 2; }
+bad=$(printf '%s\n' "$log" | while read -r sha author committer; do
   for entry in "author $author" "committer $committer"; do
     role=${entry%% *}
     email=$(lower "${entry#* }")

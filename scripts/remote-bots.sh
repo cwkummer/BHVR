@@ -32,8 +32,15 @@ case "${1:-}" in
     count="${2:?usage: sh scripts/remote-bots.sh seed <count>}"
     case "$count" in '' | *[!0-9]*) echo "count must be a number" >&2; exit 2 ;; esac
     [ "$count" -ge 1 ] && [ "$count" -le 2000 ] || { echo "count must be 1 to 2000" >&2; exit 2; }
-    values=$(awk -v n="$count" 'BEGIN { for (i = 0; i < n; i++) printf "%s(\x27loadbot%d\x27,\x27sub-loadbot%d\x27,\x27loadbot%d@example.test\x27,\x27Loadbot%d\x27)", (i ? "," : ""), i, i, i, i }')
-    d1 "INSERT OR IGNORE INTO users (id, google_sub, email, username) VALUES $values; UPDATE users SET match_id = NULL WHERE id LIKE 'loadbot%';"
+    # One INSERT per 500 bots: D1 refuses a single statement over 100 KB, which 2000 bots in one would pass.
+    inserts=$(awk -v n="$count" 'BEGIN {
+      for (i = 0; i < n; i++) {
+        if (i % 500 == 0) printf "%sINSERT OR IGNORE INTO users (id, google_sub, email, username) VALUES ", (i ? ";" : "")
+        printf "%s(\x27loadbot%d\x27,\x27sub-loadbot%d\x27,\x27loadbot%d@example.test\x27,\x27Loadbot%d\x27)", (i % 500 ? "," : ""), i, i, i, i
+      }
+      printf ";"
+    }')
+    d1 "$inserts UPDATE users SET match_id = NULL WHERE id LIKE 'loadbot%';"
     ;;
   status)
     d1 "SELECT COUNT(*) AS bots, SUM(match_id IS NOT NULL) AS in_a_match FROM users WHERE id LIKE 'loadbot%'; SELECT status, COUNT(*) AS matches FROM matches WHERE created_at > (strftime('%s','now') - 86400) * 1000 GROUP BY status;"

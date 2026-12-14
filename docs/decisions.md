@@ -547,3 +547,12 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** the schemas, the D1 migration (0000) and the Durable Object migrations (0000 to 0005) agree: `drizzle-kit generate` reports no schema changes for either database, and the journal lists every file. One fault was fixed: `bun run db:generate` failed from the repository root ("No schema files found"), because the config files' paths are relative to `apps/server`. The script now changes into `apps/server` first, as the other `db:*` scripts do.
 - **Why:** the README tells people to run it after changing a schema, and it could not run as written, so a schema change would have been hand-edited or skipped. The `WITHOUT ROWID` risk is still guarded by the migrations test in `config.test.ts`.
 - **Where:** `package.json`.
+
+### Scripts review: three small faults fixed
+
+- **Decision:** the shell scripts in `scripts/` and `apps/server/scripts/`, and the balance scripts, were read and the balance scripts run. Three faults were fixed:
+  - `check-authors.sh` printed "All commits ... use allowed author and committer emails" and exited 0 when the range could not be resolved (a mistyped branch, a missing remote ref), because the failing `git log` sat on the left of a pipe. It now reads the log first and exits 2 with a message. CI checks all of `HEAD`, so it was not affected, but the pre-push check in `docs/contributing.md` uses a range.
+  - `remote-bots.sh seed` sent every bot in one `INSERT`. D1 refuses a statement over 100 KB, which 2000 bots (the script's own limit) would exceed (about 145 KB). It now sends one `INSERT` per 500 bots (about 35 KB each). Not run against the remote dev database; the generated statements were measured locally.
+  - `duel-balance.ts --seed abc` was accepted and ran with a meaningless seed; it now fails like a bad `--duels`.
+- **Not changed:** `balance:duel` takes about 14 s in the cloud container; the docs say "under 10 seconds", which holds on a faster machine. `scripts/cf-analytics.sh` does not notice a failed D1 lookup until the GraphQL request fails, with a less clear message. The integration runner's slowest-first list is a hand-kept guess. None of them gives a wrong result.
+- **Where:** `scripts/check-authors.sh`, `scripts/remote-bots.sh`, `apps/server/scripts/duel-balance.ts`.

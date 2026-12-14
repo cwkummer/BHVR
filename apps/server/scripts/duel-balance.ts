@@ -36,6 +36,7 @@ function parseArgs(argv: string[]): Options {
     else throw new Error(`Unknown argument ${arg}`);
   }
   if (!Number.isInteger(opts.duels) || opts.duels < 1) throw new Error("--duels must be a positive whole number");
+  if (!Number.isInteger(opts.seed)) throw new Error("--seed must be a whole number");
   return opts;
 }
 
