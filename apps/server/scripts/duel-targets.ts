@@ -12,7 +12,7 @@
  *    the default run gives the same result every time.
  *
  * Exact values with the current rules, for reference: field win rate 47.26% (A5/D4/S3) to 52.74%
- * (A4/D3/S5), 50.01% for A4/D4/S4; average 5.78 rounds; shortest pairing 3.94 rounds, longest 8.40; one
+ * (A4/D3/S5), 50.01% for A4/D4/S4; average 5.78 rounds; shortest pairing 3.94 rounds, longest 8.39; one
  * less weapon 38.85%; one less armor 39.60%.
  */
 import { DUEL_CONFIG } from "../src/duel/config";

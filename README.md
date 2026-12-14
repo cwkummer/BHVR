@@ -431,7 +431,7 @@ targets in `apps/server/scripts/duel-targets.ts`:
 | Command                      | What it does                                                                                                       | Time             |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------- |
 | `bun run balance:duel:exact` | Exact probabilities, no sampling noise, plus the spec's gear-gap and weapon − armor tables. Use this while tuning. | under a second   |
-| `bun run balance:duel`       | Simulates 10,000 duels per pairing with the real engine (`--duels`, `--seed`, `--verbose`)                         | under 10 seconds |
+| `bun run balance:duel`       | Simulates 10,000 duels per pairing with the real engine (`--duels`, `--seed`, `--verbose`)                         | 10 to 15 seconds |
 
 Both exit with code 1 if a metric misses its target. Each has its own bands in `duel-targets.ts`: the exact
 check is strict (close to the combat spec's figures, which it reproduces), and the simulation's bands are

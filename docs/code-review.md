@@ -52,7 +52,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | --- | ---------------------------------------- | ----- | ----------- | ------------- |
 | 1   | Shared types and rules                   | 1,071 | Done        | 9f6e584       |
 | 2   | Duel rules                               | 1,117 | Done        | (this commit) |
-| 3   | Duel balance tools                       | 512   | Not started |               |
+| 3   | Duel balance tools                       | 512   | Done        | (this commit) |
 | 4   | Items                                    | 1,062 | Not started |               |
 | 5   | Travel, meetings and alarms              | 661   | Not started |               |
 | 6   | Room storage and migrations              | 3,513 | Not started |               |

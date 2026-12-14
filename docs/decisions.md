@@ -633,3 +633,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - New tests: a fighter who flees and is defeated before leaving is defeated, not fled; both random sources refuse a range of 0, negative, fractional, NaN or above 2^32.
 - **Not changed:** `fleeDestinations` (chunk 8's file) would fail for a building with no neighbours; the smallest map the settings allow (2 players × 4 buildings) gives every building one. `duelConfigFromEnv` accepts any number JavaScript reads as a whole number (`1e3`, `0x10`), which is harmless for a setting only the owner can change.
 - **Where:** `apps/server/src/duel/random.ts`, `apps/server/src/duel/rules.ts`, `shared/duel-config.ts`, `apps/server/src/__tests__/duel.test.ts`, `docs/code-review.md`.
+
+### Code review chunk 3: duel balance tools
+
+- **Read:** `duel-balance.ts`, `duel-exact.ts` and `duel-targets.ts`, the README's "Duel balance" section and the two `package.json` scripts. Both scripts ran: the exact one in 0.1 s, the simulation in 11.9 s, and both within their targets.
+- **Checked and fine:** the simulation plays the game's own `runDuel`; the exact script shares the game's formulas (`attackTotal`, `defenseTotal`, `damageReductionHalf`, `maxHp`) and not its round logic, so agreement between the two checks `resolveRound`; its handling of two fighters dropping in the same round matches the game (the coin decides who strikes first); the targets match the README; the simulation's bands leave about four standard errors of room.
+- **Fixed (behaviour change, agreed):**
+  - `duel-exact.ts` stops with an error after `MAX_ROUNDS` rounds, as `runDuel` does. Before, a config that could not deal damage left it looping forever, because a fighter's chance of still standing never fell below its stopping point.
+  - `duel-exact.ts` rejects arguments other than `--verbose`, as `duel-balance.ts` rejects unknown ones. Before, a mistyped option ran with the defaults.
+- **Fixed (no behaviour change):** the exact script now uses `damageHalf` from the rules instead of its own copy of the damage formula, so a change to the rule cannot leave it measuring something else. Its output is identical. The simulation's time was documented as "under 10 seconds" but takes 10 to 15 s (11.9 s here), so the README, `package.json` and the script header say that; the exact script's header said "seconds" and now says under a second; the longest pairing in the `duel-targets.ts` header is 8.39, not 8.40.
+- **Not changed:** `--seed` takes numbers above 2^32 and wraps them (harmless). The exact script's stopping point of 1e-13 left cannot change any printed figure.
+- **Where:** `apps/server/scripts/duel-exact.ts`, `apps/server/scripts/duel-targets.ts`, `apps/server/scripts/duel-balance.ts`, `README.md`, `package.json`, `docs/code-review.md`.

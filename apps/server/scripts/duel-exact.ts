@@ -1,6 +1,6 @@
 /**
  * Duel balance check by exact probability: the same metrics as `duel-balance.ts`, computed as Markov
- * chains instead of simulated, so there is no sampling noise and it runs in seconds. It also checks the
+ * chains instead of simulated, so there is no sampling noise and it runs in under a second. It also checks the
  * combat spec's gear tables (win rate by gear gap, fight length by weapon − armor), which would take far
  * too long to simulate. Use it while tuning `DUEL_CONFIG`; use the simulation to confirm the engine itself.
  *
@@ -17,7 +17,15 @@
  * Exits with code 1 if any metric is outside its target band.
  */
 import { DUEL_CONFIG } from "../src/duel/config";
-import { attackTotal, type DuelStats, damageReductionHalf, defenseTotal, maxHp, statArrays } from "../src/duel/rules";
+import {
+  attackTotal,
+  type DuelStats,
+  damageHalf,
+  damageReductionHalf,
+  defenseTotal,
+  maxHp,
+  statArrays,
+} from "../src/duel/rules";
 import {
   Checker,
   collectMetrics,
@@ -54,7 +62,7 @@ const DICE_DIFFERENCE = diceDifference();
 function damageDistribution(base: number, drHalf: number): Float64Array {
   const out: number[] = [];
   for (const [d, p] of DICE_DIFFERENCE) {
-    const dmg = Math.max(0, 2 * (d + base) - drHalf);
+    const dmg = damageHalf(d + base, 0, drHalf); // (attack total − defense total) is d + base
     out[dmg] = (out[dmg] ?? 0) + p;
   }
   return Float64Array.from(out, (p) => p ?? 0);
@@ -66,6 +74,9 @@ function survivalCurve(damage: Float64Array, hp: number): number[] {
   taken[0] = 1;
   const survival = [1];
   while (survival[survival.length - 1] > EPSILON) {
+    // The simulation stops at MAX_ROUNDS; so does this, so a config that cannot deal damage fails instead of hanging.
+    if (survival.length > DUEL_CONFIG.MAX_ROUNDS)
+      throw new Error(`Duel did not finish within ${DUEL_CONFIG.MAX_ROUNDS} rounds`);
     const next = new Float64Array(hp);
     for (let k = 0; k < hp; k++) {
       const p = taken[k];
@@ -206,6 +217,8 @@ function reportGearTables(checker: Checker): void {
   }
 }
 
+const unknown = process.argv.slice(2).filter((arg) => arg !== "--verbose");
+if (unknown.length) throw new Error(`Unknown argument ${unknown[0]}`);
 const verbose = process.argv.includes("--verbose");
 console.log(
   `Duel balance (exact): ${BUILDS.length} builds, ${BUILDS.length ** 2} pairings, full gear ` +

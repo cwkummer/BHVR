@@ -2,7 +2,7 @@
  * Duel balance check by simulation: fights every ordered pairing of the seven builds at full gear, using
  * the real engine (`src/duel/rules.ts`), and compares the results with the targets in `duel-targets.ts`.
  *
- *   bun run balance:duel                         # 10,000 duels per pairing (under 10 seconds)
+ *   bun run balance:duel                         # 10,000 duels per pairing (10 to 15 seconds)
  *   bun run balance:duel --duels 3000 --seed 7   # faster, more noise
  *   bun run balance:duel --verbose               # also print every pairing's win rate and length
  *
