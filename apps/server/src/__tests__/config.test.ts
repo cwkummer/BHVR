@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { MIN_JWT_SECRET_LENGTH, requireGoogleClientId, requireJwtSecret } from "../config";
 
 describe("required configuration", () => {
@@ -23,5 +24,30 @@ describe("required configuration", () => {
     expect(requireGoogleClientId({ GOOGLE_CLIENT_ID: " abc.apps.googleusercontent.com " })).toBe(
       "abc.apps.googleusercontent.com",
     );
+  });
+});
+
+describe("wrangler.jsonc", () => {
+  // Environments inherit almost nothing from the top level, so the prod copy of each setting must be kept in step by
+  // hand. This catches the two drifting apart. Only the deliberate differences (names, ids, namespaces) may differ.
+  const config = Bun.JSONC.parse(readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8")) as Record<
+    string,
+    any
+  >;
+  const prod = config.env.prod;
+
+  test("prod repeats the top-level settings that environments do not inherit", () => {
+    for (const key of ["rules", "observability", "assets", "durable_objects", "migrations", "preview_urls"]) {
+      expect(prod[key], key).toEqual(config[key]);
+    }
+  });
+
+  test("prod has the same D1 binding and rate limits, differing only in ids", () => {
+    const strip = (list: Record<string, unknown>[], drop: string[]) =>
+      list.map((entry) => Object.fromEntries(Object.entries(entry).filter(([k]) => !drop.includes(k))));
+    expect(strip(prod.d1_databases, ["database_name", "database_id"])).toEqual(
+      strip(config.d1_databases, ["database_name", "database_id"]),
+    );
+    expect(strip(prod.ratelimits, ["namespace_id"])).toEqual(strip(config.ratelimits, ["namespace_id"]));
   });
 });

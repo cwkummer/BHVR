@@ -10,5 +10,13 @@
     "skipLibCheck": true,
     "types": ["bun", "@cloudflare/workers-types"]
   },
-  "include": ["./src/**/*.ts", "./src/**/*.d.ts", "./integration/**/*.ts", "./scripts/**/*.ts", "../../shared/**/*.ts"]
+  "include": [
+    "./src/**/*.ts",
+    "./src/**/*.d.ts",
+    "./integration/**/*.ts",
+    "./scripts/**/*.ts",
+    "./drizzle.*.config.ts",
+    "./vitest.config.mts",
+    "../../shared/**/*.ts"
+  ]
 }

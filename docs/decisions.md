@@ -502,3 +502,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** the client draws each trip as a straight line at constant speed, and a diagonal line is √2 times as long as a straight one but took the same time, so diagonals made the ship visibly faster and cutting corners always won. The exact distance, not √2 on each diagonal step, keeps the speed the same on every trip (a per-step rule would make a trip 2 across and 1 down about 8% slower than the line drawn).
 - **Not done:** bot timers are untouched. Trips are on average about 20% longer, so a match's pace shifts a little; the next load run shows how much.
 - **Where:** `shared/building-map.ts`, `apps/server/src/game-room.ts` (`requestTravel`), `apps/client/src/components/BuildingMap.tsx` (`tripSeconds`), the building-map, room, travel and map tests, `README.md`, `docs/configuration.md`, `docs/bots.md`, `docs/integration-tests.md`, `docs/load-tests.md`.
+
+### Config review: config files are typechecked, and a test keeps `prod` in step with the top level
+
+- **Decision:** `vite.config.ts`, `vitest.config.mts` and both drizzle configs are now in a test tsconfig `include`, so `bun run typecheck` covers them. A unit test (`config.test.ts`, "wrangler.jsonc") compares the `prod` environment in `wrangler.jsonc` with the top level for everything environments do not inherit (rules, observability, assets, Durable Object bindings and migrations, the D1 binding, rate limits), allowing only the names and ids to differ.
+- **Why:** an environment repeats the top-level settings by hand, and a missed copy would only show up on the first prod deploy. The configs were in no tsconfig, so a type error in them was never reported.
+- **Also:** fixed the table list in the Durable Object drizzle config header. Bun is pinned in CI and wrangler by the lockfile (a caret range in `package.json`).
+- **Not done:** the CSP in `public/_headers` is unchanged (`img-src` is wider than the client needs, but Google sign-in images are untested); `database_id` stays a placeholder until prod exists.
+- **Where:** `apps/server/src/__tests__/config.test.ts`, `apps/server/tsconfig.test.json`, `apps/client/tsconfig.test.json`, `apps/server/drizzle.do.config.ts`.
