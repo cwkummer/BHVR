@@ -7,6 +7,7 @@ import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "c
 import { buildingMapFor, distanceBetween, travelDurationMs } from "shared/building-map";
 import { describe, expect, test } from "vitest";
 import { storageDeleteAlarm } from "../src/cf-async";
+import { seededRandom } from "../src/duel/random";
 import { useFakeClock } from "./clock";
 import {
   breakD1,
@@ -18,6 +19,7 @@ import {
   putIn,
   startDuels,
   travel,
+  useRng,
   whereabouts,
 } from "./room-support";
 
@@ -257,6 +259,9 @@ describe("starting duels", () => {
 
   test("a third player arriving at a building with a duel waits inside", async () => {
     const { stub } = await parkedMatch(120);
+    // A fixed random source: with real dice the first duel could end inside the 5 seconds, and the arriver would then
+    // fight its winner instead of waiting.
+    await useRng(stub, seededRandom(1));
     await putIn(stub, "a", 5);
     await putIn(stub, "b", 5);
     await putIn(stub, "c", 4);

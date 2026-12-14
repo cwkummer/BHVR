@@ -5,6 +5,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { d1Run, storageGetAlarm, storageList } from "../src/cf-async";
+import type { RandomSource } from "../src/duel/random";
 import type { GameRoom, MatchSpec } from "../src/game-room";
 
 export const NO_SHOW_MS = 3_600_000;
@@ -160,6 +161,15 @@ export const travel = (stub: DurableObjectStub<GameRoom>, id: string, to: unknow
   runInDurableObject(stub, async (room) => {
     const internals = room as unknown as Internals;
     await internals.requestTravel(internals.rosterRow(id)!, to, Date.now());
+  });
+
+/**
+ * Replaces the room's random source (duel dice, initiative, flee destinations), so a test does not depend on chance.
+ * A real room always uses `cryptoRandom`.
+ */
+export const useRng = (stub: DurableObjectStub<GameRoom>, rng: RandomSource) =>
+  runInDurableObject(stub, (room) => {
+    (room as unknown as { rng: RandomSource }).rng = rng;
   });
 
 /**

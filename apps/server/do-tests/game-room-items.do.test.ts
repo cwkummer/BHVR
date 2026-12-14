@@ -8,7 +8,7 @@ import { buildingMapFor } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { seededRandom } from "../src/duel/random";
 import type { GameRoom } from "../src/game-room";
-import { forgetRosterRows, newMatch, parkedMatch, putIn, travel, whereabouts } from "./room-support";
+import { forgetRosterRows, newMatch, parkedMatch, putIn, travel, useRng, whereabouts } from "./room-support";
 
 describe("items", () => {
   type ItemRowSql = { id: number; kind: string; value: number; owner: string | null; building: number | null };
@@ -65,10 +65,6 @@ describe("items", () => {
           .exec("SELECT weapon_bonus AS weapon, armor_bonus AS armor FROM roster WHERE player_id = ?", id)
           .toArray()[0] as { weapon: number; armor: number },
     );
-  const useRng = (stub: DurableObjectStub<GameRoom>, rng: { nextInt(n: number): number }) =>
-    runInDurableObject(stub, (room) => {
-      (room as unknown as ItemInternals).rng = rng;
-    });
   const battleRow = (stub: DurableObjectStub<GameRoom>) =>
     runInDurableObject(
       stub,

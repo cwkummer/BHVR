@@ -534,3 +534,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** `LOBBY_STALE_MS` moved from `apps/server/src/lobby.ts` to `apps/server/src/lobby-config.ts`. The integration tests run under Bun, which cannot load `lobby.ts` (it imports `cloudflare:workers`), so `match.integration.test.ts` failed to start in CI when it imported the constant from there. Integration and load tests may import only server modules that do not touch the Workers runtime.
 - **Why:** the test-review change made the lobby wait in `match.integration.test.ts` follow the constant, and that import was the one that broke. The three integration files it touched could not be run locally (they start servers), so CI found it.
 - **Where:** `apps/server/src/lobby-config.ts`, `apps/server/src/lobby.ts`, `apps/server/do-tests/lobby.do.test.ts`, `apps/server/integration/match.integration.test.ts`.
+
+### A Durable Object test that depended on dice now fixes them
+
+- **Decision:** "a third player arriving at a building with a duel waits inside" (`game-room-trips.do.test.ts`) sets a seeded random source on the room, through `useRng` in `do-tests/room-support.ts` (the items tests use the same helper). It failed once in about ten full runs: the room's dice are real, so the first duel can, rarely, end inside the 5 seconds the test lets pass, and the arriver then fights its winner instead of waiting.
+- **Why:** a test of where a player waits should not depend on how a duel's dice fall. The assertion is unchanged.
+- **Not confirmed:** seeds 1 to 8 all passed, so the exact roll that fails was not reproduced; the cause above is the likeliest, not proved. A fixed source makes the run repeatable either way.
+- **Where:** `apps/server/do-tests/game-room-trips.do.test.ts`, `apps/server/do-tests/game-room-items.do.test.ts`, `apps/server/do-tests/room-support.ts`.
