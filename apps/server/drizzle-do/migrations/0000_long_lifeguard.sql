@@ -1,3 +1,7 @@
+-- The room's tables, as one migration (the earlier ones were squashed into it). Every table is WITHOUT ROWID: each row is stored in
+-- its primary key's index, so inserting a row writes one row instead of two, and rows written are billed. Drizzle's schema cannot
+-- express this, so it is added to the generated statements by hand; a later generated migration that rebuilds one of these
+-- tables must keep WITHOUT ROWID (see docs/decisions.md).
 CREATE TABLE `battles` (
 	`id` text PRIMARY KEY NOT NULL,
 	`building_id` integer NOT NULL,
@@ -12,10 +16,19 @@ CREATE TABLE `battles` (
 	`hp2_half` integer NOT NULL,
 	`action1` text,
 	`action2` text,
-	`status` text DEFAULT 'ACTIVE' NOT NULL
-);
+	`status` text DEFAULT 'ACTIVE' NOT NULL,
+	`uses_json` text DEFAULT '[]' NOT NULL,
+	`arriver_id` text
+) WITHOUT ROWID;
 --> statement-breakpoint
-CREATE INDEX `idx_battles_status_ends` ON `battles` (`status`,`round_ends_at`);--> statement-breakpoint
+CREATE TABLE `items` (
+	`id` integer PRIMARY KEY NOT NULL,
+	`kind` text NOT NULL,
+	`value` integer DEFAULT 0 NOT NULL,
+	`owner_id` text,
+	`building_id` integer
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `match_state` (
 	`id` text PRIMARY KEY NOT NULL,
 	`region` text NOT NULL,
@@ -23,7 +36,7 @@ CREATE TABLE `match_state` (
 	`ends_at` integer NOT NULL,
 	`status` text DEFAULT 'ACTIVE' NOT NULL,
 	`results_json` text
-);
+) WITHOUT ROWID;
 --> statement-breakpoint
 CREATE TABLE `roster` (
 	`player_id` text PRIMARY KEY NOT NULL,
@@ -42,6 +55,5 @@ CREATE TABLE `roster` (
 	`travel_to` integer,
 	`departed_at` integer DEFAULT 0 NOT NULL,
 	`arrives_at` integer DEFAULT 0 NOT NULL,
-	`hp_half` integer DEFAULT 0 NOT NULL,
-	`battle_id` text
-);
+	`hp_half` integer DEFAULT 0 NOT NULL
+) WITHOUT ROWID;

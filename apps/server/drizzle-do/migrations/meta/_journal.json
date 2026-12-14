@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1796923134478,
-      "tag": "0000_slippery_doctor_strange",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1796929815875,
-      "tag": "0001_chunky_colonel_america",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1797081806318,
-      "tag": "0002_lying_elektra",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1797083676523,
-      "tag": "0003_sleepy_nova",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1797083842418,
-      "tag": "0004_without_rowid",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1797135968909,
-      "tag": "0005_items",
+      "when": 1797213992045,
+      "tag": "0000_long_lifeguard",
       "breakpoints": true
     }
   ]

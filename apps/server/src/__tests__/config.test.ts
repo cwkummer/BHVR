@@ -54,7 +54,7 @@ describe("wrangler.jsonc", () => {
 });
 
 describe("Durable Object migrations", () => {
-  // Drizzle's schema cannot express WITHOUT ROWID, so migrations 0004 and 0005 are written by hand, and a later
+  // Drizzle's schema cannot express WITHOUT ROWID, so the migration is edited by hand, and a later
   // generated migration that rebuilds a table would silently lose it (see docs/decisions.md). Apply every migration
   // in order to an empty database and check what the room would really end up with.
   const dir = new URL("../../drizzle-do/migrations/", import.meta.url);

@@ -12,6 +12,8 @@ Problems you may meet while setting up or running the project locally, and what 
 
 **Requests fail with "no such table".** The local D1 database has not been migrated: run `bun run db:migrate:local`. A room's own SQLite migrates itself; only D1 needs this.
 
+**Migration fails with "table already exists".** The database was migrated before the migrations were squashed into one `0000` (docs/decisions.md, "Database migrations squashed"). Delete the local state with `rm -rf apps/server/.wrangler/state` and run `bun run db:migrate:local` again.
+
 ## Running
 
 **`wrangler dev` refuses to start because of the compatibility date.** `compatibility_date` in `apps/server/wrangler.jsonc` is newer than the installed workerd supports. Update Wrangler first, then the date (see "Updating dependencies" in the [README](../README.md#updating-dependencies)).

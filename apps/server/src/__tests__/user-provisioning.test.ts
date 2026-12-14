@@ -177,40 +177,11 @@ describe("unique username index", () => {
     expect(() => insert("5", "STRASSE")).toThrow(/UNIQUE/);
   });
 
-  test("a row saved without a key is refused when another one is, so a missed write fails loudly", () => {
+  test("a row saved without a key is refused, so a missed write fails loudly", () => {
     const db = openUsersDb();
-    const bare = (id: string, name: string) =>
-      db.query("INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, 'e@x.com', ?)").run(id, id, name);
-    bare("1", "Ann");
-    expect(() => bare("2", "Bob")).toThrow(/UNIQUE/);
-  });
-
-  test("the migration keys the names saved before it, and keeps them unique", () => {
-    const db = new Database(":memory:");
-    const files = readdirSync(D1_MIGRATIONS)
-      .filter((f) => f.endsWith(".sql"))
-      .sort();
-    const apply = (file: string) => {
-      for (const statement of readFileSync(join(D1_MIGRATIONS, file), "utf8").split("--> statement-breakpoint")) {
-        if (statement.trim()) db.run(statement);
-      }
-    };
-    apply(files[0]);
-    const insert = db.query("INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, 'e@x.com', ?)");
-    insert.run("1", "s1", "Alice");
-    insert.run("2", "s2", "BOB-Smith");
-    insert.run("3", "s3", "Émile");
-    for (const file of files.slice(1)) apply(file);
-    const keys = db.query("SELECT username, username_key AS k FROM users ORDER BY id").all();
-    expect(keys).toEqual([
-      { username: "Alice", k: "alice" },
-      { username: "BOB-Smith", k: "bob-smith" },
-      { username: "Émile", k: "Émile" }, // lower() leaves É; the key becomes émile when the player is renamed
-    ]);
-    const keyed = db.query(
-      "INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, 'e@x.com', ?, ?)",
-    );
-    expect(() => keyed.run("4", "s4", "ALICE", usernameKey("ALICE"))).toThrow(/UNIQUE/);
+    expect(() =>
+      db.query("INSERT INTO users (id, google_sub, email, username) VALUES ('1', 's1', 'e@x.com', 'Ann')").run(),
+    ).toThrow(/NOT NULL/);
   });
 });
 

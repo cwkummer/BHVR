@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9bedc4f3-fdf4-4341-85c6-c930d13d1aaf",
+  "id": "87c9da37-33c8-452a-90cc-354cf4c9f30f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "matches": {
@@ -88,6 +88,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "username_key": {
+          "name": "username_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "weapon_bonus": {
           "name": "weapon_bonus",
           "type": "integer",
@@ -118,9 +125,9 @@
           "columns": ["google_sub"],
           "isUnique": true
         },
-        "users_username_lower_unique": {
-          "name": "users_username_lower_unique",
-          "columns": ["lower(\"username\")"],
+        "users_username_key_unique": {
+          "name": "users_username_key_unique",
+          "columns": ["username_key"],
           "isUnique": true
         }
       },
@@ -138,14 +145,6 @@
     "columns": {}
   },
   "internal": {
-    "indexes": {
-      "users_username_lower_unique": {
-        "columns": {
-          "lower(\"username\")": {
-            "isExpression": true
-          }
-        }
-      }
-    }
+    "indexes": {}
   }
 }

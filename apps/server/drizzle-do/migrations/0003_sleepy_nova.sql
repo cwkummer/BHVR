@@ -1,1 +1,0 @@
-ALTER TABLE `roster` DROP COLUMN `battle_id`;
