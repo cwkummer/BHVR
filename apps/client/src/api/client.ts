@@ -37,10 +37,14 @@ export const publicApiClient = createApiClient();
 /** What `/api/join` answers: the player's match (with a ticket), the results of a finished match, or the lobby. */
 export type JoinSuccess = InferResponseType<typeof publicApiClient.api.join.$post, 200>;
 
+/** The longest plain-text error body shown to the player as it is. */
+const MAX_PLAIN_ERROR_LENGTH = 200;
+
 /**
  * Extracts a human-readable error message from a failed `fetch`/Hono `Response`.
- * Attempts to parse a JSON `{ error: string }` payload first, falling back to plain response
- * text or the caller-supplied `fallback` string if the body is empty or unreadable.
+ * Attempts to parse a JSON `{ error: string }` payload first, then uses a short plain-text body as it is. An empty
+ * body, a long one or an HTML page (a proxy's or the edge's error page, not the server's own answer) gives the
+ * caller-supplied `fallback`, so a player never reads markup.
  */
 export async function readApiError(res: Response, fallback: string): Promise<string> {
   const text = await res.text();
@@ -51,7 +55,8 @@ export async function readApiError(res: Response, fallback: string): Promise<str
       return parsed.error;
     }
   } catch {
-    // Response body is not valid JSON; return raw text below.
+    // Response body is not valid JSON; judged as plain text below.
   }
-  return text;
+  const plain = text.trim();
+  return plain.length > MAX_PLAIN_ERROR_LENGTH || plain.startsWith("<") ? fallback : text;
 }

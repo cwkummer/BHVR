@@ -757,6 +757,22 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - `/ws/*` refusals are plain text: a browser cannot read the body of a failed upgrade.
 - **Where:** `apps/server/src/index.ts`, `apps/server/src/user-provisioning.ts`, `apps/server/src/__tests__/` (`player-identity.test.ts`, `auth-google.test.ts`, `user-provisioning.test.ts`), `apps/server/integration/api-and-protocol.integration.test.ts`, `docs/code-review.md`.
 
+### Code review chunk 11: client connection and session
+
+- **Read:** `useGameRoom.ts`, `useLobbyPoll.ts`, `api/client.ts`, `api/errors.ts`, `auth/google.ts`, `session-token.ts`, `build.ts`, the session, join and ticket code in `App.tsx` that uses them, the server side of the socket closes, and their tests.
+- **Checked and fine:** reconnecting backs off (1 s doubling to 15 s, plus jitter) and stops when the player is out, the match is over or the session expired; three closes before opening, or a room the server no longer knows, hand over to matchmaking; a missed pong gives up on the socket and ignores its late timers; the session token is saved on sign-in, removed on sign-out and on a 401 a silent sign-in cannot fix, and a silent renewal never switches account; the build watch stays out of date once it is, and reloads at most once per server build; the tests use fake timers and a fake socket.
+- **Fixed (behaviour change, agreed):**
+  - **Reconnect after "another tab took over"** tried the first ticket again, which had long expired; the upgrade was refused and the player waited 1 to 1.4 s for the retry. A ticket is now tried once per hook; the 4001 test checks the new connection's ticket.
+  - **A replaced socket's late close** (the connection effect re-ran while the old socket was open) marked the new connection disconnected and cleared its duel until the next sync. The old socket's handlers are now detached before it is closed, as the pong path already did.
+  - **`readApiError`** showed any non-JSON body, so a proxy's HTML error page reached the player as markup. It now uses a plain-text body only when it is at most 200 characters and does not start with `<`; otherwise the caller's message.
+  - **Silent sign-in and a dismissed One Tap** waited out its 8 s timeout. A dismissal now ends it at once, unless Google's reason is `credential_returned` (that moment can come before or after the callback, so the credential is never lost). New `google-auth.test.ts` covers each answer.
+  - **A connection that opens and drops at once** reconnected every 1 to 1.4 s for ever, because opening reset the backoff. The backoff now resets only after the connection stayed open for 10 s (`STABLE_CONNECTION_MS`).
+- **Fixed (no behaviour change):** close code 4001 is `CLOSE_SUPERSEDED` in `shared/protocol.ts`, used by the room (`socket-hub.ts`) and the client; the hook names its jitter, latency step and the abnormal-close code.
+- **Not changed:**
+  - One failed lobby poll (network blip, 429, 5xx) ends polling and shows the error screen with "Try again", and the server drops a player silent for about 3 s. That is the screen's design, so it belongs to chunk 12.
+  - The saved session is shared by all tabs but signing out is per tab: another tab keeps its in-memory token and a later silent renewal saves it again (chunk 12).
+- **Where:** `apps/client/src/hooks/useGameRoom.ts`, `apps/client/src/api/client.ts`, `shared/protocol.ts`, `apps/server/src/room/socket-hub.ts`, `apps/client/src/__tests__/` (`use-game-room.test.tsx`, `use-game-room-edge.test.tsx`, `client.test.ts`, `google-auth.test.ts`), `apps/client/src/auth/google.ts`, `docs/client.md`, `docs/code-review.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.

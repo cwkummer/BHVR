@@ -2,7 +2,7 @@
  * Thin wrapper over a Durable Object's hibernatable WebSockets. Sockets are tagged with their player id,
  * so per-player lookups use the runtime's index instead of scanning every connection.
  */
-import type { ServerMessage } from "shared/protocol";
+import { CLOSE_SUPERSEDED, type ServerMessage } from "shared/protocol";
 import { lastHeardAt } from "./liveness";
 
 /** Each socket's player, read from its attachment once (the attachment is written when the socket is accepted and never changes). */
@@ -99,12 +99,12 @@ export class SocketHub {
     return this.socketsOf(playerId).some((ws) => ws !== exclude && ws.readyState === WebSocket.OPEN);
   }
 
-  /** Closes every other socket of `playerId` with code 4001 so only one tab stays connected. */
+  /** Closes every other socket of `playerId` with `CLOSE_SUPERSEDED` so only one tab stays connected. */
   closeSuperseded(playerId: string, active: WebSocket): void {
     for (const existing of this.socketsOf(playerId)) {
       if (existing === active) continue;
       try {
-        existing.close(4001, "Superseded by new session");
+        existing.close(CLOSE_SUPERSEDED, "Superseded by new session");
       } catch {
         // Ignore already-closing sockets.
       }

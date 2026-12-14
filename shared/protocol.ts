@@ -160,7 +160,9 @@ export type LobbyStatus = {
   serverNow: number;
 };
 
-/** WebSocket close codes with a meaning to the client (it does not reconnect after either). */
+/** The socket was closed because a newer tab of the same player took over: the client offers a manual reconnect. */
+export const CLOSE_SUPERSEDED = 4001;
+/** WebSocket close codes with a meaning to the client (it does not reconnect after either of these two). */
 export const CLOSE_ELIMINATED = 4002;
 export const CLOSE_MATCH_OVER = 4003;
 

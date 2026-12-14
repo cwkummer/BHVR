@@ -81,6 +81,57 @@ describe("useGameRoom edge cases", () => {
     await unmount(s);
   });
 
+  test("a replaced socket's late close does not disturb the new connection", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    const old = s.ws();
+    await run(() => s.hook().reconnectNow());
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ battle: battleState() })));
+    expect(s.hook().synced).toBe(true);
+    timers.length = 0;
+    await run(() => old.serverClose(1006));
+    expect(s.hook().connected).toBe(true);
+    expect(s.hook().synced).toBe(true);
+    expect(s.hook().selfId).toBe("me");
+    expect(s.hook().battle).not.toBeNull();
+    expect(timers.filter((t) => t.live)).toHaveLength(0);
+    await unmount(s);
+  });
+
+  test("a connection that opens and drops at once waits longer each time; one that stayed up starts over", async () => {
+    const s = await mount();
+    const retryDelay = () => timers.filter((t) => t.live).at(-1)?.ms ?? 0;
+    // Open and drop three times in a row: the wait doubles (1 s, 2 s, 4 s, each plus under 0.4 s of jitter).
+    const waits: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      await run(() => s.ws().open());
+      timers.length = 0;
+      await run(() => s.ws().serverClose(1006));
+      waits.push(retryDelay());
+      await run(async () =>
+        timers
+          .filter((t) => t.live)
+          .at(-1)
+          ?.fn(),
+      );
+    }
+    expect(waits[0]).toBeGreaterThanOrEqual(1000);
+    expect(waits[0]).toBeLessThan(1400);
+    expect(waits[1]).toBeGreaterThanOrEqual(2000);
+    expect(waits[2]).toBeGreaterThanOrEqual(4000);
+    // A connection that stays open for the stable time clears the history.
+    await run(() => s.ws().open());
+    const stable = timers.filter((t) => t.live && t.ms === 10_000);
+    expect(stable).toHaveLength(1);
+    await run(async () => stable[0].fn());
+    timers.length = 0;
+    await run(() => s.ws().serverClose(1006));
+    expect(retryDelay()).toBeLessThan(1400);
+    await unmount(s);
+  });
+
   test("a new ticket for the same room is used on the next connection", async () => {
     let current: Hook | undefined;
     const fetchTicket = async () => "fresh";

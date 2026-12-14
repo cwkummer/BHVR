@@ -415,6 +415,8 @@ describe("useGameRoom", () => {
     await run(() => s.hook().reconnectNow());
     expect(s.hook().superseded).toBe(false);
     expect(FakeWebSocket.instances.length).toBe(2);
+    // The first ticket is spent (and long expired): reconnecting mints a new one instead of trying it again.
+    expect(s.ws().url).toContain("ticket=fresh");
     await unmount(s);
   });
 

@@ -60,7 +60,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 8   | The `GameRoom` Durable Object                    | 1,639 | Done        | (this commit) |
 | 9   | Lobby, regions and match settings                | 1,001 | Done        | (this commit) |
 | 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done        | (this commit) |
-| 11  | Client connection and session                    | 1,993 | Not started |               |
+| 11  | Client connection and session                    | 1,993 | Done        | (this commit) |
 | 12  | Client shell and screens outside a match         | 2,200 | Not started |               |
 | 13  | Client match and duel screens                    | 1,776 | Not started |               |
 | 14  | Client page, build and test setup                | 586   | Not started |               |
@@ -372,6 +372,7 @@ How the client signs in, keeps its session, polls the lobby, holds the match soc
 - `apps/client/src/__tests__/client.test.ts`
 - `apps/client/src/__tests__/api-errors.test.ts`
 - `apps/client/src/__tests__/session-token.test.ts`
+- `apps/client/src/__tests__/google-auth.test.ts`
 - `apps/client/src/__tests__/build.test.tsx`
 
 **Splitting into two sittings:**

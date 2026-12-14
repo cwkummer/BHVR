@@ -47,6 +47,14 @@ describe("readApiError", () => {
     expect(await readApiError(res("Bad gateway"), "fallback")).toBe("Bad gateway");
   });
 
+  test("uses the fallback for an HTML error page or a long text body", async () => {
+    const page = "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>";
+    expect(await readApiError(res(page), "fallback")).toBe("fallback");
+    expect(await readApiError(res(`  \n${page}`), "fallback")).toBe("fallback");
+    expect(await readApiError(res("x".repeat(201)), "fallback")).toBe("fallback");
+    expect(await readApiError(res("x".repeat(200)), "fallback")).toBe("x".repeat(200));
+  });
+
   test("ignores a JSON body without a usable error string", async () => {
     const body = JSON.stringify({ error: "  " });
     expect(await readApiError(res(body), "fallback")).toBe(body);

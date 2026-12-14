@@ -20,6 +20,7 @@ import {
   type BattleState,
   CLOSE_ELIMINATED,
   CLOSE_MATCH_OVER,
+  CLOSE_SUPERSEDED,
   type ClientMessage,
   type DuelAction,
   type GainedItem,
@@ -46,6 +47,15 @@ const MAX_CONSECUTIVE_FAILURES_BEFORE_REMATCH = 3;
 // The room treats a socket silent for 15 s as disconnected (`SOCKET_SILENCE_MS`), so ping well inside that.
 const PING_INTERVAL_MS = 5_000;
 const PONG_TIMEOUT_MS = 5_000;
+// A connection must stay open this long before the next drop is treated as a new trouble: one that opens and drops
+// at once keeps lengthening the wait instead of retrying every second for ever.
+const STABLE_CONNECTION_MS = 10_000;
+// Up to this much is added to each reconnect wait so clients that lost the server together do not retry together.
+const RECONNECT_JITTER_MS = 400;
+// The code given to a connection the heartbeat gave up on (the browser's own "closed abnormally").
+const CLOSE_ABNORMAL = 1006;
+// The delay estimate changes only when it moved by at least this much, so small jitter does not re-render the screen.
+const LATENCY_STEP_MS = 5;
 
 /**
  * A duel the player won by defeating the other fighter, kept open on its result until the player chooses to leave it
@@ -81,6 +91,8 @@ export function useGameRoom(
   onShardUnavailable?: () => void,
 ) {
   const wsRef = useRef<WebSocket | null>(null);
+  // The initial ticket this hook last tried: each ticket is single use and lives 20 s, so it is never tried twice.
+  const lastInitialTicketRef = useRef<string | null>(null);
   const onShardUnavailableRef = useRef(onShardUnavailable);
   onShardUnavailableRef.current = onShardUnavailable;
 
@@ -118,8 +130,9 @@ export function useGameRoom(
     setSynced(false);
     if (!fetchWsTicket || !roomId) return;
 
-    // The initial ticket is for the first connection of each run of this effect; later ones mint their own.
-    let initialTicketUsed = false;
+    // The initial ticket is for the first connection of each run of this effect, unless an earlier run already tried it
+    // (a manual reconnect): later connections mint their own.
+    let initialTicketUsed = lastInitialTicketRef.current === initialWsTicket;
     let reconnectTimer: ReturnType<typeof setTimeout>;
     let pingTimer: ReturnType<typeof setInterval>;
     let pongTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -128,13 +141,14 @@ export function useGameRoom(
     let smoothedRtt: number | null = null;
     let isUnmounted = false;
     let reconnectAttempt = 0;
+    let stableTimer: ReturnType<typeof setTimeout> | undefined;
     let openedOnce = false;
     let failedBeforeOpen = 0;
 
     /** Tries `connect` again after an exponentially growing wait (capped), with jitter so clients do not retry in step. */
     const scheduleReconnect = () => {
       const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** reconnectAttempt);
-      const jitter = Math.floor(Math.random() * 400);
+      const jitter = Math.floor(Math.random() * RECONNECT_JITTER_MS);
       reconnectAttempt += 1;
       reconnectTimer = setTimeout(() => void connect(), expDelay + jitter);
     };
@@ -148,6 +162,7 @@ export function useGameRoom(
       let ticket: string;
       if (initialWsTicket && !initialTicketUsed) {
         initialTicketUsed = true;
+        lastInitialTicketRef.current = initialWsTicket;
         ticket = initialWsTicket;
       } else {
         try {
@@ -174,7 +189,10 @@ export function useGameRoom(
       ws.onopen = () => {
         openedOnce = true;
         failedBeforeOpen = 0;
-        reconnectAttempt = 0;
+        clearTimeout(stableTimer);
+        stableTimer = setTimeout(() => {
+          reconnectAttempt = 0;
+        }, STABLE_CONNECTION_MS);
         setSuperseded(false);
         setConnected(true);
         clearInterval(pingTimer);
@@ -196,7 +214,7 @@ export function useGameRoom(
             } catch {
               // Already closed.
             }
-            handleClosed(1006);
+            handleClosed(CLOSE_ABNORMAL);
           }, PONG_TIMEOUT_MS);
         };
         pingTimer = setInterval(sendPing, PING_INTERVAL_MS);
@@ -216,7 +234,7 @@ export function useGameRoom(
             smoothedRtt = smoothRtt(smoothedRtt, performance.now() - pingSentAt);
             pingSentAt = null;
             const oneWay = Math.round(smoothedRtt / 2);
-            setLatencyMs((prev) => (Math.abs(prev - oneWay) >= 5 ? oneWay : prev));
+            setLatencyMs((prev) => (Math.abs(prev - oneWay) >= LATENCY_STEP_MS ? oneWay : prev));
           }
           return;
         }
@@ -333,6 +351,7 @@ export function useGameRoom(
         setDuelOver(null);
         clearInterval(pingTimer);
         clearTimeout(pongTimeout);
+        clearTimeout(stableTimer);
         pongTimeout = undefined;
         if (onVisible) document.removeEventListener("visibilitychange", onVisible);
         onVisible = null;
@@ -341,8 +360,8 @@ export function useGameRoom(
         // The server closed this socket because the player is out or the match is over: nothing to reconnect to.
         if (code === CLOSE_ELIMINATED || code === CLOSE_MATCH_OVER) return;
 
-        // Close code 4001 indicates the server closed this socket because a newer tab took over.
-        if (code === 4001) {
+        // The server closed this socket because a newer tab took over.
+        if (code === CLOSE_SUPERSEDED) {
           setSuperseded(true);
           return;
         }
@@ -368,8 +387,12 @@ export function useGameRoom(
       clearTimeout(reconnectTimer);
       clearInterval(pingTimer);
       clearTimeout(pongTimeout);
+      clearTimeout(stableTimer);
       if (onVisible) document.removeEventListener("visibilitychange", onVisible);
-      wsRef.current?.close();
+      // Detach the old socket first: its close, which may arrive after a newer connection is up, must not reset that one.
+      const old = wsRef.current;
+      if (old) old.onopen = old.onmessage = old.onclose = null;
+      old?.close();
       setSelf(null);
       setTrips({});
       setAnnouncements([]);

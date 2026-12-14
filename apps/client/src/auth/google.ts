@@ -19,6 +19,7 @@ declare global {
               isNotDisplayed: () => boolean;
               isSkippedMoment: () => boolean;
               isDismissedMoment: () => boolean;
+              getDismissedReason: () => string;
             }) => void,
           ) => void;
           cancel: () => void;
@@ -60,7 +61,8 @@ export function loadGsi(): Promise<void> {
 /**
  * Asks Google for a credential without showing a sign-in screen (One Tap with auto-select, which
  * succeeds when the player is still signed in to Google and previously approved this app).
- * Resolves to null if Google shows nothing, the player dismisses it, or it takes too long.
+ * Resolves to null if Google shows nothing, the player dismisses it, or it takes too long. A dismissal because the
+ * credential was returned is not one: that moment can be reported around the callback, in either order.
  */
 export function requestSilentGoogleCredential(): Promise<string | null> {
   return new Promise((resolve) => {
@@ -84,7 +86,9 @@ export function requestSilentGoogleCredential(): Promise<string | null> {
       callback: (resp) => finish(resp.credential ?? null),
     });
     gsi.prompt((moment) => {
-      if (moment.isNotDisplayed() || moment.isSkippedMoment()) finish(null);
+      const dismissedWithoutCredential =
+        moment.isDismissedMoment() && moment.getDismissedReason() !== "credential_returned";
+      if (moment.isNotDisplayed() || moment.isSkippedMoment() || dismissedWithoutCredential) finish(null);
     });
   });
 }
