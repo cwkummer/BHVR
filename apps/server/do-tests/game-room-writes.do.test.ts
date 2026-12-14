@@ -6,7 +6,7 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, test } from "vitest";
 import type { GameRoom } from "../src/game-room";
-import { connect } from "../src/room/queries";
+import { connect, startTrip } from "../src/room/queries";
 import type { RosterCache } from "../src/room/roster-cache";
 import { useFakeClock } from "./clock";
 import {
@@ -115,5 +115,29 @@ describe("fewer statements", () => {
     await recording(stub, (room) => room.syncNextAlarm());
     // The restarted room read the roster afresh and scheduled their forfeit, not just the end of the match.
     expect((await inspect(stub)).alarm).toBe(restartedAt + 60_000);
+  });
+});
+
+describe("a transaction that fails", () => {
+  test("leaves the room reading the rolled-back rows from the table, not from its copy", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    const seen = await runInDurableObject(stub, (room, state) => {
+      const r = room as unknown as Spied & {
+        sql: SqlStorage;
+        rosterCache: RosterCache;
+        transact<T>(fn: () => T): T;
+      };
+      r.rosterRow("a"); // the row is in the room's copy
+      expect(() =>
+        r.transact(() => {
+          startTrip(r.sql, r.rosterCache, "a", 3, 1, 2);
+          throw new Error("a later statement fails");
+        }),
+      ).toThrow("a later statement fails");
+      const stored = state.storage.sql.exec("SELECT travel_to FROM roster WHERE player_id = 'a'").one().travel_to;
+      return { stored, read: (r.rosterRow("a") as { travelTo: number | null }).travelTo };
+    });
+    expect(seen).toEqual({ stored: null, read: null });
   });
 });

@@ -24,7 +24,7 @@ import {
   nextRoundEnd,
   pausedBattleIds,
   playerRow,
-  ROSTER_SQL,
+  READ_SQL,
   setAction,
   setBattle,
   setPaused,
@@ -62,7 +62,7 @@ test("a player is looked up by primary key, and the room keeps no other indexes"
   const stub = await roomWithPlayers("plan-queries");
   const { plan, indexes } = await runInDurableObject(stub, async (_room, state) => ({
     plan: state.storage.sql
-      .exec(`EXPLAIN QUERY PLAN ${ROSTER_SQL.playerRow}`, "a")
+      .exec(`EXPLAIN QUERY PLAN ${READ_SQL.playerRow}`, "a")
       .toArray()
       .map((r) => r.detail)
       .join(" | "),

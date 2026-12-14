@@ -55,7 +55,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 3   | Duel balance tools                       | 512   | Done        | (this commit) |
 | 4   | Items                                    | 1,062 | Done        | (this commit) |
 | 5   | Travel, meetings and alarms              | 661   | Done        | (this commit) |
-| 6   | Room storage and migrations              | 3,513 | Not started |               |
+| 6   | Room storage and migrations              | 3,513 | Done        | (this commit) |
 | 7   | Room connections                         | 909   | Not started |               |
 | 8   | The `GameRoom` Durable Object            | 1,639 | Not started |               |
 | 9   | Lobby, regions and match settings        | 1,001 | Not started |               |

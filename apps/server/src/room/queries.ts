@@ -16,15 +16,18 @@ type Row = Record<string, SqlStorageValue>;
 const ROSTER_COLUMNS =
   "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
 
-export const ROSTER_SQL = {
+/** The room's reads: the roster's rows, and the duels it looks up. */
+export const READ_SQL = {
   allRows: `SELECT ${ROSTER_COLUMNS} FROM roster`,
   playerRow: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE player_id = ?`,
   nextRoundEnd: "SELECT MIN(round_ends_at) AS next FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL",
   dueBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL AND round_ends_at <= ?",
   pausedBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NOT NULL",
+  battleById: "SELECT * FROM battles WHERE id = ?",
+  battleForAction: "SELECT id, status, round, round_ends_at, player1_id, paused_at FROM battles WHERE id = ?",
 } as const;
 
-/** The room's writes and the duel reads, as plain SQL too (see the top of the file). */
+/** The room's writes, as plain SQL too (see the top of the file). */
 export const WRITE_SQL = {
   connect: "UPDATE roster SET absent_since = NULL, has_connected = 1 WHERE player_id = ?",
   startTrip: "UPDATE roster SET travel_to = ?, departed_at = ?, arrives_at = ? WHERE player_id = ?",
@@ -41,8 +44,6 @@ export const WRITE_SQL = {
     "UPDATE battles SET rounds_json = ?, round = ?, round_started_at = ?, round_ends_at = ?, hp1_half = ?, hp2_half = ?, action1 = NULL, action2 = NULL, uses_json = '[]' WHERE id = ?",
   setUses: "UPDATE battles SET hp1_half = ?, hp2_half = ?, uses_json = ? WHERE id = ?",
   deleteBattle: "DELETE FROM battles WHERE id = ?",
-  battleById: "SELECT * FROM battles WHERE id = ?",
-  battleForAction: "SELECT id, status, round, round_ends_at, player1_id, paused_at FROM battles WHERE id = ?",
   setPaused: "UPDATE battles SET paused_at = ?, round_started_at = ?, round_ends_at = ? WHERE id = ?",
 } as const;
 
@@ -81,7 +82,7 @@ const single = (sql: SqlStorage, query: string, ...params: SqlStorageValue[]): n
 const allRows = (sql: SqlStorage, cache: RosterCache): RosterRow[] => {
   const cached = cache.all();
   if (cached) return cached;
-  const read = rows(sql, ROSTER_SQL.allRows);
+  const read = rows(sql, READ_SQL.allRows);
   cache.fill(read);
   return read;
 };
@@ -131,18 +132,18 @@ export const insideAnyBuilding = (sql: SqlStorage, cache: RosterCache) =>
 export const playerRow = (sql: SqlStorage, cache: RosterCache, playerId: string): RosterRow | undefined => {
   const cached = cache.get(playerId);
   if (cached) return cached;
-  const row = rows(sql, ROSTER_SQL.playerRow, playerId)[0];
+  const row = rows(sql, READ_SQL.playerRow, playerId)[0];
   if (row) cache.set(row);
   return row;
 };
 
 /** When the current round of the next duel to end is due (null when no duel is being played). */
-export const nextRoundEnd = (sql: SqlStorage) => single(sql, ROSTER_SQL.nextRoundEnd);
+export const nextRoundEnd = (sql: SqlStorage) => single(sql, READ_SQL.nextRoundEnd);
 
 /** The duels whose round deadline has passed by `dueBy`. */
 export const dueBattleIds = (sql: SqlStorage, dueBy: number): string[] =>
   sql
-    .exec(ROSTER_SQL.dueBattleIds, dueBy)
+    .exec(READ_SQL.dueBattleIds, dueBy)
     .toArray()
     .map((r) => r.id as string);
 
@@ -290,13 +291,13 @@ const toBattle = (r: Row): BattleRow => ({
 
 /** A duel by id. */
 export const battleById = (sql: SqlStorage, battleId: string): BattleRow | undefined => {
-  const row = sql.exec(WRITE_SQL.battleById, battleId).toArray()[0];
+  const row = sql.exec(READ_SQL.battleById, battleId).toArray()[0];
   return row ? toBattle(row) : undefined;
 };
 
 /** Only what a choice for the current round needs of a duel. */
 export const battleForAction = (sql: SqlStorage, battleId: string) => {
-  const r = sql.exec(WRITE_SQL.battleForAction, battleId).toArray()[0];
+  const r = sql.exec(READ_SQL.battleForAction, battleId).toArray()[0];
   return r
     ? {
         id: r.id as string,
@@ -312,7 +313,7 @@ export const battleForAction = (sql: SqlStorage, battleId: string) => {
 /** The duels that are paused. */
 export const pausedBattleIds = (sql: SqlStorage): string[] =>
   sql
-    .exec(ROSTER_SQL.pausedBattleIds)
+    .exec(READ_SQL.pausedBattleIds)
     .toArray()
     .map((r) => r.id as string);
 

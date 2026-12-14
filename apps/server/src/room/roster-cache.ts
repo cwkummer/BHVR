@@ -2,7 +2,7 @@
  * The roster rows the room has read, kept in memory so that a message from a player does not read the database again.
  * Every write the room makes to a roster row goes through `room/queries.ts`, which changes the cached copy in the same
  * way (a row that was never read is left out and read when it is first needed), and anything that changes rows
- * in bulk clears the cache. A room that restarts begins with an empty one.
+ * in bulk, or a transaction that fails and is rolled back (`GameRoom.transact`), clears the cache. A room that restarts begins with an empty one.
  *
  * Once the whole roster has been read (`fill`) the cache is complete: the roster's rows are fixed for the match, so
  * questions about everyone (who is inside a building) can be answered from memory until the cache is cleared.

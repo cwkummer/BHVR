@@ -658,14 +658,18 @@ export class GameRoom extends DurableObject<Env> {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Runs `fn` as one storage transaction. The item copy is updated as the statements run, so when the transaction fails
-   * (and the table is rolled back) the copy is forgotten and read again from the table.
+   * Runs `fn` as one storage transaction. The room's copies (the items, the roster rows, the number of players alive and
+   * the match row) are updated as the statements run, so when the transaction fails and the tables are rolled back they
+   * are all forgotten and read again from the tables.
    */
   private transact<T>(fn: () => T): T {
     try {
       return this.ctx.storage.transactionSync(fn);
     } catch (e) {
       this.items.clear();
+      this.rosterCache.clear();
+      this.cachedAlive = null;
+      this.cachedMatch = null;
       throw e;
     }
   }
