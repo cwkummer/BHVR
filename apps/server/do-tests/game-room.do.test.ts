@@ -21,6 +21,7 @@ import {
   putIn,
   recordedMatch,
   type Spied,
+  startDuels,
   travel,
   whereabouts,
 } from "./room-support";
@@ -130,6 +131,18 @@ describe("the alarm", () => {
     expect((await inspect(stub)).tables).toEqual([]); // still wiped: nothing was written or scheduled
   });
 
+  test("a message that arrives after the room has wiped itself is ignored", async () => {
+    const { stub } = await newMatch(120);
+    clock.advance(NO_SHOW_MS + 1_000);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    const socket = { deserializeAttachment: () => ({ playerId: "a" }), close: () => {}, readyState: 1 };
+    await runInDurableObject(stub, async (room) => {
+      // Without the check the room reads a table it has dropped and the call throws.
+      await room.webSocketMessage(socket as unknown as WebSocket, JSON.stringify({ type: "TRAVEL", to: 1 }));
+    });
+    expect((await inspect(stub)).tables).toEqual([]);
+  });
+
   test("when the time limit passes the survivors share first place", async () => {
     const { stub, matchId } = await newMatch(1);
     clock.advance(61_000);
@@ -141,6 +154,29 @@ describe("the alarm", () => {
     expect(results).toMatchObject({ matchId, endedBy: "time_limit", winnerId: null });
     expect(results.placements.map((p: { place: number }) => p.place)).toEqual([1, 1, 1]);
     expect((await inspect(stub)).tables).toEqual([]);
+  });
+});
+
+describe("a duel round that cannot be resolved", () => {
+  test("is logged with its duel's id, not swallowed, and does not stop the rest of the alarm", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 9);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    const battleId = await runInDurableObject(
+      stub,
+      (_room, state) => state.storage.sql.exec("SELECT id FROM battles").one().id as string,
+    );
+    await runInDurableObject(stub, (room) => {
+      (room as unknown as { advanceDuelLocked(id: string): Promise<void> }).advanceDuelLocked = async () => {
+        throw new Error("the round failed");
+      };
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    clock.advance(60_000);
+    await runDurableObjectAlarm(stub);
+    const lines = logged.mock.calls.map((c) => c.map(String).join(" "));
+    logged.mockRestore();
+    expect(lines.some((l) => l.includes(battleId) && l.includes("the round failed"))).toBe(true);
   });
 });
 

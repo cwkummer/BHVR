@@ -57,7 +57,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 5   | Travel, meetings and alarms              | 661   | Done        | (this commit) |
 | 6   | Room storage and migrations              | 3,513 | Done        | (this commit) |
 | 7   | Room connections                         | 1,032 | Done        | (this commit) |
-| 8   | The `GameRoom` Durable Object            | 1,639 | Not started |               |
+| 8   | The `GameRoom` Durable Object            | 1,639 | Done        | (this commit) |
 | 9   | Lobby, regions and match settings        | 1,001 | Not started |               |
 | 10  | HTTP API and Worker plumbing             | 679   | Not started |               |
 | 11  | Identity, accounts and D1                | 1,591 | Not started |               |

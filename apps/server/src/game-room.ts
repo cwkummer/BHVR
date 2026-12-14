@@ -531,6 +531,8 @@ export class GameRoom extends DurableObject<Env> {
    * per-player token-bucket rate limiting.
    */
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    // A message already on its way when the room wiped itself finds no tables to read.
+    if (this.wiped) return;
     if (typeof raw !== "string") return;
     const playerId = SocketHub.playerIdOf(ws);
     if (!playerId) return;
@@ -556,7 +558,7 @@ export class GameRoom extends DurableObject<Env> {
     } else if (msg.type === "USE_ITEM") {
       this.useItem(entry, msg);
     } else if (msg.type === "DUEL_PAUSE") {
-      if (SocketHub.canPauseDuels(ws)) this.setDuelPaused(entry, msg, now);
+      if (SocketHub.canPauseDuels(ws)) await this.setDuelPaused(entry, msg, now);
     } else if (msg.type === "TRAVEL") {
       await this.requestTravel(entry, msg.to, now);
     }
@@ -894,14 +896,18 @@ export class GameRoom extends DurableObject<Env> {
    * round where it is: the alarm ignores the duel and no choice or item is accepted until it is resumed, which gives the
    * round back the time it had left. A round whose time is already up cannot be paused (the alarm is about to resolve it).
    */
-  private setDuelPaused(p: RosterRow, msg: Extract<ClientMessage, { type: "DUEL_PAUSE" }>, now: number): void {
+  private async setDuelPaused(
+    p: RosterRow,
+    msg: Extract<ClientMessage, { type: "DUEL_PAUSE" }>,
+    now: number,
+  ): Promise<void> {
     if (!p.battleId || msg.battleId !== p.battleId || typeof msg.paused !== "boolean") return;
     const battle = battleById(this.sql, p.battleId);
     if (battle?.status !== "ACTIVE") return;
     if (msg.paused === (battle.pausedAt !== null)) return;
     if (msg.paused && now >= battle.roundEndsAt) return;
     this.applyDuelPause(battle, msg.paused, now);
-    void this.syncNextAlarm();
+    await this.syncNextAlarm();
   }
 
   /** Writes a pause or a resume and tells both fighters. A resume moves the round's times later by the time spent paused. */
@@ -1238,7 +1244,14 @@ export class GameRoom extends DurableObject<Env> {
     this.resumePausedDuelsIfTimeUp(now);
     const dueBattles = dueBattleIds(this.sql, now - this.duelConfig.ACTION_GRACE_MS);
 
-    await Promise.allSettled(dueBattles.map((id) => this.battleQueue.run(id, () => this.advanceDuelLocked(id))));
+    const settled = await Promise.allSettled(
+      dueBattles.map((id) => this.battleQueue.run(id, () => this.advanceDuelLocked(id))),
+    );
+    // One duel that fails must not stop the rest of the alarm, but it is not to go unseen: it is tried again at the next alarm.
+    settled.forEach((result, i) => {
+      if (result.status === "rejected")
+        console.error(`Duel ${dueBattles[i]} could not be advanced; retrying:`, result.reason);
+    });
 
     this.forfeitAbsentPlayers(Date.now());
     if (this.getMatch()?.status === "ACTIVE") this.completeArrivals(Date.now());

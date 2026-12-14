@@ -709,3 +709,23 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - Messages that are not valid JSON are parsed before the rate limit is checked, so they cost no token. A message is at most 512 characters, so parsing it is cheap.
   - A player's bucket is refilled when they reconnect. Reconnecting costs a ticket check in the Worker, so it is no cheaper way to flood.
 - **Where:** `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room-connections.do.test.ts`, `docs/code-review.md`.
+
+### Code review chunk 8: the `GameRoom` Durable Object
+
+- **Read:** all of `game-room.ts` and `match-stats.ts`, their two test files, and the `match`, `match-timeout` and `api-and-protocol` integration tests.
+- **Checked and fine:**
+  - **Ending once:** a match ends only through the last player standing or the time limit. The time limit waits until no duel is running. A forfeit loop stops as soon as the match is not active.
+  - **Result:** the result goes to D1 with retries, and the room wipes itself only after that write succeeds.
+  - **Concurrency:** resolving a round, recording a choice and using an item contain no `await`, so an alarm and a message cannot interleave inside one. The per-duel queue is a second guard.
+  - **Validation:** every client message is checked before it changes anything: duel id, round, timing, item kind and ownership, building number, and the pause flag and permission.
+  - **Bystanders:** other players learn only trips, kills (names), the number alive and the final results. Duel, item and self messages go to the fighters or the player alone.
+- **Fixed (behaviour change on an error path, agreed):** a message already on its way when the room wiped itself read a table that no longer existed and threw ("no such table: roster"). `webSocketMessage` now ignores messages once the room is wiped, as `fetch` and `webSocketClose` already did.
+- **Fixed (no behaviour change):**
+  - A duel round that threw during an alarm was swallowed by `Promise.allSettled`. It is now logged with the duel's id (and still tried again at the next alarm), and the other duels and the rest of the alarm still run.
+  - `setDuelPaused` started the alarm update without waiting for it. It now waits, so a failure is not an unhandled rejection and the alarm is set before the handler returns.
+- **Tests:** `do-tests/game-room.do.test.ts` has two new tests, one for each of the first two fixes; both failed before the fix.
+- **Not changed:**
+  - A room that is woken after its wipe runs its migrations again and leaves empty tables. It has no match, so it answers "no such match" or "may leave", and nothing is stored.
+  - A socket closing while the final D1 write is waiting can set an alarm for "now". The wipe deletes the alarm.
+  - With `MATCH_STATS=1` the room keeps every statement's cursor for the whole match. That is for the load tests only, and memory grows with the match length.
+- **Where:** `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room.do.test.ts`, `docs/code-review.md`.
