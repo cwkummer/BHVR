@@ -5,10 +5,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { GameClient, post, sleep, upgradeStatus, waitForMatch, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
+import { trackedClients } from "./support/tracked-clients";
 
 let server: TestServer;
-let clients: GameClient[] = [];
-const track = <T extends GameClient>(c: T): T => (clients.push(c), c);
+const { track, joinTogether, closeAll } = trackedClients(() => server);
 
 const USERS = Array.from({ length: 24 }, (_, n) => `u${String(n).padStart(2, "0")}`);
 let nextUser = 0;
@@ -16,15 +16,13 @@ let nextUser = 0;
 const fresh = (n: number) => USERS.slice(nextUser, (nextUser += n));
 /** Players for the naming tests, which only read and change names (their names are U-style: "N00", "N01", ...). */
 const NAME_USERS = Array.from({ length: 6 }, (_, n) => `n${String(n).padStart(2, "0")}`);
-const joinTogether = async (userIds: string[]) => (await GameClient.joinMatch(server, userIds)).map(track);
 
 beforeAll(async () => {
   server = await startServer([...USERS, ...NAME_USERS].map((id) => ({ id, username: id.toUpperCase() })));
 }, 120_000);
 
 afterEach(async () => {
-  await Promise.all(clients.map((c) => c.close()));
-  clients = [];
+  await closeAll();
   await sleep(150);
 });
 

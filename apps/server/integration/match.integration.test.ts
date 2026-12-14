@@ -4,13 +4,13 @@
  * who disconnects during a duel stays in it until it is over.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { LOBBY_STALE_MS } from "../src/lobby";
 import { GameClient, post, sleep, upgradeStatus, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
+import { trackedClients } from "./support/tracked-clients";
 
 let server: TestServer;
-let clients: GameClient[] = [];
-const track = <T extends GameClient>(c: T): T => (clients.push(c), c);
-const joinTogether = async (userIds: string[]) => (await GameClient.joinMatch(server, userIds)).map(track);
+const { track, joinTogether, closeAll } = trackedClients(() => server);
 
 const ids = ["1", "2"].flatMap((n) => [`alice${n}`, `bob${n}`, `cara${n}`]);
 
@@ -19,8 +19,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterEach(async () => {
-  await Promise.all(clients.map((c) => c.close()));
-  clients = [];
+  await closeAll();
   await sleep(200);
 });
 
@@ -114,7 +113,7 @@ describe("disconnecting during a duel", () => {
   test("a player who drops mid-duel keeps fighting with the default Attack and is still on the map afterwards", async () => {
     // The previous test left two players waiting in the lobby; let the lobby forget them (it does so after 3 s of
     // silence) so they are not matched into this test's game.
-    await sleep(3_500);
+    await sleep(LOBBY_STALE_MS + 500);
     const [a, b, c] = await joinTogether(["alice2", "bob2", "cara2"]);
     await b.travelTo(a.building!);
     await a.waitFor("BATTLE_STARTED");

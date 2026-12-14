@@ -71,7 +71,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Storage:** one row per item in a new `items` table (room migration `0005`, `WITHOUT ROWID`, no index), with a copy of the whole table kept in memory by `room/item-store.ts` so that questions such as "what is in this building" do not read every row. Each item is written when the match is created (a 20-player match has 80 buildings, so 160 inserts, in batches of 20 rows) and each pickup, loot transfer, drop and use is one row written. `battles` gets two columns written with the duel itself: `uses_json` (this round's items) and `arriver_id` (who may take the building's loot if they win). The arrival `SELF_UPDATE` is sent once, after any duel start and pickup, so a player who finds loot is told once.
 - **Rejected:** deriving the starting loot from a seed and storing only what moves (fewer writes at the start, but more code and a second source of truth for what lies where; revisit if rows written matter, see "No further cuts to room writes"). Putting loot in D1 or on accounts (items are for one match). Sending the dice and totals and hiding only the bonus fields (the opponent could still work out the gear). A separate pending-pickup column on the roster (the flag lives in the duel row instead, which is written anyway).
 - **Tests changed with it:** the integration check of a duel's rounds (`expectConsistentRounds`) no longer asserts the dice, totals and the +1 armor bonus, which a client no longer receives, and the duel screen's log lines no longer say "9 vs 6"; both were approved before the change. The rules' formula is still tested directly in `duel.test.ts`. Other tests only gained the new fields in their fixtures.
-- **Where:** `shared/item-config.ts`, `shared/protocol.ts`, `apps/server/src/room/items.ts`, `room/item-store.ts`, `room/duels.ts`, `room/snapshots.ts`, `duel/rules.ts` (`RoundEffects`), `game-room.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0005_items.sql`, `apps/client/src/components/BattleModal.tsx`, `integration/support/bot.ts`, `do-tests/game-room.do.test.ts`, `src/__tests__/items.test.ts`.
+- **Where:** `shared/item-config.ts`, `shared/protocol.ts`, `apps/server/src/room/items.ts`, `room/item-store.ts`, `room/duels.ts`, `room/snapshots.ts`, `duel/rules.ts` (`RoundEffects`), `game-room.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0005_items.sql`, `apps/client/src/components/BattleModal.tsx`, `integration/support/bot.ts`, `do-tests/game-room-items.do.test.ts`, `src/__tests__/items.test.ts`.
 
 ### A page left open across a deploy is told to reload
 
@@ -397,7 +397,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Date:** 2026-12-12.
 - **Decision:** who is travelling, who arrives next, who is away and how many are alive are answered from the room's roster cache (`room/roster-cache.ts`), filled with one read of the whole roster, instead of SQL. Every write still goes to SQLite first, through `room/queries.ts`, which keeps the cache in step; a restart or hibernation starts with an empty cache and reads the roster once. Three Durable Object tests that counted the SQL statement for absent players ("fewer statements") now check the outcome instead: no roster read once the roster is cached, the dropped player found and their forfeit scheduled, and a restarted room finding everyone absent again. They mark players connected through the room's own `connect` path, as raw SQL changes bypass the cache.
 - **Why:** with no indexes (see above), each of these questions read all 20 roster rows, about 1,000 times a match. In the quick load test rows read per match fell from 45,270 to 4,310 (-90%) and statements from 6,330 to 3,988, with rows written unchanged and round and arrival timing as before. Rows read are cheap ($0.001 per million), so this is mostly about not doing pointless work.
-- **Where:** `apps/server/src/room/queries.ts`, `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room.do.test.ts`, `apps/server/do-tests/room-queries.do.test.ts`.
+- **Where:** `apps/server/src/room/queries.ts`, `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room-writes.do.test.ts`, `apps/server/do-tests/room-queries.do.test.ts`.
 
 ### A player's duel is not stored on the roster
 
@@ -494,7 +494,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 
 - **Decision:** the grid's squares touch, with no gap and no border between them. On a phone (narrower than `sm`, 640 px) each whole square is the travel button (a bigger touch target); from `sm` up only the building itself is clickable, and the building is drawn inside it at about 55% of the square (38% from the `lg` breakpoint, where the squares are large), centred, and is the only thing with an outline (solid for your building, dashed for your destination).
 - **Why:** the full-size bordered boxes read as a wall. Smaller buildings on open ground make the traveller dots, which are drawn at the centre of a square, read as moving between buildings.
-- **Where:** `apps/client/src/components/BuildingMap.tsx`, `apps/client/src/__tests__/interactions.test.tsx`, `docs/client.md`.
+- **Where:** `apps/client/src/components/BuildingMap.tsx`, `apps/client/src/__tests__/interactions-match.test.tsx`, `docs/client.md`.
 
 ### Trip time follows the straight-line distance, so diagonals take √2 times as long
 
@@ -511,3 +511,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Also:** a second test applies every Durable Object migration, in journal order, to an empty SQLite database and fails unless every table left behind is `WITHOUT ROWID` (Drizzle cannot express it, so a generated migration that rebuilds a table would otherwise drop it unnoticed).
 - **Not done:** the CSP in `public/_headers` is unchanged (`img-src` is wider than the client needs, but Google sign-in images are untested); `database_id` stays a placeholder until prod exists.
 - **Where:** `apps/server/src/__tests__/config.test.ts`, `apps/server/tsconfig.test.json`, `apps/client/tsconfig.test.json`, `apps/server/drizzle.do.config.ts`.
+
+### Test code review: shared helpers, smaller files, and tests for the modules nothing imported
+
+- **Decision:**
+  - The biggest test files are split by topic, with the shared set-up in a support file: `game-room.do.test.ts` into four files plus `do-tests/room-support.ts`; `interactions.test.tsx` into four `interactions-*` files plus `dom-support.tsx` (`installDom()` registers the fake browser); `use-game-room.test.tsx` into two files plus `use-game-room-support.tsx`. No test was added, removed or changed in the split (the counts match: 82 Durable Object tests before, and the unit tests the same plus the new ones below).
+  - `trackedClients` (`integration/support/tracked-clients.ts`) replaces the `track` and `joinTogether` lines that three integration files each wrote out.
+  - `match.integration.test.ts` waits `LOBBY_STALE_MS + 500` ms for the lobby to forget two players, instead of a bare 3,500.
+  - New tests for modules no test imported: `regions.test.ts`, `api-errors.test.ts` and `item-store.do.test.ts` (batched inserts, the in-memory copy against the table, rebuilding after `clear`).
+- **Why:** the three files were over 750 lines each; the copied helpers would drift; a timeout change in the lobby would have broken the 3.5 s wait without a failure pointing at it; and `ItemStore`, `resolveContinent`, `locationHintFor` and the two error classes were only reached indirectly, if at all.
+- **Not done:** the short fixed sleeps in the integration tests are left (most wait to show that nothing happens). `recovery.ts`, `ErrorBoundary`, `useDialogFocus`, `useNow` and `MatchLayout` have no test of their own; they are covered through the room tests and the component tests. The 18 integration files and the balance scripts were not read line by line.
+- **Where:** `apps/server/do-tests/`, `apps/server/integration/support/tracked-clients.ts`, `apps/server/src/__tests__/regions.test.ts`, `apps/client/src/__tests__/` (`dom-support.tsx`, `interactions-*`, `use-game-room-*`, `api-errors.test.ts`), `README.md`, `docs/client.md`, `docs/integration-tests.md`.

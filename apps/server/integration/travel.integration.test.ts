@@ -6,8 +6,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { buildingMapOfSize, distanceBetween, neighbours, stepsBetween, travelDurationMs } from "shared/building-map";
 import type { ServerMessage } from "shared/protocol";
-import { GameClient, sleep, waitUntil } from "./support/client";
+import { type GameClient, sleep, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
+import { trackedClients } from "./support/tracked-clients";
 
 /** A step takes a second here, so a trip lasts long enough for a test to look at it mid-way. */
 const STEP_MS = 1_000;
@@ -17,9 +18,7 @@ const USERS = [
   ...["t1", "t2", "t3", "t4", "l1", "l2", "l3", "d1", "d2", "g1", "g2", "g3"],
 ];
 let server: TestServer;
-let clients: GameClient[] = [];
-const track = <T extends GameClient>(c: T): T => (clients.push(c), c);
-const joinTogether = async (ids: string[]) => (await GameClient.joinMatch(server, ids)).map(track);
+const { joinTogether, closeAll } = trackedClients(() => server);
 const nameOf = (id: string) => id[0].toUpperCase() + id.slice(1);
 
 beforeAll(async () => {
@@ -29,8 +28,7 @@ beforeAll(async () => {
   );
 }, 120_000);
 afterEach(async () => {
-  await Promise.all(clients.map((c) => c.close()));
-  clients = [];
+  await closeAll();
   await sleep(200);
 });
 afterAll(async () => {

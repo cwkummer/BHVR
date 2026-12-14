@@ -3,160 +3,26 @@
  * state, how the heartbeat measures latency, and what happens when the socket closes for each reason.
  * Timers are captured, not run, so reconnect and failover steps are triggered by hand.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { Window } from "happy-dom";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import type { BattleState, DuelRound, SelfState, ServerMessage, Trip } from "shared/protocol";
+
+import { describe, expect, test } from "bun:test";
+import type { DuelRound, ServerMessage } from "shared/protocol";
 import { CLOSE_ELIMINATED, CLOSE_MATCH_OVER } from "shared/protocol";
 import { buildWatch } from "../build";
-import { type DuelOver, useGameRoom } from "../hooks/useGameRoom";
+import type { DuelOver } from "../hooks/useGameRoom";
+import {
+  battleState,
+  FakeWebSocket,
+  installRoomEnv,
+  mount,
+  run,
+  selfState,
+  syncMsg,
+  timers,
+  trip,
+  unmount,
+} from "./use-game-room-support";
 
-class FakeWebSocket {
-  static OPEN = 1;
-  static CLOSED = 3;
-  static instances: FakeWebSocket[] = [];
-  readyState = 0;
-  sent: string[] = [];
-  onopen: (() => void) | null = null;
-  onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: ((e: { code: number }) => void) | null = null;
-  constructor(public url: string) {
-    FakeWebSocket.instances.push(this);
-  }
-  send(data: string) {
-    this.sent.push(data);
-  }
-  close() {
-    this.readyState = FakeWebSocket.CLOSED;
-  }
-  open() {
-    this.readyState = FakeWebSocket.OPEN;
-    this.onopen?.();
-  }
-  message(msg: ServerMessage | "pong") {
-    this.onmessage?.({ data: msg === "pong" ? msg : JSON.stringify(msg) });
-  }
-  serverClose(code: number) {
-    this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.({ code });
-  }
-}
-
-type Timer = { fn: () => void; ms: number; id: number; live: boolean };
-let timers: Timer[] = [];
-const real = {
-  setTimeout: globalThis.setTimeout,
-  clearTimeout: globalThis.clearTimeout,
-  setInterval: globalThis.setInterval,
-  clearInterval: globalThis.clearInterval,
-};
-const saved: Record<string, unknown> = {};
-const GLOBALS = ["window", "document", "WebSocket", "IS_REACT_ACT_ENVIRONMENT"];
-
-beforeAll(() => {
-  const win = new Window({ url: "https://game.test/" });
-  for (const k of GLOBALS) saved[k] = (globalThis as Record<string, unknown>)[k];
-  Object.assign(globalThis, {
-    window: win,
-    document: win.document,
-    WebSocket: FakeWebSocket,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-});
-afterAll(() => {
-  for (const k of GLOBALS) {
-    if (saved[k] === undefined) delete (globalThis as Record<string, unknown>)[k];
-    else (globalThis as Record<string, unknown>)[k] = saved[k];
-  }
-});
-
-beforeEach(() => {
-  FakeWebSocket.instances = [];
-  timers = [];
-  let next = 1;
-  const add = (fn: () => void, ms: number) => {
-    const id = next++;
-    timers.push({ fn, ms, id, live: true });
-    return id as unknown as ReturnType<typeof setTimeout>;
-  };
-  const cancel = (id: unknown) => {
-    const t = timers.find((x) => x.id === id);
-    if (t) t.live = false;
-  };
-  Object.assign(globalThis, { setTimeout: add, setInterval: add, clearTimeout: cancel, clearInterval: cancel });
-});
-afterEach(() => Object.assign(globalThis, real));
-
-const selfState = (over: Partial<SelfState> = {}): SelfState => ({
-  username: "Me",
-  buildingId: 4,
-  trip: null,
-  hpHalf: 30,
-  maxHpHalf: 38,
-  weaponBonus: 0,
-  armorBonus: 0,
-  inventory: {},
-  ...over,
-});
-
-const trip = (playerId: string, over: Partial<Trip> = {}): Trip => ({
-  playerId,
-  username: playerId.toUpperCase(),
-  from: 1,
-  to: 2,
-  departedAt: 1_000,
-  arrivesAt: 6_000,
-  ...over,
-});
-
-const battleState = (over: Partial<BattleState> = {}): BattleState => ({
-  id: "b1",
-  buildingId: 3,
-  player1Id: "me",
-  player2Id: "bob",
-  fighters: [] as never,
-  rounds: [],
-  round: 1,
-  roundStartedAt: 1000,
-  roundEndsAt: 3750,
-  roundMs: 2750,
-  status: "ACTIVE",
-  myAction: null,
-  uses: [],
-  ...over,
-});
-
-const syncMsg = (over: Record<string, unknown> = {}): ServerMessage =>
-  ({
-    type: "SYNC_STATE",
-    selfId: "me",
-    serverNow: Date.now() + 5000,
-    self: selfState(),
-    trips: [trip("bob")],
-    battle: null,
-    match: { playersAlive: 2, playersTotal: 2, endsAt: 99, buildingCount: 8 },
-    ...over,
-  }) as unknown as ServerMessage;
-
-type Hook = ReturnType<typeof useGameRoom>;
-type Setup = { hook: () => Hook; root: Root; shard: { calls: number }; ws: () => FakeWebSocket };
-
-async function mount(opts: { ticket?: string | null; fetch?: (room: string) => Promise<string> } = {}): Promise<Setup> {
-  let current!: Hook;
-  const shard = { calls: 0 };
-  const fetchTicket = opts.fetch ?? (async () => "fresh");
-  const ticket = opts.ticket === undefined ? "t1" : opts.ticket;
-  function Probe() {
-    current = useGameRoom("na-room", ticket, fetchTicket, () => void shard.calls++);
-    return null;
-  }
-  const root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<Probe />));
-  return { hook: () => current, root, shard, ws: () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1] };
-}
-const run = (fn: () => void) => act(async () => fn());
-const unmount = (s: Setup) => act(async () => s.root.unmount());
+installRoomEnv();
 
 describe("useGameRoom", () => {
   test("connects to the room with the initial ticket, then syncs state", async () => {
@@ -530,7 +396,7 @@ describe("useGameRoom", () => {
       await run(() => s.ws().message(msg as unknown as ServerMessage));
       if (msg.type === "ELIMINATED") expect(s.hook().eliminated).toEqual({ place: 4, playersTotal: 9 });
       else expect(s.hook().gameOver?.winnerId).toBe("bob");
-      timers = [];
+      timers.length = 0;
       await run(() => s.ws().serverClose(code));
       expect(timers.filter((t) => t.live)).toHaveLength(0);
       expect(FakeWebSocket.instances.length).toBe(1);
@@ -542,7 +408,7 @@ describe("useGameRoom", () => {
   test("close code 4001 marks the tab superseded without reconnecting; reconnectNow tries again", async () => {
     const s = await mount();
     await run(() => s.ws().open());
-    timers = [];
+    timers.length = 0;
     await run(() => s.ws().serverClose(4001));
     expect(s.hook().superseded).toBe(true);
     expect(timers.filter((t) => t.live)).toHaveLength(0);
@@ -555,7 +421,7 @@ describe("useGameRoom", () => {
   test("an ordinary close reconnects with a fresh ticket after a backoff", async () => {
     const s = await mount();
     await run(() => s.ws().open());
-    timers = [];
+    timers.length = 0;
     await run(() => s.ws().serverClose(1006));
     expect(s.hook().connected).toBe(false);
     const retry = timers.find((t) => t.live);
@@ -569,7 +435,7 @@ describe("useGameRoom", () => {
   test("three connections that never open hand over to matchmaking", async () => {
     const s = await mount();
     for (let i = 0; i < 3; i++) {
-      timers = [];
+      timers.length = 0;
       await run(() => s.ws().serverClose(1006));
       if (i < 2) await run(async () => timers.find((t) => t.live)!.fn());
     }
@@ -628,148 +494,5 @@ describe("useGameRoom", () => {
     const ws = s.ws();
     await unmount(s);
     expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
-  });
-});
-
-describe("useGameRoom edge cases", () => {
-  test("a tab that becomes visible again pings straight away", async () => {
-    const s = await mount();
-    await run(() => s.ws().open());
-    await run(() => s.ws().message("pong"));
-    expect(s.ws().sent).toEqual(["ping"]);
-    await run(() => void document.dispatchEvent(new window.Event("visibilitychange") as unknown as Event));
-    expect(s.ws().sent).toEqual(["ping", "ping"]);
-    await unmount(s);
-  });
-
-  test("small changes in measured delay do not cause updates", async () => {
-    let now = 1000;
-    const realNow = performance.now.bind(performance);
-    performance.now = () => now;
-    try {
-      const s = await mount();
-      await run(() => s.ws().open());
-      now = 1120; // 120 ms round trip: 60 ms one way
-      await run(() => s.ws().message("pong"));
-      expect(s.hook().latencyMs).toBe(60);
-      await run(() => void document.dispatchEvent(new window.Event("visibilitychange") as unknown as Event));
-      now = 1250; // 130 ms sample, smoothed to 123: still within 5 ms of 60 one way
-      await run(() => s.ws().message("pong"));
-      expect(s.hook().latencyMs).toBe(60);
-      await run(() => void document.dispatchEvent(new window.Event("visibilitychange") as unknown as Event));
-      now = 1650; // a 400 ms sample moves the estimate clearly
-      await run(() => s.ws().message("pong"));
-      expect(s.hook().latencyMs).toBeGreaterThan(70);
-      await unmount(s);
-    } finally {
-      performance.now = realNow;
-    }
-  });
-
-  test("a socket that closes after the hook unmounted does not reconnect", async () => {
-    const s = await mount();
-    await run(() => s.ws().open());
-    const ws = s.ws();
-    await unmount(s);
-    timers = [];
-    await run(() => ws.serverClose(1006));
-    expect(timers.filter((t) => t.live)).toHaveLength(0);
-    expect(FakeWebSocket.instances).toHaveLength(1);
-  });
-
-  test("a pong deadline left over from a replaced socket is ignored", async () => {
-    const s = await mount();
-    await run(() => s.ws().open());
-    const stale = timers.filter((t) => t.live && t.ms === 5000)[1];
-    await run(() => s.hook().reconnectNow());
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    await run(() => s.ws().open());
-    await run(() => stale.fn());
-    expect(s.hook().connected).toBe(true);
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    await unmount(s);
-  });
-
-  test("a new ticket for the same room is used on the next connection", async () => {
-    let current: Hook | undefined;
-    const fetchTicket = async () => "fresh";
-    function Probe({ ticket }: { ticket: string }) {
-      current = useGameRoom("na-room", ticket, fetchTicket);
-      return null;
-    }
-    const root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<Probe ticket="t1" />));
-    expect(FakeWebSocket.instances[0].url).toContain("ticket=t1");
-    await act(async () => root.render(<Probe ticket="t2" />));
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    expect(FakeWebSocket.instances[1].url).toContain("ticket=t2");
-    expect(current).toBeDefined();
-    await act(async () => root.unmount());
-  });
-
-  test("without a room it does not connect", async () => {
-    function Probe() {
-      useGameRoom(null, null, null);
-      return null;
-    }
-    const root = createRoot(document.createElement("div"));
-    await act(async () => root.render(<Probe />));
-    expect(FakeWebSocket.instances).toHaveLength(0);
-    await act(async () => root.unmount());
-  });
-
-  test("a duel starting replaces any earlier result; the last round keeps the round clock as it was", async () => {
-    const s = await mount();
-    await run(() => s.ws().open());
-    await run(() => s.ws().message(syncMsg({ battle: battleState() })));
-    await run(() =>
-      s.ws().message({
-        type: "BATTLE_ENDED",
-        outcome: "fled",
-        loserId: null,
-        fledIds: ["me"],
-        participantIds: ["me", "bob"],
-        log: "x",
-      } as unknown as ServerMessage),
-    );
-    expect(s.hook().battleResult).not.toBeNull();
-    await run(() =>
-      s.ws().message({
-        type: "BATTLE_STARTED",
-        battle: battleState({ id: "b2" }),
-        serverNow: Date.now(),
-      } as unknown as ServerMessage),
-    );
-    expect(s.hook().battle?.id).toBe("b2");
-    expect(s.hook().battleResult).toBeNull();
-
-    const round: DuelRound = { round: 1, firstAttackerId: "me", actions: {}, uses: [], attacks: [], fledIds: [] };
-    await run(() =>
-      s.ws().message({
-        type: "ROUND_RESOLVED",
-        battleId: "b2",
-        round,
-        serverNow: Date.now(),
-        next: null,
-      } as unknown as ServerMessage),
-    );
-    expect(s.hook().battle).toMatchObject({ round: 1, roundEndsAt: 3750 });
-    expect(s.hook().battle?.rounds).toHaveLength(1);
-    await unmount(s);
-  });
-
-  test("a socket that cannot be closed after a missed pong is still replaced", async () => {
-    const s = await mount();
-    await run(() => s.ws().open());
-    const ws = s.ws();
-    ws.close = () => {
-      throw new Error("already closed");
-    };
-    const deadline = timers.filter((t) => t.live && t.ms === 5000)[1];
-    await run(() => deadline.fn());
-    expect(s.hook().connected).toBe(false);
-    expect(timers.some((t) => t.live && t.ms >= 1000 && t.ms < 1400)).toBe(true);
-    ws.close = () => {};
-    await unmount(s);
   });
 });

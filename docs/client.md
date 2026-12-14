@@ -94,18 +94,24 @@ The player's own dot is drawn from their own trip (`self.trip`, sent the moment 
 
 The client's tests are in `src/__tests__` and run with `bun run test` from the repository root. `bunfig.toml` there preloads a fake DOM (`dom-preload.ts`) before React loads, which the component tests need.
 
-| File                       | Covers                                                                                                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `interactions.test.tsx`    | Using the screens: choosing stats, renaming, the lobby, the end screen, the duel countdown and buttons, the duel result, the map and its travellers, the match panel, the find popup. |
-| `screens.test.tsx`         | What each screen renders.                                                                                                                                                             |
-| `match-timer.test.tsx`     | The match timer: its time, the server's clock and the red warning.                                                                                                                    |
-| `build.test.tsx`           | The build version check: when a page counts as out of date, what feeds it, the automatic reload and its once-per-build guard.                                                         |
-| `battle-modal.test.tsx`    | The duel screen: the round bar, the buttons, HP, the item buttons, what the log shows (damage only, no totals) and the result panel after a win.                                      |
-| `use-game-room.test.tsx`   | The WebSocket hook: messages, reconnecting, tickets, endings, the kill feed and the find popup.                                                                                       |
-| `client.test.ts`           | The API client, its error reading, and the text describing a duel's result.                                                                                                           |
-| `screen-text.test.ts`      | The shared wording.                                                                                                                                                                   |
-| `session-token.test.ts`    | Reading and saving the session.                                                                                                                                                       |
-| `security-headers.test.ts` | The `_headers` file and its Content-Security-Policy.                                                                                                                                  |
+| File                            | Covers                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `interactions-build.test.tsx`   | The name editor and the stat choice screen: choosing a build, renaming, errors from the parent's callbacks.                                      |
+| `interactions-screens.test.tsx` | The lobby, the end screen, the duel result, the error screens, the build notice and the lobby poll.                                              |
+| `interactions-battle.test.tsx`  | The duel window: its countdown and its buttons.                                                                                                  |
+| `interactions-match.test.tsx`   | The match screen: the map and its travellers, the match panel and the find popup.                                                                |
+| `dom-support.tsx`               | Not a test: the shared set-up for the `interactions-*` files (the fake browser, `mount`, `click`, and the like).                                 |
+| `screens.test.tsx`              | What each screen renders.                                                                                                                        |
+| `match-timer.test.tsx`          | The match timer: its time, the server's clock and the red warning.                                                                               |
+| `build.test.tsx`                | The build version check: when a page counts as out of date, what feeds it, the automatic reload and its once-per-build guard.                    |
+| `battle-modal.test.tsx`         | The duel screen: the round bar, the buttons, HP, the item buttons, what the log shows (damage only, no totals) and the result panel after a win. |
+| `use-game-room.test.tsx`        | The WebSocket hook: messages, reconnecting, tickets, endings, the kill feed and the find popup.                                                  |
+| `use-game-room-edge.test.tsx`   | More hook cases: a tab becoming visible again, stale heartbeats. `use-game-room-support.tsx` holds the shared fake socket and timers.            |
+| `api-errors.test.ts`            | The names of the two errors the hook tells apart.                                                                                                |
+| `client.test.ts`                | The API client, its error reading, and the text describing a duel's result.                                                                      |
+| `screen-text.test.ts`           | The shared wording.                                                                                                                              |
+| `session-token.test.ts`         | Reading and saving the session.                                                                                                                  |
+| `security-headers.test.ts`      | The `_headers` file and its Content-Security-Policy.                                                                                             |
 
 `App` itself has no automated test; its decisions live in the tested pieces above, and the whole is checked by hand and by browser smoke runs.
 

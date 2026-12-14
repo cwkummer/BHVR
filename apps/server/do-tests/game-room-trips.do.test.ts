@@ -1,0 +1,299 @@
+/**
+ * GameRoom tests (Workers runtime, controlled clock, no sockets) for where players are and how they move: where they
+ * start, the duel references recovery repairs, trips, and the duels that start when players meet.
+ */
+
+import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { buildingMapFor, distanceBetween, travelDurationMs } from "shared/building-map";
+import { describe, expect, test } from "vitest";
+import { storageDeleteAlarm } from "../src/cf-async";
+import { useFakeClock } from "./clock";
+import {
+  breakD1,
+  type Internals,
+  inspect,
+  newMatch,
+  onlyWhereChanged,
+  parkedMatch,
+  putIn,
+  startDuels,
+  travel,
+  whereabouts,
+} from "./room-support";
+
+const clock = useFakeClock();
+
+describe("where players start", () => {
+  test("each player starts in a building of their own, at full hit points", async () => {
+    const { stub } = await newMatch(120);
+    const { players } = await whereabouts(stub);
+    const map = buildingMapFor(3);
+    expect(map.count).toBe(12);
+    expect(new Set(players.map((p) => p.building)).size).toBe(3);
+    for (const p of players) {
+      expect(p.building).toBeGreaterThanOrEqual(0);
+      expect(p.building).toBeLessThan(map.count);
+      expect(p.travelTo).toBeNull();
+      expect(p.battleId).toBeNull();
+      expect(p.hp).toBe(38); // attack 5, defense 4, stamina 3: 19 hit points
+      expect(p.arrivedAt).toBe(clock.start());
+    }
+  });
+});
+
+describe("recovery of duel references", () => {
+  test("a room that comes back leaves nobody in a duel whose row is gone", async () => {
+    const { stub } = await newMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await runInDurableObject(stub, (_room, state) => {
+      state.storage.sql.exec("DELETE FROM battles");
+    });
+    await evictDurableObject(stub);
+    expect((await whereabouts(stub)).players.map((p) => p.battleId)).toEqual([null, null, null]);
+    // And the room itself, reading its roster afresh, agrees: a is free to travel again.
+    const a = await runInDurableObject(stub, (room) => (room as unknown as Internals).rosterRow("a"));
+    expect(a).toMatchObject({ battleId: null });
+  });
+
+  test("a duel whose fighter is no longer in the match is dropped, and the other fighter freed", async () => {
+    const { stub } = await newMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    expect((await whereabouts(stub)).battles).toBe(1);
+    await runInDurableObject(stub, (_room, state) => {
+      state.storage.sql.exec("UPDATE roster SET place = 3 WHERE player_id = 'a'");
+    });
+    await evictDurableObject(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(0);
+    expect(after.players.map((p) => p.battleId)).toEqual([null, null, null]);
+  });
+
+  test("a duel with both fighters still in the match survives a restart", async () => {
+    const { stub } = await newMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await evictDurableObject(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(1);
+    expect(after.players.filter((p) => p.battleId !== null).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("trips", () => {
+  const map = buildingMapFor(3);
+  const stepMs = 5_000;
+
+  test("a trip takes 5 seconds a step, and the alarm is set for the arrival", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 2); // two steps along the top row
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a).toMatchObject({ building: 0, travelTo: 2, arrivesAt: Date.now() + 2 * stepMs });
+    expect((await inspect(stub)).alarm).toBe(Date.now() + 2 * stepMs);
+  });
+
+  test("a trip that arrives later than the alarm already set leaves the alarm alone", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await putIn(stub, "b", 0);
+    await travel(stub, "a", 1); // one step: the alarm is now 5 seconds away
+    await travel(stub, "b", 2); // two steps: later than that
+    expect((await inspect(stub)).alarm).toBe(Date.now() + stepMs);
+  });
+
+  test("a trip that arrives sooner than the alarm already set moves the alarm earlier", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await putIn(stub, "b", 0);
+    await travel(stub, "b", 2); // two steps
+    await travel(stub, "a", 1); // one step: sooner
+    expect((await inspect(stub)).alarm).toBe(Date.now() + stepMs);
+    clock.advance(stepMs);
+    await runDurableObjectAlarm(stub); // both arrivals still complete, in order
+    clock.advance(stepMs);
+    await runDurableObjectAlarm(stub);
+    const after = (await whereabouts(stub)).players;
+    expect(after.find((p) => p.id === "a")).toMatchObject({ building: 1, travelTo: null });
+    expect(after.find((p) => p.id === "b")).toMatchObject({ building: 2, travelTo: null });
+  });
+
+  test("when the alarm is not known, a trip recomputes it from every deadline, not just the arrival", async () => {
+    const { stub } = await parkedMatch(0.1); // the match ends after 6 seconds
+    await putIn(stub, "a", 0);
+    await runInDurableObject(stub, async (room, state) => {
+      (room as unknown as { alarms: { reset(): void } }).alarms.reset(); // as after a restart
+      await storageDeleteAlarm(state.storage);
+    });
+    await travel(stub, "a", 11); // arrives later than the match ends
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.arrivesAt - Date.now()).toBeGreaterThan(6_000);
+    expect((await inspect(stub)).alarm).toBe(Date.now() + 6_000);
+  });
+
+  test("the alarm completes a trip at its arrival time and not before", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 1);
+    clock.advance(stepMs - 1);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 0, travelTo: 1 });
+    clock.advance(1);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({
+      building: 1,
+      travelTo: null,
+      arrivedAt: Date.now(),
+    });
+  });
+
+  test("a diagonal trip takes √2 times a straight one, to the millisecond", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 5); // one across and one down in a 4 × 3 grid
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.arrivesAt - Date.now()).toBe(7_071);
+    expect((await inspect(stub)).alarm).toBe(Date.now() + 7_071);
+    clock.advance(7_070);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 0, travelTo: 5 });
+    clock.advance(1);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 5, travelTo: null });
+  });
+
+  test("a trip to the far corner takes the longest time", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 11); // the last of 12 buildings in a 4 × 3 grid
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.arrivesAt - Date.now()).toBe(travelDurationMs(distanceBetween(map, 0, 11), stepMs)); // 3 across, 2 down: 3.6 cells
+  });
+
+  test("a request to a building that does not exist, to the same building, or of the wrong type is ignored", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 3);
+    for (const bad of [12, -1, 3, 1.5, "4", null, undefined, Number.NaN, { x: 1 }]) await travel(stub, "a", bad);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 3, travelTo: null });
+  });
+
+  test("a trip cannot be redirected while it is under way", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 2);
+    await travel(stub, "a", 7);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 0, travelTo: 2 });
+  });
+
+  test("nobody can set off from a duel", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await travel(stub, "a", 6);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 5, travelTo: null });
+  });
+
+  test("nobody can set off once the match is over", async () => {
+    const { stub } = await parkedMatch(1);
+    await breakD1(stub, true); // keeps the finished room from wiping itself, so it can still be asked
+    clock.advance(61_000);
+    await runDurableObjectAlarm(stub); // time limit: the match finishes
+    expect((await inspect(stub)).match?.status).toBe("FINISHED");
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 1);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")?.travelTo).toBeNull();
+  });
+});
+
+describe("starting duels", () => {
+  test("two players in the same building fight at once", async () => {
+    const { stub } = await parkedMatch(1);
+    clock.advance(30_000);
+    await putIn(stub, "a", 5, Date.now() - 100);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(1);
+    expect(after.players.map((p) => p.battleId !== null)).toEqual([true, true, false]);
+  });
+
+  test("a player who arrives where someone is waiting fights them at the moment of arrival", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 4);
+    await travel(stub, "b", 5);
+    await onlyWhereChanged(stub);
+    expect((await whereabouts(stub)).battles).toBe(0); // on the way: no fight in transit
+    clock.advance(5_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(1);
+    expect(after.players.filter((p) => p.battleId !== null).map((p) => p.id)).toEqual(["a", "b"]);
+  });
+
+  test("when a duel ends, someone waiting in that building fights the player who stayed", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await putIn(stub, "c", 5, Date.now() + 1);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await runInDurableObject(stub, (_room, state) => {
+      state.storage.sql.exec("UPDATE battles SET action1 = 'FLEE', action2 = NULL");
+    });
+    await onlyWhereChanged(stub);
+    clock.advance(120_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    const fighting = after.players.filter((p) => p.battleId !== null).map((p) => p.id);
+    expect(after.battles).toBe(1);
+    expect(fighting).toHaveLength(2);
+    expect(fighting).toContain("c");
+  });
+
+  test("a third player arriving at a building with a duel waits inside", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await putIn(stub, "c", 4);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await travel(stub, "c", 5);
+    clock.advance(5_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(1);
+    expect(after.players.find((p) => p.id === "c")).toMatchObject({ building: 5, travelTo: null, battleId: null });
+  });
+
+  test("players in different buildings do not fight", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 6);
+    await putIn(stub, "c", 7);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    expect((await whereabouts(stub)).battles).toBe(0);
+  });
+
+  test("no duel starts once the time limit has passed, so a match cannot be held open past it", async () => {
+    const { stub } = await parkedMatch(1);
+    clock.advance(61_000);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    expect((await whereabouts(stub)).battles).toBe(0);
+  });
+
+  test("a player who is not connected can be fought, and nothing removes them from the map", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    // Nobody is connected to this room, as in a real match where both have lost their connection.
+    await runInDurableObject(stub, (room) => startDuels(room));
+    expect((await whereabouts(stub)).battles).toBe(1);
+    expect((await whereabouts(stub)).players.map((p) => p.building)).toContain(5);
+  });
+});

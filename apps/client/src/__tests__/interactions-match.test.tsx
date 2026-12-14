@@ -1,0 +1,278 @@
+/**
+ * Interaction tests (happy-dom, React `act`) for the match screen: the building map and its travellers, the header
+ * and the found-item popup.
+ */
+
+import { describe, expect, test } from "bun:test";
+import { act } from "react";
+import { buildingMapFor, buildingMapOfSize } from "shared/building-map";
+import type { MatchInfo, SelfState, Trip } from "shared/protocol";
+import { BuildingMap } from "../components/BuildingMap";
+import { FoundPopup } from "../components/FoundPopup";
+import { MatchHeader, RULES_TEXT } from "../components/MatchHeader";
+import { button, click, frames, installDom, mount } from "./dom-support";
+
+installDom();
+
+describe("BuildingMap", () => {
+  // 8 buildings: A1 A2 A3 / B1 B2 B3 / C1 C2. A match's map is always full; the map draws any count.
+  const map = buildingMapOfSize(8);
+  const noTrips: Trip[] = [];
+  const props = {
+    map,
+    selfId: "me",
+    here: 4 as number | null,
+    ownTrip: null as Trip | null,
+    trips: noTrips,
+    clockOffsetMs: 0,
+    canTravel: true,
+    onTravel: (_to: number) => {},
+  };
+  const trip = (playerId: string, over: Partial<Trip> = {}): Trip => ({
+    playerId,
+    username: playerId.toUpperCase(),
+    from: 0,
+    to: 2,
+    departedAt: Date.now() - 1_000_000,
+    arrivesAt: Date.now() + 1_000_000,
+    ...over,
+  });
+  const cells = (host: HTMLElement) => [
+    ...host.querySelectorAll("button[aria-label^='Travel'], button[aria-label^='Building']"),
+  ];
+
+  test("draws a button for every building, marks the player's own and says how long each trip takes", async () => {
+    const host = await mount(<BuildingMap {...props} />);
+    expect(cells(host)).toHaveLength(8);
+    expect(host.querySelector("button[aria-label='Building B2, you are here']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Travel to building B3, 5 seconds']")).not.toBeNull(); // next door
+    expect(host.querySelector("button[aria-label='Travel to building B1, 5 seconds']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Travel to building C1, 7.1 seconds']")).not.toBeNull(); // diagonal
+    expect(host.querySelector("button[aria-label='Travel to building A1, 7.1 seconds']")).not.toBeNull();
+    expect((host.querySelector("button[aria-label='Building B2, you are here']") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  test("a trip takes five seconds for every cell of straight-line distance, shown to a tenth of a second", async () => {
+    const big = buildingMapFor(20); // 9 × 9
+    const host = await mount(<BuildingMap {...props} map={big} here={0} />);
+    expect(host.querySelector("button[aria-label='Travel to building A3, 10 seconds']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Travel to building B2, 7.1 seconds']")).not.toBeNull(); // diagonal
+    expect(host.querySelector("button[aria-label='Travel to building C3, 14.1 seconds']")).not.toBeNull(); // (2, 2)
+    expect(host.querySelector("button[aria-label='Travel to building A9, 40 seconds']")).not.toBeNull(); // along a row
+    expect(host.querySelector("button[aria-label='Travel to building I8, 53.2 seconds']")).not.toBeNull(); // (7, 8)
+    expect(host.querySelector("button[aria-label='Travel to building I9, 56.6 seconds']")).not.toBeNull(); // far corner
+  });
+
+  test("clicking a building asks to travel there", async () => {
+    const asked: number[] = [];
+    const host = await mount(<BuildingMap {...props} onTravel={(to) => asked.push(to)} />);
+    await click(host.querySelector("button[aria-label='Travel to building C2, 5 seconds']") as HTMLElement);
+    expect(asked).toEqual([7]);
+  });
+
+  test("nothing can be clicked when travel is not possible (in a duel, on a trip or disconnected)", async () => {
+    const asked: number[] = [];
+    const host = await mount(<BuildingMap {...props} canTravel={false} onTravel={(to) => asked.push(to)} />);
+    for (const b of cells(host)) expect((b as HTMLButtonElement).disabled).toBe(true);
+    await click(host.querySelector("button[aria-label='Travel to building C2, 5 seconds']") as HTMLElement);
+    expect(asked).toEqual([]);
+  });
+
+  test("while travelling the buildings are named without trip times and the destination is marked", async () => {
+    const own = trip("me", { to: 5 });
+    const host = await mount(<BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[own]} />);
+    expect(host.querySelector("button[aria-label='Building B3'] > span")?.className).toContain("border-dashed");
+    expect(host.querySelector("button[aria-label='Building A1'] > span")?.className).not.toContain("border-dashed");
+    expect(host.querySelector("button[aria-label='Building B2, you are here']")).toBeNull();
+  });
+
+  test("the player's own trip is drawn at once, before the room announces it to everyone", async () => {
+    const own = trip("me", { to: 5 });
+    const host = await mount(<BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[]} />);
+    expect(host.querySelector("[data-testid='traveller-me']")).not.toBeNull();
+  });
+
+  test("the player's own dot waits at the destination until the server says they are inside", async () => {
+    const own = trip("me", { from: 0, to: 2, departedAt: 1, arrivesAt: 2 });
+    const host = await mount(<BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[own]} />);
+    const me = host.querySelector("[data-testid='traveller-me']") as HTMLElement;
+    expect(Number.parseFloat(me.style.left)).toBeCloseTo((2.5 / 3) * 100, 0); // the third column
+  });
+
+  test("the player's own dot is drawn over everyone else's", async () => {
+    const own = trip("me");
+    const host = await mount(
+      <BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[own, trip("bob")]} />,
+    );
+    const drawn = [...host.querySelectorAll("[data-testid^='traveller-']")].map((t) => t.getAttribute("data-testid"));
+    expect(drawn).toEqual(["traveller-bob", "traveller-me"]);
+  });
+
+  test("travellers are drawn between their buildings, by name, and nobody else is shown", async () => {
+    const host = await mount(<BuildingMap {...props} trips={[trip("bob"), trip("me", { from: 3, to: 5 })]} />);
+    const bob = host.querySelector("[data-testid='traveller-bob']") as HTMLElement;
+    expect(bob.textContent).toBe("BOB");
+    // Halfway from the first column to the third is the middle of the grid: (1 + 0.5) / 3 across, 0.5 / 3 down.
+    expect(Number.parseFloat(bob.style.left)).toBeCloseTo(50, 0);
+    expect(Number.parseFloat(bob.style.top)).toBeCloseTo((0.5 / 3) * 100, 0);
+    expect(host.querySelectorAll("[data-testid^='traveller-']")).toHaveLength(2);
+    // The player's own dot has its own colour.
+    expect(host.querySelector("[data-testid='traveller-me'] span")?.className).toContain("bg-sky-400");
+    expect(bob.querySelector("span")?.className).toContain("bg-rose-500");
+  });
+
+  test("a trip that has finished is no longer drawn", async () => {
+    const host = await mount(<BuildingMap {...props} trips={[trip("bob", { departedAt: 1, arrivesAt: 2 })]} />);
+    expect(host.querySelector("[data-testid='traveller-bob']")).toBeNull();
+  });
+
+  test("travellers move along with the animation frames", async () => {
+    const t = trip("bob", { departedAt: Date.now() - 5_000, arrivesAt: Date.now() + 5_000 });
+    const host = await mount(<BuildingMap {...props} trips={[t]} />);
+    const before = Number.parseFloat((host.querySelector("[data-testid='traveller-bob']") as HTMLElement).style.left);
+    const realNow = Date.now;
+    Date.now = () => realNow() + 4_000;
+    try {
+      await act(async () => frames.splice(0).forEach((f) => f()));
+    } finally {
+      Date.now = realNow;
+    }
+    const after = Number.parseFloat((host.querySelector("[data-testid='traveller-bob']") as HTMLElement).style.left);
+    expect(after).toBeGreaterThan(before + 10);
+  });
+
+  test("the server's clock, not the browser's, decides where a traveller is", async () => {
+    const t = trip("bob", { departedAt: Date.now() - 1_000_000, arrivesAt: Date.now() + 1_000_000 });
+    const host = await mount(<BuildingMap {...props} trips={[t]} clockOffsetMs={900_000} />);
+    // The server is 900 s ahead: the trip is 95% done.
+    expect(
+      Number.parseFloat((host.querySelector("[data-testid='traveller-bob']") as HTMLElement).style.left),
+    ).toBeGreaterThan(75);
+  });
+
+  test("every building shows its name, on any map", async () => {
+    const host = await mount(<BuildingMap {...props} />);
+    expect(cells(host).map((b) => b.textContent)).toEqual(["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2"]);
+    for (const players of [20, 30, 100]) {
+      const big = await mount(<BuildingMap {...props} map={buildingMapFor(players)} here={10} />);
+      expect(cells(big)).toHaveLength(buildingMapFor(players).count);
+      expect(cells(big).every((b) => b.textContent !== "")).toBe(true);
+    }
+  });
+});
+
+describe("MatchHeader", () => {
+  const me = (over: Partial<SelfState> = {}): SelfState => ({
+    username: "Chris",
+    buildingId: 4,
+    trip: null,
+    hpHalf: 37, // 18.5
+    maxHpHalf: 44, // 22
+    weaponBonus: 2,
+    armorBonus: 1,
+    inventory: { heal_minor: 2, haste: 1 },
+    ...over,
+  });
+  const info: MatchInfo = { playersAlive: 6, playersTotal: 10, endsAt: Date.now() + 600_000, buildingCount: 42 };
+  const props = {
+    self: me(),
+    matchInfo: info,
+    clockOffsetMs: 0,
+    announcements: [],
+    connected: true,
+    superseded: false,
+    onReconnect: () => {},
+  };
+  const text = (host: HTMLElement, id: string) => host.querySelector(`[data-testid='${id}']`)?.textContent;
+
+  test("shows the name, whole hit points with a health bar, the gear and how many players are left", async () => {
+    const host = await mount(<MatchHeader {...props} />);
+    expect(host.textContent).toContain("Chris");
+    expect(text(host, "my-hp")).toBe("18 / 22");
+    expect(host.querySelector("[role='progressbar']")?.getAttribute("aria-valuenow")).toBe("84");
+    expect(text(host, "my-weapon")).toBe("Weapon +2");
+    expect(text(host, "my-armor")).toBe("Armor +1");
+    expect(text(host, "players-left")).toBe("6 of 10");
+  });
+
+  test("lists all five consumables in order, the count beside each name, greyed when there are none", async () => {
+    const host = await mount(<MatchHeader {...props} />);
+    const badges = [...host.querySelectorAll("[data-testid^='badge-']")];
+    expect(badges.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "badge-heal_minor",
+      "badge-heal_medium",
+      "badge-heal_large",
+      "badge-haste",
+      "badge-chicken",
+    ]);
+    expect(text(host, "badge-heal_minor")).toBe("Minor heal2");
+    expect(badges[0].className).not.toContain("opacity-40");
+    expect(text(host, "badge-chicken")).toBe("Chicken0");
+    expect(badges[4].className).toContain("opacity-40");
+    // The medium heal has a short name for a narrow screen and the full one for a desktop.
+    expect(text(host, "badge-heal_medium")).toBe("Med healMedium heal0");
+  });
+
+  test("the kill feed shows each kill with its time, newest last in reading order", async () => {
+    const at = new Date(2026, 0, 1, 9, 5, 7).getTime();
+    const announcements = [
+      { id: 1, at, text: "Ann killed Bob." },
+      { id: 2, at: at + 61_000, text: "Bob killed Cy." },
+    ];
+    const host = await mount(<MatchHeader {...props} announcements={announcements} />);
+    const lines = [...(host.querySelector("[aria-label='Recent kills']")?.querySelectorAll("li") ?? [])];
+    // Laid out bottom-up (newest first in the markup) so that whole lines of the latest kills are the ones shown.
+    expect(lines.map((l) => l.textContent)).toEqual(["09:06:08 Bob killed Cy.", "09:05:07 Ann killed Bob."]);
+  });
+
+  test("the ? button shows the rules until closed", async () => {
+    const host = await mount(<MatchHeader {...props} />);
+    expect(host.querySelector("[role='dialog']")).toBeNull();
+    await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
+    expect(host.querySelector("[role='dialog']")?.textContent).toContain(RULES_TEXT);
+    await click(button(host, "Close"));
+    expect(host.querySelector("[role='dialog']")).toBeNull();
+    await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
+    await act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
+    expect(host.querySelector("[role='dialog']")).toBeNull();
+  });
+
+  test("says nothing about a good connection, and offers to play here when another tab took over", async () => {
+    expect(text(await mount(<MatchHeader {...props} />), "connection-problem")).toBeUndefined();
+    expect(text(await mount(<MatchHeader {...props} connected={false} />), "connection-problem")).toBe(
+      "🔴 Reconnecting...",
+    );
+    let reconnects = 0;
+    const host = await mount(
+      <MatchHeader {...props} connected={false} superseded={true} onReconnect={() => reconnects++} />,
+    );
+    await click(button(host, "Play in this tab"));
+    expect(reconnects).toBe(1);
+  });
+
+  test("before the first sync it shows placeholders and no clock", async () => {
+    const host = await mount(<MatchHeader {...props} self={null} matchInfo={null} />);
+    expect(host.textContent).toContain("Syncing...");
+    expect(text(host, "my-hp")).toBe("–");
+    expect(text(host, "players-left")).toBeUndefined();
+  });
+});
+
+describe("FoundPopup", () => {
+  test("lists what was found and closes with Exit or Escape", async () => {
+    let exits = 0;
+    const items = [
+      { kind: "weapon", bonus: 2 },
+      { kind: "haste", bonus: 0 },
+    ] as const;
+    const host = await mount(<FoundPopup items={items} onExit={() => exits++} />);
+    const lines = [...host.querySelectorAll("li")].map((l) => l.textContent);
+    expect(lines).toEqual(["Weapon +2", "Haste"]);
+    expect(document.activeElement?.textContent).toBe("Exit");
+    await click(button(host, "Exit"));
+    await act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
+    expect(exits).toBe(2);
+  });
+});

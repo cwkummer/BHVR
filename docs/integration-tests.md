@@ -134,7 +134,7 @@ Rules that keep tests independent:
 - **Each file has its own database.** Files never share users, rooms or state.
 - **Close clients after every test.** The usual `afterEach` closes every client the test opened and waits 200 ms.
 - **Gear** can be seeded (`weaponBonus`, `armorBonus`) or changed through `server.db`.
-- **Items** cannot be seeded from here: the room lays out random loot in its own SQLite when the match starts, and a client sees only its own inventory. Anything that needs known items is a Durable Object test (`do-tests/game-room.do.test.ts`, "items"), which writes the room's `items` table directly. The test client records what a player gets (`gains`, `useItem`), and the bots use items (see [bots.md](bots.md)).
+- **Items** cannot be seeded from here: the room lays out random loot in its own SQLite when the match starts, and a client sees only its own inventory. Anything that needs known items is a Durable Object test (`do-tests/game-room-items.do.test.ts`), which writes the room's `items` table directly. The test client records what a player gets (`gains`, `useItem`), and the bots use items (see [bots.md](bots.md)).
 - **What a client sees of a duel** has no dice, totals or gear, so `expectConsistentRounds` checks only the damage, the hit points after each heal and attack, and that fleeing players do not attack. The attack formula is tested on the rules themselves (`duel.test.ts`).
 
 ## Writing a test
@@ -196,6 +196,8 @@ describe("a two player match", () => {
 | `self`, `battle`, `building`, `playersAlive`, `ended`, `gameOver`, `closeCode` | What the room last told this player.                                                                                                                        |
 
 Other helpers in the same file: `post(server, path, userId, body?)` for HTTP calls as a user, `upgradeStatus(...)` for WebSocket upgrade results, `waitForMatch(...)`, `waitUntil(cond, timeoutMs, label)`, and `sleep(ms)`.
+
+`support/tracked-clients.ts` is what `connection`, `match` and `travel` use to keep the clients a file opens: `trackedClients(() => server)` returns `track`, `joinTogether` (join users into one match and track the clients) and `closeAll` (for `afterEach`).
 
 `support/battle-suite.ts` shares the setup of the three `battle-*` files: `useBattleServer()` registers the hooks, and its `joinTogether` and `meet` helpers put players in a match or walk one into the other's building.
 
