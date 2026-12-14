@@ -4,7 +4,8 @@
  * Each bot behaves like the real client while it waits in the lobby: its first `/api/join` carries the stats it chose,
  * and then it polls `/api/join` every second until it is assigned to a match (it never opens a game socket: this test
  * is about the lobby, the account reads and D1). Like the other load test it is off unless `LOAD_TEST=1` is set and it is
- * not part of `bun run test:integration`. Run it with `bun run test:load lobby`. Settings (environment variables):
+ * not part of `bun run test:integration`. Run it with `bun run test:load lobby`. Settings (environment variables; one that is
+ * set but invalid stops the run with a message, and unset or empty means the default):
  *
  *   LOAD_QUEUE     players queueing, 2 to 1000 (default 300)
  *   LOAD_ARRIVAL   seconds over which they arrive, 0 for all at once (default 10)

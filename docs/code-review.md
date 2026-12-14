@@ -64,7 +64,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 12  | Client shell and screens outside a match         | 2,200 | Done        | (this commit) |
 | 13  | Client match and duel screens                    | 1,776 | Done        | (this commit) |
 | 14  | Client page, build and test setup                | 586   | Done        | (this commit) |
-| 15  | Test setup, load tests, workspace and CI         | 2,882 | Not started |               |
+| 15  | Test setup, load tests, workspace and CI         | 2,882 | Done        | (this commit) |
 | 16  | Integration support and bots                     | 2,265 | Not started |               |
 | 17  | Integration test files                           | 1,757 | Not started |               |
 | 18  | Documentation                                    | 3,022 | Not started |               |
@@ -513,6 +513,7 @@ The tooling around the product, in four parts: the Durable Object test harness, 
 - `apps/server/tsconfig.test.json`
 - `apps/server/wrangler.jsonc`
 - `apps/server/src/__tests__/lint-rules.test.ts`
+- `apps/server/src/__tests__/load-env.test.ts`
 - `.github/workflows/ci.yml`
 - `.github/actions/setup-bun/action.yml`
 - `scripts/**`

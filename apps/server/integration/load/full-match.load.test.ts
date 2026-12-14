@@ -4,6 +4,8 @@
  * It is NOT part of `bun run test:integration` (the runner only picks up integration/*.integration.test.ts) and
  * does nothing unless `LOAD_TEST=1` is set. Run it with `bun run test:load`. Settings (environment variables):
  *
+ * A setting that is set but invalid (LOAD_PLAYERS=50, LOAD_PACE=prod) stops the run with a message; unset or empty means the default.
+ *
  *   LOAD_PLAYERS   players per match, 2 to 20 (default 20: an 80-building map)
  *   LOAD_MATCHES   matches played at the same time, 1 to 100 (default 1)
  *   LOAD_LEAD      batches allowed to be joining on top of LOAD_MATCHES running games (default 1), so that a game's
@@ -16,10 +18,10 @@
  *   LOAD_TOTAL     matches played in all (default LOAD_MATCHES). When it is larger, a new match is queued as soon as one
  *                  ends, so LOAD_MATCHES stay running until the last ones finish
  *   LOAD_SEED      seed for the bots' choices (default 1), to repeat a run
- *   LOAD_PACE      "production" plays at the real pace (5 s per travel step, 2.75 s rounds, matches run to the 20-minute
+ *   LOAD_PACE      "fast" (default) or "production", which plays at the real pace (5 s per travel step, 2.75 s rounds, matches run to the 20-minute
  *                  limit, so 120 matches at 20 a time take about two hours); default is fast pacing: every timer at a tenth of its production length (500 ms per step, 275 ms rounds with a 25 ms grace period, 2-minute matches)
- *   LOAD_TRACE     "all" makes the bots report their moves for the whole match, not only once four or fewer players
- *                  are left (default). The saved trace still covers the three games that spent longest at two players
+ *   LOAD_TRACE     "recent" (default) or "all", which makes the bots report their moves for the whole match, not only once four or fewer players
+ *                  are left. The saved trace still covers the three games that spent longest at two players
  *   LOAD_BUILDINGS_PER_PLAYER  buildings on the map for every player (default 4, as in the game)
  *   LOAD_TICK_MS   MATCH_ALARM_TICK_MS for the run (default: the Worker's own default, 0 = no coalescing)
  *   LOAD_MAX_P95_MS  the 95th-percentile round lateness the test accepts (default 1000; with many matches on one local
@@ -66,22 +68,24 @@ import {
 import { FAST_PACE, paceAt } from "../support/pace";
 import { remoteServer, type ServerEndpoint, startServer, type TestServer } from "../support/server";
 import { describeUsage, reportPath, saveReport, saveTrace, startUsageLog, tracePath } from "../support/usage-log";
-import { intEnv, percentile, SERVER_DIR } from "./load-env";
+import { choiceEnv, intEnv, percentile, SERVER_DIR } from "./load-env";
 
 const enabled = process.env.LOAD_TEST === "1";
 const PLAYERS = intEnv("LOAD_PLAYERS", 20, 2, 20);
 const MATCHES = intEnv("LOAD_MATCHES", 1, 1, 100);
 const TOTAL = intEnv("LOAD_TOTAL", MATCHES, MATCHES, 500);
 const LEAD = intEnv("LOAD_LEAD", 1, 0, 10);
-const LEAVE_WHEN_OUT = (process.env.LOAD_LEAVE ?? "lose") !== "end";
+const LEAVE_WHEN_OUT = choiceEnv("LOAD_LEAVE", "lose", ["lose", "end"]) === "lose";
 const BUILDINGS_PER_PLAYER = intEnv("LOAD_BUILDINGS_PER_PLAYER", GAME_BUILDINGS_PER_PLAYER, 1, 8);
 const SEED = intEnv("LOAD_SEED", 1, 1, 2 ** 31);
+/** MATCH_ALARM_TICK_MS for the run (0 to 5000, as the Worker accepts); undefined leaves the Worker's own default. */
+const TICK_MS = process.env.LOAD_TICK_MS ? intEnv("LOAD_TICK_MS", 0, 0, 5_000) : undefined;
 
 /** A deployed Worker to play against (LOAD_TARGET), or none to start a local one. */
 const TARGET = process.env.LOAD_TARGET || undefined;
 /** Fast pacing by default, so a whole match takes minutes at most; LOAD_PACE=production plays at real speed. A deployed
  * Worker runs its production timers, so playing against one always uses the production pace. */
-const PRODUCTION_PACE = process.env.LOAD_PACE === "production" || TARGET !== undefined;
+const PRODUCTION_PACE = choiceEnv("LOAD_PACE", "fast", ["fast", "production"]) === "production" || TARGET !== undefined;
 /** The fast pace runs every timer at a tenth of its production length (the integration suite's pace too). */
 const PACE = PRODUCTION_PACE ? paceAt(1) : FAST_PACE;
 const { graceMs: GRACE_MS } = PACE;
@@ -90,7 +94,7 @@ const MATCH_TIMEOUT_MS = botTimeoutMs(PACE);
 const MAX_P95_LATE_MS = intEnv("LOAD_MAX_P95_MS", 1_000, 1, 600_000);
 /** Bots that drop their connection once and reconnect. */
 const DROPPERS = Math.min(3, PLAYERS - 1);
-const TRACE_ALL = process.env.LOAD_TRACE === "all";
+const TRACE_ALL = choiceEnv("LOAD_TRACE", "recent", ["recent", "all"]) === "all";
 /** A deployed Worker is shared: people may queue while the bots do and be put in a bot match, which then has more players
  * than the bots (a match can even be won by one of them). The checks and the report allow for that. */
 const OTHERS_MAY_JOIN = TARGET !== undefined;
@@ -118,7 +122,7 @@ beforeAll(async () => {
         pace: PACE,
         players: PLAYERS,
         buildingsPerPlayer: BUILDINGS_PER_PLAYER,
-        alarmTickMs: process.env.LOAD_TICK_MS === undefined ? undefined : Number(process.env.LOAD_TICK_MS),
+        alarmTickMs: TICK_MS,
       }),
       MATCH_STATS: "1", // the room and the D1 calls log what they did (see src/match-stats.ts)
     },

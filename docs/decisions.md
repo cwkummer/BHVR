@@ -820,6 +820,15 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - `style-src` keeps `'unsafe-inline'`: React sets style attributes on the map's travellers, and Google's button needs it.
 - **Where:** `apps/client/public/_headers`, `apps/client/index.html`, `apps/client/scripts/screens.tsx`, `apps/client/src/__tests__/security-headers.test.ts`, `README.md`, `docs/client.md`, `docs/code-review.md`.
 
+### Code review chunk 15: test setup, load tests, workspace and CI
+
+- **Read:** the Durable Object test setup (`vitest.config.mts`, tsconfigs, `setup.ts`, `clock.ts`, `room-support.ts`), both load tests and `load-env.ts`, `lint-rules.test.ts`, `package.json`, `bunfig.toml`, `biome.json` and both Grit rules, `.gitignore`, `wrangler.jsonc`, the CI workflow and setup action, and every script in `scripts/`.
+- **Checked and fine:** the fake clock is installed and removed around each test, so it cannot leak; room helpers drive the room through the same entry points as sockets; tests that depend on dice seed them, and the rest assert outcomes that hold for any roll. The lint-rule test matches its 8 expected diagnostics line by line. Bun (1.4.4) and Biome (2.6.10) versions agree everywhere. Every `LOAD_*` setting is listed in `docs/load-tests.md`. Skipping a job on `main` needs a successful check run of the same name for the same commit. No script prints a secret. Dev and prod wrangler config differ only where they must.
+- **Fixed (behaviour change, agreed):** a load-test setting that was set but invalid (`LOAD_PLAYERS=50`, a typo in `LOAD_PACE`, `LOAD_TICK_MS=abc`) was silently replaced by its default, so a run could report on settings nobody asked for. `intEnv` now throws, naming the setting and its range; the new `choiceEnv` does the same for `LOAD_LEAVE`, `LOAD_PACE` and `LOAD_TRACE`; `LOAD_TICK_MS` is checked against the Worker's own 0 to 5000. Unset or empty still means the default. `LOAD_PACE=fast` and `LOAD_TRACE=recent` are now accepted spellings of the defaults.
+- **Fixed (no behaviour change):** a unit test (`load-env.test.ts`) covers both readers; the load-test headers and `docs/load-tests.md` say invalid values stop the run.
+- **Not changed:** the CI actions stay on major-version tags. SHA pinning is already listed in `docs/planned.md` (item 3), best done with automated dependency updates so the pins do not go stale.
+- **Where:** `apps/server/integration/load/load-env.ts`, `full-match.load.test.ts`, `lobby.load.test.ts`, `apps/server/src/__tests__/load-env.test.ts`, `docs/load-tests.md`, `docs/code-review.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.
