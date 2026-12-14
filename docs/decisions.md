@@ -418,6 +418,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Date:** 2026-12-12.
 - **Decision:** after the changes above (about 1,950 rows written per 20-player match in the quick load test, three quarters of them trip starts and arrivals), the remaining ways to write less are declined: not writing arrivals (about -36%), keeping duel choices in memory (about -9%), and keeping movement in memory or in WebSocket attachments (about -70%).
 - **Why:** each one trades game state that survives a restart, hibernation or a deploy for fractions of a cent per match. Not writing arrivals also risks a move skipping the duel its arrival should start; choices in memory turn a choice made just before a restart into Attack; movement in memory or attachments loses positions on every deploy and on hibernation. Revisit only at a volume where rows written cost real money (past the 50 million included each month, about 25,000 matches).
+- **Update, 2026-12-14:** the same quick load test now writes about 2,600 rows per match (737 trip starts and 737 arrivals, so a little over half; the loot rows and the duel and roster updates make up the rest), after loot was added and trips began to follow the straight-line distance. The shares above move with it: not writing arrivals is now about -28%, and keeping movement in memory about -56%. The decision stands, since the cost per match is still a fraction of a cent.
 - **Where:** `apps/server/src/room/`, `apps/server/src/db/do-schema.ts`.
 
 ### The winner stays on the duel screen to see the loot
