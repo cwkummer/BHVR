@@ -67,7 +67,7 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
             className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default"
           >
             <span
-              className={`flex h-[55%] w-[55%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
+              className={`flex h-[55%] w-[55%] lg:h-[38%] lg:w-[38%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
             >
               {label}
             </span>
