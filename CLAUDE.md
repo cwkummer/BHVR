@@ -14,6 +14,10 @@ Bun monorepo for a multiplayer match game. `apps/client` is React 19, Tailwind 4
 
 ## Rules for working here
 
+### Session start
+
+- In the first reply of every new session, remind me to run `/model opusplan` (Opus in plan mode, Sonnet otherwise). A session's launch model overrides the project setting in `.claude/settings.json`, so the setting alone is not enough. Do this even if the session looks like it is already on that model, because you cannot verify it from inside the session.
+
 ### Running tests and scripts
 
 - CI watch tasks, lint, type check, unit tests, single files from the integration folder that start no server, client builds, and dry runs may be run as needed without permission. Durable Object tests may be run as needed as background tasks without permission. Fix any issues discovered through these tests as described under Fixes.
