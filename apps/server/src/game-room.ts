@@ -504,7 +504,8 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Handles WebSocket error events by delegating to `webSocketClose` with code 1011.
+   * Handles WebSocket error events as a close with code 1011 (which `webSocketClose` answers with 1000, as it does
+   * every code outside 1000 and 3000-4999).
    */
   async webSocketError(ws: WebSocket, error: unknown) {
     console.error("WebSocket error:", error);

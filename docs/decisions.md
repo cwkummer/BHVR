@@ -683,3 +683,29 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Fixed (no behaviour change):** `ROSTER_SQL` also held duel queries, and `WRITE_SQL` held two duel reads. The reads are in one object, now `READ_SQL`, and `WRITE_SQL` has only writes. A comment in `do-schema.ts` named room migration 0004, which was squashed into 0000. The header of `roster-cache.ts` now lists a failed transaction among the things that clear it.
 - **Not changed:** saving an arrival and starting the duel it causes are separate transactions; a restart between them is repaired, because the room looks at every building for pairs when it comes back.
 - **Where:** `apps/server/src/game-room.ts`, `apps/server/src/room/queries.ts`, `apps/server/src/room/roster-cache.ts`, `apps/server/src/db/do-schema.ts`, `apps/server/do-tests/game-room-writes.do.test.ts`, `apps/server/do-tests/room-queries.do.test.ts`, `docs/code-review.md`.
+
+### Code review chunk 7: room connections
+
+- **Read:** `room/socket-hub.ts`, `room/liveness.ts`, `room/rate-limit.ts`, `room/keyed-queue.ts`, `room/forfeit.ts`, their four unit test files, and how `GameRoom` uses them (the upgrade in `fetch`, `webSocketMessage`, `webSocketClose`, `webSocketError`, `dropSilentSockets`, the forfeit clock and the restart path). Also the `connection` and `forfeit` integration tests.
+- **Checked and fine:**
+  - **Hibernation:** a socket's attachment (player, connection time, pause permission) is all the hub needs; its socket lists are rebuilt from the runtime when next used.
+  - **Restart:** a restart starts the clock only for players with no open socket, and keeps a clock that was already running.
+  - **Second tab:** a second tab closes the first with 4001. The first one's close does not start the player's clock, because the new socket is open.
+  - **Silent sockets:** a socket silent for more than 15 s is closed, and the clock starts unless the player has another open socket. It is looked for every 5 s while anyone is connected.
+  - **Forfeits:** a no-show's clock runs from the start of the match. A dropped player's clock runs from the drop. A player who comes back before their deadline is not forfeited, even if the alarm is late, because connecting clears the clock. A duelist is never forfeited mid-duel.
+  - **Message limits:**
+    - Messages over 512 characters are dropped before they are parsed.
+    - Each player has a bucket of 30 messages a second.
+    - Pings are answered by the runtime and never reach the room.
+  - **Queue:** a failed task in the per-duel queue does not block the next.
+- **Added (tests only):** `do-tests/game-room-connections.do.test.ts`. Until now these rules were covered only by the integration tests, or not at all. It covers:
+  - a no-show's clock, and connecting stopping it
+  - a second tab not starting the clock
+  - a silent socket starting it at 15 s plus 1 ms, and coming back stopping it
+  - an oversized message costing nothing
+  - a flood being cut off when the bucket is empty
+- **Fixed (no behaviour change):** the comment on `webSocketError` said it closes with 1011. The socket is actually closed with 1000, since `webSocketClose` answers every code outside 1000 and 3000-4999 with 1000.
+- **Not changed:**
+  - Messages that are not valid JSON are parsed before the rate limit is checked, so they cost no token. A message is at most 512 characters, so parsing it is cheap.
+  - A player's bucket is refilled when they reconnect. Reconnecting costs a ticket check in the Worker, so it is no cheaper way to flood.
+- **Where:** `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room-connections.do.test.ts`, `docs/code-review.md`.

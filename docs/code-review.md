@@ -56,7 +56,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 4   | Items                                    | 1,062 | Done        | (this commit) |
 | 5   | Travel, meetings and alarms              | 661   | Done        | (this commit) |
 | 6   | Room storage and migrations              | 3,513 | Done        | (this commit) |
-| 7   | Room connections                         | 909   | Not started |               |
+| 7   | Room connections                         | 1,032 | Done        | (this commit) |
 | 8   | The `GameRoom` Durable Object            | 1,639 | Not started |               |
 | 9   | Lobby, regions and match settings        | 1,001 | Not started |               |
 | 10  | HTTP API and Worker plumbing             | 679   | Not started |               |
@@ -251,6 +251,7 @@ Sockets, liveness, message rate limits, forfeits and the per-player queue.
 - `apps/server/src/__tests__/liveness.test.ts`
 - `apps/server/src/__tests__/forfeit.test.ts`
 - `apps/server/src/__tests__/room-logic.test.ts`
+- `apps/server/do-tests/game-room-connections.do.test.ts`
 
 **Look for**
 
