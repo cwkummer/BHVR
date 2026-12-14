@@ -556,3 +556,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - `duel-balance.ts --seed abc` was accepted and ran with a meaningless seed; it now fails like a bad `--duels`.
 - **Not changed:** `balance:duel` takes about 14 s in the cloud container; the docs say "under 10 seconds", which holds on a faster machine. `scripts/cf-analytics.sh` does not notice a failed D1 lookup until the GraphQL request fails, with a less clear message. The integration runner's slowest-first list is a hand-kept guess. None of them gives a wrong result.
 - **Where:** `scripts/check-authors.sh`, `scripts/remote-bots.sh`, `apps/server/scripts/duel-balance.ts`.
+
+### Integration test review: stale sockets and the lobby wait
+
+- **Decision:** the integration support code and tests were read (`support/server.ts`, `pace.ts`, `battle-suite.ts`, `client.ts`, and the sleeps in every test file). Two faults were fixed:
+  - `GameClient.connect` let a socket it had replaced still act on the client: if `reconnect()` ran while the old socket was closing, the old socket's close event could stop the new socket's pings and give the client the old close code. Events of a replaced socket are now ignored. No test did this on purpose; bots and tests close first and wait.
+  - `lobby.integration.test.ts` waited a bare 3,500 ms three times for the lobby to forget silent players; it now waits `LOBBY_STALE_MS + 500`, as `match.integration.test.ts` already did.
+- **Not changed:** the forfeit test's 2 s and 9 s waits follow from the fast pace's 6 s absence limit but are written as numbers; the comment in `lobby.integration.test.ts` says the test server waits 4 seconds when the support code sets 1 (the one test it applies to overrides it).
+- **Where:** `apps/server/integration/support/client.ts`, `apps/server/integration/lobby.integration.test.ts`.

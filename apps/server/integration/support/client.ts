@@ -168,8 +168,14 @@ export class GameClient {
       `${this.server.wsUrl}/ws/${roomId}?ticket=${encodeURIComponent(ticket)}`,
       headers ? ({ headers } as any) : undefined,
     );
-    this.ws.onmessage = (e) => this.onMessage(e.data as string);
-    this.ws.onclose = (e) => {
+    // Events of a socket this client has since replaced (a reconnect while the old one is still closing) are ignored,
+    // so they cannot stop the new socket's pings or give the new socket the old one's close code.
+    const socket = this.ws;
+    socket.onmessage = (e) => {
+      if (this.ws === socket) this.onMessage(e.data as string);
+    };
+    socket.onclose = (e) => {
+      if (this.ws !== socket) return;
       this.closeCode = e.code;
       this.notifyChange();
       if (this.pinger) clearInterval(this.pinger);

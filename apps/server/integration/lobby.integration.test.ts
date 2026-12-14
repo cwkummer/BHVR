@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { LobbyStatus } from "shared/protocol";
+import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { DEFAULT_STATS, GameClient, post, sleep, waitForMatch } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
@@ -45,7 +46,7 @@ describe("the lobby", () => {
     const res = await post(server, "/api/join", a);
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({ status: "lobby", lobby: { queued: 1 } });
-    await sleep(3_500); // the ghost stops polling and leaves the queue, so it cannot be matched with a later test's player
+    await sleep(LOBBY_STALE_MS + 500); // the ghost stops polling and leaves the queue, so it cannot be matched with a later test's player
   });
 
   test("a lone player waits; a second one starts the countdown; both then land in the same match", async () => {
@@ -132,7 +133,7 @@ describe("the lobby", () => {
   test("a player who stops polling drops out of the queue", async () => {
     const [gone, stayer, later] = fresh(3);
     await lobbyOf(gone); // queues once, then never comes back
-    await sleep(3_500); // longer than the lobby remembers a silent player
+    await sleep(LOBBY_STALE_MS + 500); // longer than the lobby remembers a silent player
     const status = await lobbyOf(stayer);
     expect(status.queued).toBe(1);
     expect(status.startsAt).toBeNull();
@@ -143,7 +144,7 @@ describe("the lobby", () => {
   }, 30_000);
 
   test("stats are chosen for each lobby join: no stats means choose first, bad stats are refused, a queued player may re-choose", async () => {
-    await sleep(3_500); // let players left queued by the previous test expire, so they do not join this one
+    await sleep(LOBBY_STALE_MS + 500); // let players left queued by the previous test expire, so they do not join this one
     const [p, q] = fresh(2);
     // Not queued and no stats: nothing happens except being asked to choose.
     expect((await post(server, "/api/join", p)).json).toMatchObject({ status: "choose_stats" });
@@ -166,7 +167,7 @@ describe("the lobby", () => {
   }, 30_000);
 
   test("leaving the queue removes the player and cancels the countdown; they choose stats again to rejoin", async () => {
-    await sleep(3_500); // let players left queued by the previous test expire, so they do not join this one
+    await sleep(LOBBY_STALE_MS + 500); // let players left queued by the previous test expire, so they do not join this one
     const [p, q] = fresh(2);
     await lobbyOf(p);
     expect((await lobbyOf(q)).startsAt).not.toBeNull(); // two players: the countdown has started
