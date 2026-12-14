@@ -15,8 +15,6 @@
 export const BUILDINGS_PER_PLAYER = 4;
 /** How long a trip takes per cell of straight-line distance (milliseconds): 5 seconds to a building next door in a row or column, about 7.07 to one diagonally next door. */
 export const TRAVEL_STEP_MS = 5_000;
-/** A fled duel sends the fighter to an adjacent building: one step, which takes `TRAVEL_STEP_MS` however it lies. */
-export const FLEE_STEPS = 1;
 
 export type BuildingMap = { count: number; cols: number; rows: number };
 

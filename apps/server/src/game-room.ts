@@ -35,14 +35,7 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
-import {
-  type BuildingMap,
-  buildingMapFor,
-  distanceBetween,
-  FLEE_STEPS,
-  isBuildingId,
-  travelDurationMs,
-} from "shared/building-map";
+import { type BuildingMap, buildingMapFor, distanceBetween, isBuildingId, travelDurationMs } from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
@@ -943,7 +936,11 @@ export class GameRoom extends DurableObject<Env> {
       resolved.fledIds.forEach((id, i) => {
         const entry = this.rosterRow(id);
         if (entry?.place === null) {
-          trips.push(this.startTripInTx(entry, destinations[i], FLEE_STEPS * this.config.travelStepMs, now));
+          const ms = travelDurationMs(
+            distanceBetween(this.map(), battle.buildingId, destinations[i]),
+            this.config.travelStepMs,
+          );
+          trips.push(this.startTripInTx(entry, destinations[i], ms, now));
         }
       });
       return { elimination, gains: elimination?.gains ?? [], trips };

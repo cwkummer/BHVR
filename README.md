@@ -128,7 +128,7 @@ The room is the authoritative game server for one match. It is created by the lo
     **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
     screen (beside each fighter's bar as a whole number, rounded down; everywhere else with its halves). The main
     screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a trip to a random adjacent
-    building that always takes one step (5 seconds, even diagonally; if both flee they go to different ones); the stayer then fights the next waiting player.
+    building, timed like any other trip (5 seconds, or about 7.1 if it is diagonal; if both flee they go to different ones); the stayer then fights the next waiting player.
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
   (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**
   (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**

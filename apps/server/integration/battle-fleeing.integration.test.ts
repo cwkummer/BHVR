@@ -3,7 +3,7 @@
  * Part of the duel suites; see `support/battle-suite.ts` for the shared setup. A round is `ROUND` ms here.
  */
 import { describe, expect, test } from "bun:test";
-import { buildingMapFor, neighbours } from "shared/building-map";
+import { buildingMapFor, distanceBetween, neighbours, travelDurationMs } from "shared/building-map";
 import { expectConsistentRounds, useBattleServer } from "./support/battle-suite";
 import { sleep, waitUntil } from "./support/client";
 import { STEP_MS } from "./support/server";
@@ -31,11 +31,13 @@ describe("fleeing", () => {
     expect(end).toMatchObject({ outcome: "fled", loserId: null, fledIds: ["alice6"] });
     expect(a.all("ROUND_RESOLVED")).toHaveLength(1);
 
-    // Alice starts a one-step trip to a building next to the one she fled from; everyone sees it.
+    // Alice starts a trip to a building next to the one she fled from; everyone sees it.
     const trip = await c.waitForTrip((t) => t.playerId === "alice6");
     expect(neighbours(buildingMapFor(3), home)).toContain(trip.to);
     expect(trip).toMatchObject({ username: "Alice6", from: home });
-    expect(trip.arrivesAt - trip.departedAt).toBe(STEP_MS);
+    expect(trip.arrivesAt - trip.departedAt).toBe(
+      travelDurationMs(distanceBetween(buildingMapFor(3), home, trip.to), STEP_MS),
+    ); // 5 s next door, 7.07 s diagonally
     // She arrives there, with the hit points she had at the end of the duel; Bob stays where he was.
     await waitUntil(() => a.building === trip.to, 5_000, "Alice to arrive next door");
     expect(a.self?.hpHalf).toBe(round.attacks[0].defenderHpHalf);
