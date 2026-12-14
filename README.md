@@ -203,17 +203,26 @@ The room is the authoritative game server for one match. It is created by the lo
 A name is what every opponent sees, so it is kept to plain visible characters.
 
 - **Starting name.** A new account starts with its Google display name, cleaned up: characters a name may not contain
-  (emoji, symbols, invisible or text-reversing characters) are dropped and the name is cut to 20 characters. If nothing
+  (emoji, symbols, invisible or text-reversing characters) are dropped, along with punctuation left dangling at either
+  end, and the name is cut to 20 characters. If nothing
   usable is left, or Google gives no name, the account gets `Hero-<8 hex>`. The e-mail address is never used for a name.
-  If the name is taken, a random suffix is added (`<name>-<8 hex>`).
+  If the name is taken, a random suffix is added (`<name>-<8 hex>`; the name is cut by whole characters, with no
+  punctuation left before the dash).
 - **Changing it.** Before each game, on the build-choice screen, the player sees "Playing as ..." and can change the
   name (`POST /api/username`). It cannot be changed during a match, because a match shows the names it started with and
   the results record them.
 - **Rules** (`shared/username.ts`, used by the server to enforce and by the client to give feedback): 3 to 20
-  characters after tidying (Unicode-normalised, outer spaces removed, runs of spaces made into one); letters of any
-  language, digits, combining marks, spaces and `_ - . '`; starting and ending with a letter or number.
-- **Unique ignoring case.** A unique index on `lower(username)` enforces it, so two players asking for the same name at
-  once cannot both get it. A name someone else has is refused (409 `USERNAME_TAKEN`) and the player keeps their own.
+  characters after tidying (Unicode-normalised with NFKC, so bold, script and fullwidth letters become plain ones;
+  outer spaces removed, runs of spaces made into one); letters of any language, digits, combining marks (at most 4 in a
+  row), spaces and `_ - . '`, but nothing Unicode marks as default-ignorable (Hangul fillers, variation selectors and
+  the like, which are drawn as nothing); starting and ending with a letter or number (a combining mark counts as part
+  of the letter it is on).
+- **Unique ignoring case.** A unique index on `users.username_key` enforces it, so two players asking for the same name
+  at once cannot both get it. The key is the name folded in code (`usernameKey` in `shared/username.ts`: upper- then
+  lower-cased and normalised), because SQLite's `lower()` folds only `A` to `Z`; so `Émile`, `émile` and `ÉMILE` are one
+  name, and so are `Straße` and `STRASSE`. The store writes the key with every username (`d1UserStore`), and anything
+  else that inserts a user, such as a test seed, must too: a row saved without one gets an empty key, and the next such
+  row fails the index. A name someone else has is refused (409 `USERNAME_TAKEN`) and the player keeps their own.
 - **Not checked.** Names are not filtered for offensive words, and similar-looking letters from different alphabets are
   allowed, so a name can imitate another. Both would need a policy decision.
 

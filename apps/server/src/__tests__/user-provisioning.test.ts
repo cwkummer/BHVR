@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
+import { checkUsername, usernameKey } from "shared/username";
 import { type UserProfile, users } from "../db/d1-schema";
 import {
   candidateUsername,
@@ -50,13 +51,15 @@ function sqliteStore(db: Database): UserStore {
     },
     async insertIgnoringConflicts(u: NewUser) {
       db.query(
-        `INSERT OR IGNORE INTO users (id, google_sub, email, username, weapon_bonus, armor_bonus)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(u.id, u.googleSub, u.email, u.username, u.weaponBonus ?? 0, u.armorBonus ?? 0);
+        `INSERT OR IGNORE INTO users (id, google_sub, email, username, username_key, weapon_bonus, armor_bonus)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run(u.id, u.googleSub, u.email, u.username, usernameKey(u.username), u.weaponBonus ?? 0, u.armorBonus ?? 0);
     },
     async updateUsername(id, username) {
       try {
-        const result = db.query("UPDATE users SET username = ? WHERE id = ?").run(username, id);
+        const result = db
+          .query("UPDATE users SET username = ?, username_key = ? WHERE id = ?")
+          .run(username, usernameKey(username), id);
         return result.changes > 0 ? "ok" : "missing";
       } catch (err) {
         if (isUniqueViolation(err)) return "taken";
@@ -118,16 +121,96 @@ describe("username candidates", () => {
       "John Smith-0a1b2c3d",
     );
   });
+
+  test("a shortened name is never cut inside a character or left ending in punctuation", () => {
+    expect(candidateUsername({ name: "𐐨𐐩𐐪𐐫𐐬𐐭𐐮𐐯𐐰𐐱𐐲𐐳", isDefaultHero: false }, 1, () => "0a1b2c3d")).toBe(
+      "𐐨𐐩𐐪𐐫𐐬𐐭𐐮𐐯𐐰𐐱𐐲-0a1b2c3d",
+    );
+    // The cut lands just after a dot: it is taken off, so the name does not have ".-" before the suffix.
+    expect(candidateUsername({ name: "Anne-Marie.Smith-Jo", isDefaultHero: false }, 1, () => "0a1b2c3d")).toBe(
+      "Anne-Marie-0a1b2c3d",
+    );
+  });
+
+  test("every candidate for a name the rules accept passes the rules", () => {
+    const names = [
+      "Player One",
+      "A".repeat(20),
+      "𐐨𐐩𐐪".repeat(6),
+      "Ann-Marie.Smith-Jo",
+      "Zoë Lee Smith-Jones",
+      "ab c d e f g h i j",
+    ];
+    for (const name of names) {
+      expect(checkUsername(name).ok, name).toBe(true);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const candidate = candidateUsername({ name, isDefaultHero: false }, attempt, () => "0a1b2c3d");
+        expect(checkUsername(candidate), `${name}, attempt ${attempt}`).toEqual({ ok: true, username: candidate });
+      }
+    }
+  });
 });
 
 describe("unique username index", () => {
   test("rejects the same name ignoring case, but allows different names", () => {
     const db = openUsersDb();
     const insert = (id: string, sub: string, name: string) =>
-      db.query("INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, 'e@x.com', ?)").run(id, sub, name);
+      db
+        .query("INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, 'e@x.com', ?, ?)")
+        .run(id, sub, name, usernameKey(name));
     insert("1", "s1", "Hero-0a1b2c3d");
     expect(() => insert("2", "s2", "hero-0A1B2C3D")).toThrow(/UNIQUE/);
     expect(() => insert("3", "s3", "Hero-0a1b2c3e")).not.toThrow();
+  });
+
+  test("names that differ only in the case of letters outside A to Z are the same name", () => {
+    const db = openUsersDb();
+    const insert = (id: string, name: string) =>
+      db
+        .query("INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, 'e@x.com', ?, ?)")
+        .run(id, `s${id}`, name, usernameKey(name));
+    insert("1", "Émile");
+    for (const same of ["émile", "ÉMILE"]) expect(() => insert(same, same)).toThrow(/UNIQUE/);
+    insert("2", "Ωmega");
+    expect(() => insert("3", "ωMEGA")).toThrow(/UNIQUE/);
+    insert("4", "Straße");
+    expect(() => insert("5", "STRASSE")).toThrow(/UNIQUE/);
+  });
+
+  test("a row saved without a key is refused when another one is, so a missed write fails loudly", () => {
+    const db = openUsersDb();
+    const bare = (id: string, name: string) =>
+      db.query("INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, 'e@x.com', ?)").run(id, id, name);
+    bare("1", "Ann");
+    expect(() => bare("2", "Bob")).toThrow(/UNIQUE/);
+  });
+
+  test("the migration keys the names saved before it, and keeps them unique", () => {
+    const db = new Database(":memory:");
+    const files = readdirSync(D1_MIGRATIONS)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    const apply = (file: string) => {
+      for (const statement of readFileSync(join(D1_MIGRATIONS, file), "utf8").split("--> statement-breakpoint")) {
+        if (statement.trim()) db.run(statement);
+      }
+    };
+    apply(files[0]);
+    const insert = db.query("INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, 'e@x.com', ?)");
+    insert.run("1", "s1", "Alice");
+    insert.run("2", "s2", "BOB-Smith");
+    insert.run("3", "s3", "Émile");
+    for (const file of files.slice(1)) apply(file);
+    const keys = db.query("SELECT username, username_key AS k FROM users ORDER BY id").all();
+    expect(keys).toEqual([
+      { username: "Alice", k: "alice" },
+      { username: "BOB-Smith", k: "bob-smith" },
+      { username: "Émile", k: "Émile" }, // lower() leaves É; the key becomes émile when the player is renamed
+    ]);
+    const keyed = db.query(
+      "INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, 'e@x.com', ?, ?)",
+    );
+    expect(() => keyed.run("4", "s4", "ALICE", usernameKey("ALICE"))).toThrow(/UNIQUE/);
   });
 });
 
@@ -231,7 +314,7 @@ describe("d1UserStore", () => {
 
   test("renaming reports taken when the unique index rejects the name, and rethrows any other failure", async () => {
     const taken = updateDb(async () => {
-      throw new Error("D1_ERROR: UNIQUE constraint failed: index 'users_username_lower_unique'");
+      throw new Error("D1_ERROR: UNIQUE constraint failed: index 'users_username_key_unique'");
     });
     expect(await d1UserStore(taken).updateUsername("u1", "Bob")).toBe("taken");
     const down = updateDb(async () => {
@@ -263,7 +346,8 @@ describe("findOrCreateUser defaults", () => {
 describe("users table definition", () => {
   test("usernames are unique ignoring case", () => {
     const [index] = getTableConfig(users).indexes;
-    expect(index.config).toMatchObject({ name: "users_username_lower_unique", unique: true });
+    expect(index.config).toMatchObject({ name: "users_username_key_unique", unique: true });
+    expect(index.config.columns.map((c) => (c as { name: string }).name)).toEqual(["username_key"]);
   });
 });
 
@@ -322,9 +406,9 @@ describe("renameUser", () => {
 
 describe("isUniqueViolation", () => {
   test("recognises a unique-index conflict in the message or in the cause, and nothing else", () => {
-    expect(
-      isUniqueViolation(new Error("D1_ERROR: UNIQUE constraint failed: index 'users_username_lower_unique'")),
-    ).toBe(true);
+    expect(isUniqueViolation(new Error("D1_ERROR: UNIQUE constraint failed: index 'users_username_key_unique'"))).toBe(
+      true,
+    );
     expect(
       isUniqueViolation(new Error("Failed query", { cause: new Error("UNIQUE constraint failed: users.x") })),
     ).toBe(true);

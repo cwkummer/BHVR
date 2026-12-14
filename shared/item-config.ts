@@ -22,8 +22,9 @@ export type ConsumableKind = (typeof CONSUMABLE_KINDS)[number];
 export const ITEM_KINDS = [...GEAR_KINDS, ...CONSUMABLE_KINDS] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 
-export const isConsumableKind = (kind: string): kind is ConsumableKind =>
-  (CONSUMABLE_KINDS as readonly string[]).includes(kind);
+/** Whether a value (a stored kind, or one a client sent) is a consumable kind. */
+export const isConsumableKind = (kind: unknown): kind is ConsumableKind =>
+  (CONSUMABLE_KINDS as readonly unknown[]).includes(kind);
 
 /** What a loot slot in a building holds before it is rolled: some gear, or a consumable. */
 export type LootSlot = "gear" | "consumable";

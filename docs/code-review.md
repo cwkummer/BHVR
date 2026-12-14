@@ -48,30 +48,30 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 20 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                    | Lines | Status      | Commit |
-| --- | ---------------------------------------- | ----- | ----------- | ------ |
-| 1   | Shared types and rules                   | 1,071 | Not started |        |
-| 2   | Duel rules                               | 1,117 | Not started |        |
-| 3   | Duel balance tools                       | 512   | Not started |        |
-| 4   | Items                                    | 1,062 | Not started |        |
-| 5   | Travel, meetings and alarms              | 661   | Not started |        |
-| 6   | Room storage and migrations              | 3,513 | Not started |        |
-| 7   | Room connections                         | 909   | Not started |        |
-| 8   | The `GameRoom` Durable Object            | 1,639 | Not started |        |
-| 9   | Lobby, regions and match settings        | 1,001 | Not started |        |
-| 10  | HTTP API and Worker plumbing             | 679   | Not started |        |
-| 11  | Identity, accounts and D1                | 1,591 | Not started |        |
-| 12  | Client connection and session            | 1,993 | Not started |        |
-| 13  | Client shell and screens outside a match | 2,200 | Not started |        |
-| 14  | Client match and duel screens            | 1,776 | Not started |        |
-| 15  | Client page, build and test setup        | 586   | Not started |        |
-| 16  | Durable Object test setup                | 330   | Not started |        |
-| 17  | Integration support and bots             | 2,265 | Not started |        |
-| 18  | Integration test files                   | 1,757 | Not started |        |
-| 19  | Load tests                               | 544   | Not started |        |
-| 20  | Workspace, lint and dependencies         | 1,306 | Not started |        |
-| 21  | CI and operations scripts                | 699   | Not started |        |
-| 22  | Documentation                            | 3,022 | Not started |        |
+| #   | Chunk                                    | Lines | Status      | Commit        |
+| --- | ---------------------------------------- | ----- | ----------- | ------------- |
+| 1   | Shared types and rules                   | 1,071 | Done        | (this commit) |
+| 2   | Duel rules                               | 1,117 | Not started |               |
+| 3   | Duel balance tools                       | 512   | Not started |               |
+| 4   | Items                                    | 1,062 | Not started |               |
+| 5   | Travel, meetings and alarms              | 661   | Not started |               |
+| 6   | Room storage and migrations              | 3,513 | Not started |               |
+| 7   | Room connections                         | 909   | Not started |               |
+| 8   | The `GameRoom` Durable Object            | 1,639 | Not started |               |
+| 9   | Lobby, regions and match settings        | 1,001 | Not started |               |
+| 10  | HTTP API and Worker plumbing             | 679   | Not started |               |
+| 11  | Identity, accounts and D1                | 1,591 | Not started |               |
+| 12  | Client connection and session            | 1,993 | Not started |               |
+| 13  | Client shell and screens outside a match | 2,200 | Not started |               |
+| 14  | Client match and duel screens            | 1,776 | Not started |               |
+| 15  | Client page, build and test setup        | 586   | Not started |               |
+| 16  | Durable Object test setup                | 330   | Not started |               |
+| 17  | Integration support and bots             | 2,265 | Not started |               |
+| 18  | Integration test files                   | 1,757 | Not started |               |
+| 19  | Load tests                               | 544   | Not started |               |
+| 20  | Workspace, lint and dependencies         | 1,306 | Not started |               |
+| 21  | CI and operations scripts                | 699   | Not started |               |
+| 22  | Documentation                            | 3,022 | Not started |               |
 
 ## The order
 

@@ -6,6 +6,7 @@
  */
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { usernameKey } from "shared/username";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { d1Run, storageGet, storageGetAlarm, storageList } from "../src/cf-async";
 import type { Lobby } from "../src/lobby";
@@ -35,8 +36,8 @@ async function newPlayers(n: number): Promise<{ userId: string; username: string
   });
   for (const p of players) {
     await d1Run(env.DB, {
-      sql: "INSERT INTO users (id, google_sub, email, username) VALUES (?, ?, ?, ?)",
-      params: [p.userId, `sub-${p.userId}`, `${p.userId}@example.test`, p.username],
+      sql: "INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, ?, ?, ?)",
+      params: [p.userId, `sub-${p.userId}`, `${p.userId}@example.test`, p.username, usernameKey(p.username)],
     });
   }
   return players;

@@ -29,9 +29,12 @@ export function newMatchId(continent: Continent): string {
   return `${continent}-${randomHex(MATCH_ID_HEX_LENGTH)}`;
 }
 
+/** A match id: a lowercase region prefix, a hyphen and `MATCH_ID_HEX_LENGTH` lowercase hex digits. */
+const MATCH_ID_PATTERN = new RegExp(`^([a-z]+)-[0-9a-f]{${MATCH_ID_HEX_LENGTH}}$`);
+
 /** Parses a match id into its region, or returns null for anything that is not a well-formed match id. */
 export function parseMatchId(raw: string): { continent: Continent } | null {
-  const match = new RegExp(`^([a-z]+)-[0-9a-f]{${MATCH_ID_HEX_LENGTH}}$`).exec(raw);
+  const match = MATCH_ID_PATTERN.exec(raw);
   if (!match || !isContinent(match[1])) return null;
   return { continent: match[1] };
 }

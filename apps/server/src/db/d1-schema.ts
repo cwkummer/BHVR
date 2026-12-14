@@ -2,7 +2,6 @@
  * Drizzle SQLite schema for the global Cloudflare D1 database.
  * Stores persistent player accounts (`users`, including their gear and current match) and the `matches` they play in.
  */
-import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable(
@@ -12,6 +11,9 @@ export const users = sqliteTable(
     googleSub: text("google_sub").notNull().unique(),
     email: text("email").notNull(),
     username: text("username").notNull(),
+    // The name folded for comparing (`usernameKey` in shared/username.ts), written with every username. A unique index on
+    // it makes names unique ignoring case for every script, which SQLite's own `lower()` (A to Z only) cannot.
+    usernameKey: text("username_key").notNull(),
     // Equipment bonuses (weapon 0-7, armor 0-5); there is no way to earn gear yet, so they stay 0. Attack, Defense and
     // Stamina are not stored: a player picks them each time they join the lobby, for that game only.
     weaponBonus: integer("weapon_bonus").notNull().default(0),
@@ -23,7 +25,7 @@ export const users = sqliteTable(
   },
   (table) => [
     // Usernames are unique ignoring case; sign-up relies on this to retry with a new suffix on a clash.
-    uniqueIndex("users_username_lower_unique").on(sql`lower(${table.username})`),
+    uniqueIndex("users_username_key_unique").on(table.usernameKey),
   ],
 );
 

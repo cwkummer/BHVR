@@ -4,9 +4,9 @@
  * travelling, from where to where, and when they leave and arrive). A player is told only about their own building,
  * their own hit points and their own duel; combat numbers go only to the two players in a duel.
  *
- * A duel is played in rounds of `roundMs` (2.75 seconds). During a round each fighter picks `ATTACK` or `FLEE`
+ * A duel is played in rounds of `roundMs` (2.75 seconds by default). During a round each fighter picks `ATTACK` or `FLEE`
  * (`DUEL_ACTION`); a fighter who has not picked when the round ends attacks. The server accepts choices for a
- * further 0.25 seconds (the grace period for choices that arrive just late), then resolves the round and sends
+ * further 0.25 seconds by default (the grace period for choices that arrive just late), then resolves the round and sends
  * `ROUND_RESOLVED`; the duel ends when someone is defeated or flees.
  *
  * Gear is private: nothing here tells one player another's weapon or armor bonus, and the dice and totals of an attack
@@ -103,7 +103,10 @@ export type BattleState = {
   roundMs: number;
   status: BattleStatus;
   myAction: DuelAction | null;
-  /** The consumables used so far in the current round (heals are already in the fighters' hit points). */
+  /**
+   * The consumables used so far in the current round. `fighters` keep the hit points they brought into the duel, so
+   * each use carries its user's hit points after it; `hpNow` in `duel-playback.ts` puts the two together.
+   */
   uses: DuelItemUse[];
 };
 

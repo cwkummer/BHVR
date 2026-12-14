@@ -1,6 +1,6 @@
 /**
  * First-sign-in account creation. A user row is created the first time a Google account signs in, with a
- * username that is unique (case-insensitively; enforced by the `users_username_lower_unique` index).
+ * username that is unique (ignoring case in every script; enforced by the unique index on `username_key`).
  *
  * Names are never checked by scanning existing rows. Instead the insert is attempted and, if the unique
  * index rejects it, retried with a fresh random suffix, so two sign-ups racing for the same name cannot
@@ -10,7 +10,7 @@
 import { eq } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { randomHex } from "shared/shard-config";
-import { USERNAME_MAX_LENGTH } from "shared/username";
+import { cutUsername, USERNAME_MAX_LENGTH, usernameKey } from "shared/username";
 import { d1Query } from "./cf-async";
 import { type UserProfile, users } from "./db/d1-schema";
 
@@ -32,7 +32,8 @@ export type GoogleUser = {
   isDefaultHero: boolean;
 };
 
-export type NewUser = typeof users.$inferInsert;
+/** A user to insert; the store adds `usernameKey` itself, so it can never disagree with the username. */
+export type NewUser = Omit<typeof users.$inferInsert, "usernameKey">;
 
 /** The two database operations provisioning needs, so the retry logic can be tested without D1. */
 export type UserStore = {
@@ -58,7 +59,7 @@ export function candidateUsername(
   hex: () => string = randomHexSuffix,
 ): string {
   if (!user.isDefaultHero && attempt === 0) return user.name;
-  const base = user.name.slice(0, USERNAME_MAX_LENGTH - SUFFIX_LENGTH).trimEnd();
+  const base = cutUsername(user.name, USERNAME_MAX_LENGTH - SUFFIX_LENGTH);
   return `${base}-${hex()}`;
 }
 
@@ -108,16 +109,25 @@ export function d1UserStore(db: DrizzleD1Database): UserStore {
       return row;
     },
     async insertIgnoringConflicts(user) {
-      await d1Query(db.insert(users).values(user).onConflictDoNothing());
+      await d1Query(
+        db
+          .insert(users)
+          .values({ ...user, usernameKey: usernameKey(user.username) })
+          .onConflictDoNothing(),
+      );
     },
     async updateUsername(id, username) {
       try {
         const changed = await d1Query(
-          db.update(users).set({ username }).where(eq(users.id, id)).returning({ id: users.id }),
+          db
+            .update(users)
+            .set({ username, usernameKey: usernameKey(username) })
+            .where(eq(users.id, id))
+            .returning({ id: users.id }),
         );
         return changed.length > 0 ? "ok" : "missing";
       } catch (err) {
-        // The unique index on the lower-cased username rejected it: someone else has that name.
+        // The unique index on the folded username rejected it: someone else has that name.
         if (isUniqueViolation(err)) return "taken";
         throw err;
       }

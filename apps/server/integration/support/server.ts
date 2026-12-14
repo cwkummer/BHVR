@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { usernameKey } from "shared/username";
 import { mintSessionToken, mintWsTicket } from "../../src/auth";
 import { useClientPace } from "./client";
 import { FAST_PACE, type Pace } from "./pace";
@@ -90,10 +91,18 @@ export async function startServer(
   db.run("PRAGMA busy_timeout = 5000");
 
   const insert = db.prepare(
-    "INSERT INTO users (id, google_sub, email, username, weapon_bonus, armor_bonus) VALUES (?, ?, ?, ?, ?, ?)",
+    "INSERT INTO users (id, google_sub, email, username, username_key, weapon_bonus, armor_bonus) VALUES (?, ?, ?, ?, ?, ?, ?)",
   );
   for (const u of users) {
-    insert.run(u.id, `sub-${u.id}`, `${u.id}@example.test`, u.username, u.weaponBonus ?? 0, u.armorBonus ?? 0);
+    insert.run(
+      u.id,
+      `sub-${u.id}`,
+      `${u.id}@example.test`,
+      u.username,
+      usernameKey(u.username),
+      u.weaponBonus ?? 0,
+      u.armorBonus ?? 0,
+    );
   }
 
   const port = await freePort();

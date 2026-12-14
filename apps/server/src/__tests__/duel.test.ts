@@ -10,6 +10,7 @@ import { join } from "node:path";
 import {
   effectiveRoundEnd,
   hpAfterRounds,
+  hpNow,
   roundTimeLeft,
   smoothRtt,
   withItemUsed,
@@ -493,6 +494,21 @@ describe("duel playback helpers", () => {
     expect(hpAfterRounds(hurt, [])).toEqual({ a: 7, b: 24 });
     expect(hpAfterRounds(fighters, [])).toEqual({ a: 18, b: 24 });
     expect(hpAfterRounds(fighters, rounds)).toEqual({ a: 12, b: 20 });
+  });
+
+  test("a heal in a round counts before that round's attacks, and hpNow adds the round still being played", () => {
+    const healed: DuelRound = {
+      round: 2,
+      firstAttackerId: "b",
+      actions: { a: "ATTACK", b: "ATTACK" },
+      uses: [{ playerId: "a", kind: "heal_minor", healedHalf: 6, hpHalf: 18 }],
+      fledIds: [],
+      attacks: [{ attackerId: "b", defenderId: "a", damageHalf: 5, defenderHpHalf: 13 }],
+    };
+    expect(hpAfterRounds(fighters, [...rounds, healed])).toEqual({ a: 13, b: 20 });
+    const pending = [{ playerId: "b", hpHalf: 24 }];
+    expect(hpNow(fighters, [...rounds, healed], pending)).toEqual({ a: 13, b: 24 });
+    expect(hpNow(fighters, rounds, [])).toEqual(hpAfterRounds(fighters, rounds));
   });
 
   test("roundTimeLeft runs from 1 down to 0 and is clamped", () => {
