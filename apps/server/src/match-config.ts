@@ -24,7 +24,7 @@ export type MatchConfig = {
   livenessCheckMs: number;
   /** Milliseconds a finished match waits before trying again to record its result after a failure. */
   finalizeRetryMs: number;
-  /** Milliseconds one step of a trip takes (5 seconds in a real game; tests shorten it). */
+  /** Milliseconds one cell of straight-line distance takes (5 seconds in a real game; tests shorten it). */
   travelStepMs: number;
   /** Milliseconds the room waits before telling the players about the trips that have started (they go out together). */
   tripAnnounceMs: number;

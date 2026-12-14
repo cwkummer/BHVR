@@ -398,6 +398,7 @@ The Durable Object tests call the classes directly, so they reach states a clien
 that was never used, a match start that fails halfway and is retried, a room recovering after the runtime evicts it, a
 match ending by forfeit or by its time limit, and a result that waits in the room until D1 accepts it. They use
 `@cloudflare/vitest-plugin` (the renamed `vitest-pool-workers`), which needs Node 22.19 or newer. The fake clock in
+
 The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-trips`, `game-room-writes` and `game-room-items`, plus `item-store.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
 
 `do-tests/clock.ts` starts at the real time, because an alarm set for a time that has already passed would run at

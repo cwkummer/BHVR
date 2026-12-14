@@ -522,3 +522,9 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** the three files were over 750 lines each; the copied helpers would drift; a timeout change in the lobby would have broken the 3.5 s wait without a failure pointing at it; and `ItemStore`, `resolveContinent`, `locationHintFor` and the two error classes were only reached indirectly, if at all.
 - **Not done:** the short fixed sleeps in the integration tests are left (most wait to show that nothing happens). `recovery.ts`, `ErrorBoundary`, `useDialogFocus`, `useNow` and `MatchLayout` have no test of their own; they are covered through the room tests and the component tests. The 18 integration files and the balance scripts were not read line by line.
 - **Where:** `apps/server/do-tests/`, `apps/server/integration/support/tracked-clients.ts`, `apps/server/src/__tests__/regions.test.ts`, `apps/client/src/__tests__/` (`dom-support.tsx`, `interactions-*`, `use-game-room-*`, `api-errors.test.ts`), `README.md`, `docs/client.md`, `docs/integration-tests.md`.
+
+### Documentation review: wording fixes
+
+- **Decision:** the README, `docs/` and the code comments were checked against the code. Every path and script name they mention exists, and the documented settings, limits, routes and lifetimes match the code. Three wording errors were fixed: the `travelStepMs` comment now says a trip takes a given time per cell of straight-line distance, not per "step" (a step in `shared/building-map.ts` is a neighbourhood count); the rules file said the server settings are not in `wrangler.toml` when the file is `wrangler.jsonc`; and a README paragraph about the Durable Object tests had another paragraph pasted into the middle of its sentence.
+- **Why:** a reader who only has the docs should not be misled about what a "step" is or which file holds the settings.
+- **Where:** `README.md` (Testing), `apps/server/src/match-config.ts`.
