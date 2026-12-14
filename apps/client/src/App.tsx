@@ -11,8 +11,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildingLabel, buildingMapOfSize } from "shared/building-map";
 import type { CoreStats } from "shared/duel-config";
-import { apiFetch, createApiClient, type JoinSuccess, publicApiClient, readApiError } from "./api/client";
-import { AuthExpiredError, RoomUnavailableError } from "./api/errors";
+import {
+  type ApiResponse,
+  apiFetch,
+  createApiClient,
+  type JoinSuccess,
+  publicApiClient,
+  readApiError,
+} from "./api/client";
+import { AUTH_EXPIRED_ERROR, AuthExpiredError, RoomUnavailableError } from "./api/errors";
 import { GOOGLE_CLIENT_ID, loadGsi, requestSilentGoogleCredential } from "./auth/google";
 import { buildWatch } from "./build";
 import { BattleModal } from "./components/BattleModal";
@@ -25,6 +32,7 @@ import { LobbyScreen } from "./components/LobbyScreen";
 import { MatchEndScreen } from "./components/MatchEndScreen";
 import { MatchHeader } from "./components/MatchHeader";
 import { MatchLayout } from "./components/MatchLayout";
+import { SignInScreen } from "./components/SignInScreen";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
 import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
@@ -40,6 +48,11 @@ type JoinState = JoinSuccess & { receivedAt: number };
 
 /** How often a player waiting in the lobby asks again (the server forgets a silent player after 3 s). */
 const LOBBY_POLL_MS = 1_000;
+/**
+ * How many lobby polls in a row may fail (a network blip, a 429 or 5xx) before the player is shown the error. The
+ * server forgets a silent player after 3 s, so by the third failed poll the place in the queue is lost anyway.
+ */
+const MAX_LOBBY_POLL_FAILURES = 3;
 
 /**
  * The whole page: the game's screens, reloading itself when the server was deployed again after this page loaded
@@ -74,7 +87,6 @@ function Screens() {
   const [changingBuild, setChangingBuild] = useState(false);
   // Why the player is back on the build screen after being queued (the server dropped them), if that happened.
   const [queueNotice, setQueueNotice] = useState<string | null>(null);
-  const googleBtnRef = useRef<HTMLDivElement | null>(null);
   // Monotonic epoch counter used to ignore async join completions from superseded/expired sessions.
   const joinEpochRef = useRef(0);
   // Current session, readable from callbacks without making them depend on the token. A silent
@@ -83,18 +95,23 @@ function Screens() {
   const refreshInFlightRef = useRef<Promise<boolean> | null>(null);
 
   /**
-   * Clears stored credentials and active React auth/room state,
-   * while advancing `joinEpochRef` to invalidate any in-flight asynchronous join requests.
+   * Clears active React auth/room state, while advancing `joinEpochRef` to invalidate any in-flight asynchronous
+   * join requests. The saved session is left as it is (see `clearExpiredSession`).
    */
-  const clearExpiredSession = useCallback(() => {
+  const endSession = useCallback(() => {
     joinEpochRef.current += 1;
     authRef.current = null;
-    localStorage.removeItem(SESSION_STORAGE_KEY);
     setAuth(null);
     setJoined(null);
     setChosenBuild(null);
     setQueueNotice(null);
   }, []);
+
+  /** Clears the saved session and everything `endSession` clears. */
+  const clearExpiredSession = useCallback(() => {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    endSession();
+  }, [endSession]);
 
   /**
    * Handles an unrecoverable HTTP 401 by clearing the session and asking for a manual sign-in.
@@ -111,6 +128,27 @@ function Screens() {
     authRef.current = next;
     setAuth(next);
   }, []);
+
+  // The saved session is shared by every tab of this browser. When another tab changes it, follow: a renewal for the
+  // same player only swaps the token this tab uses; a sign-out there, or another account, signs this tab out too
+  // (without touching what the other tab saved).
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_STORAGE_KEY) return;
+      const next = loadSavedSession({ getItem: () => event.newValue, removeItem: () => {} });
+      const current = authRef.current;
+      if (!current) return;
+      if (next && sessionTokenSubject(next.token) === sessionTokenSubject(current.token)) {
+        authRef.current = next;
+        setAuth(next);
+        return;
+      }
+      endSession();
+      setJoinError(null);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [endSession]);
 
   /**
    * Tries to renew an expired session without the player doing anything, by asking Google for a
@@ -150,7 +188,7 @@ function Screens() {
    * A 401 never reaches the caller: it has already been handled and surfaces as AuthExpiredError.
    */
   const authedRequest = useCallback(
-    async (send: (token: string) => Promise<Response>): Promise<Response> => {
+    async (send: (token: string) => Promise<ApiResponse>): Promise<ApiResponse> => {
       const token = authRef.current?.token;
       if (!token) throw new AuthExpiredError();
       const first = await send(token);
@@ -170,7 +208,7 @@ function Screens() {
 
   /**
    * Exchanges a Google credential JWT with `/api/auth/google` for a server-signed session token
-   * and persists it in `localStorage` so every tab of this browser shares it.
+   * and persists it in `localStorage` so every tab of this browser shares it. Rejects with a readable message.
    */
   const handleGoogleCredential = useCallback(
     async (idToken: string) => {
@@ -185,45 +223,6 @@ function Screens() {
     },
     [adoptSession],
   );
-
-  /**
-   * Lazily loads Google Identity Services (`gsi/client`) when unauthenticated and renders
-   * the sign-in button into `googleBtnRef`.
-   */
-  useEffect(() => {
-    const clientId = GOOGLE_CLIENT_ID;
-    if (auth || !clientId) return;
-    let cancelled = false;
-
-    loadGsi()
-      .then(() => {
-        if (cancelled || !googleBtnRef.current || !window.google?.accounts?.id) return;
-        googleBtnRef.current.innerHTML = "";
-        window.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: (resp) => {
-            if (!resp.credential) {
-              setJoinError("Missing Google credential");
-              return;
-            }
-            handleGoogleCredential(resp.credential).catch((err: Error) => {
-              setJoinError(err.message);
-            });
-          },
-        });
-        window.google.accounts.id.renderButton(googleBtnRef.current, {
-          theme: "filled_blue",
-          size: "large",
-        });
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setJoinError(err.message);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [auth, handleGoogleCredential]);
 
   /**
    * Signs the user out explicitly and clears any displayed matchmaking or auth error.
@@ -281,15 +280,20 @@ function Screens() {
     if (joined?.status !== "lobby") setChangingBuild(false);
   }, [joined?.status]);
 
+  // How many lobby polls in a row have failed, and a counter that restarts the poll timer after one fails.
+  const lobbyPollFailuresRef = useRef(0);
+  const [pollRetryNonce, setPollRetryNonce] = useState(0);
+
   // Shares a single in-flight /api/join promise across retry effects and shard failovers.
   const inFlightJoinRef = useRef<Promise<JoinState> | null>(null);
 
   /**
    * Executes or joins an in-flight `/api/join` request while enforcing cancellation
-   * and epoch checks so stale responses never overwrite newer session state.
+   * and epoch checks so stale responses never overwrite newer session state. `onFailure` decides what a failure
+   * means (the default shows it to the player); an expired session always does.
    */
   const runJoinRequest = useCallback(
-    (epoch: number, isCancelled?: () => boolean) => {
+    (epoch: number, isCancelled?: () => boolean, onFailure?: (err: Error) => void) => {
       const task = (inFlightJoinRef.current ?? requestJoin()).finally(() => {
         if (inFlightJoinRef.current === task) {
           inFlightJoinRef.current = null;
@@ -300,13 +304,15 @@ function Screens() {
       task
         .then((nextRoom) => {
           if (isCancelled?.() || joinEpochRef.current !== epoch) return;
+          lobbyPollFailuresRef.current = 0;
           setJoinError(null);
           if (wasDroppedFromQueue(joinedRef.current?.status, nextRoom.status)) setQueueNotice(QUEUE_DROPPED_NOTICE);
           setJoined(nextRoom);
         })
         .catch((err: Error) => {
           if (isCancelled?.() || joinEpochRef.current !== epoch) return;
-          setJoinError(err.message);
+          if (onFailure && err.name !== AUTH_EXPIRED_ERROR) onFailure(err);
+          else setJoinError(err.message);
         });
     },
     [requestJoin],
@@ -373,8 +379,22 @@ function Screens() {
   // While waiting in the lobby, ask again every second: that keeps the player in the queue (the server drops a
   // player it has not heard from for 3 s) and finds the match as soon as it has started. A hidden tab's timers are
   // slowed by the browser, so the player is also checked the moment the tab is visible again.
-  const pollLobby = useCallback(() => runJoinRequest(joinEpochRef.current), [runJoinRequest]);
-  useLobbyPoll(signedIn && joined?.status === "lobby", joined, LOBBY_POLL_MS, pollLobby);
+  // A poll that fails does not end the wait: the next one is tried, and only a run of failures is shown to the player.
+  const pollLobby = useCallback(
+    () =>
+      runJoinRequest(joinEpochRef.current, undefined, (err) => {
+        lobbyPollFailuresRef.current += 1;
+        if (lobbyPollFailuresRef.current >= MAX_LOBBY_POLL_FAILURES) {
+          lobbyPollFailuresRef.current = 0;
+          setJoinError(err.message);
+        } else {
+          setPollRetryNonce((n) => n + 1);
+        }
+      }),
+    [runJoinRequest],
+  );
+  const pollKey = useMemo(() => ({ joined, pollRetryNonce }), [joined, pollRetryNonce]);
+  useLobbyPoll(signedIn && joined?.status === "lobby", pollKey, LOBBY_POLL_MS, pollLobby);
 
   /**
    * Triggered by `useGameRoom` when the match can no longer be reached (it is over, or the player is out of it):
@@ -463,17 +483,7 @@ function Screens() {
 
   // Render Google Sign-In screen when no session token is present.
   if (!auth) {
-    return (
-      <main className="w-full h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4">
-        <h1 className="text-2xl font-bold text-amber-400">BHVR Edge RPG</h1>
-        <p className="text-sm text-slate-300">Sign in with your Google account to enter the world.</p>
-        {!GOOGLE_CLIENT_ID ? (
-          <div className="text-rose-400 text-sm">Missing VITE_GOOGLE_CLIENT_ID</div>
-        ) : (
-          <div ref={googleBtnRef} />
-        )}
-      </main>
-    );
+    return <SignInScreen clientId={GOOGLE_CLIENT_ID} onCredential={handleGoogleCredential} onError={setJoinError} />;
   }
 
   // Every game starts with choosing stats, which are used for that game only.

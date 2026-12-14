@@ -18,9 +18,7 @@ const moment = (m: Moment) => ({
 });
 
 beforeAll(async () => {
-  saved.client = process.env.VITE_GOOGLE_CLIENT_ID;
   saved.window = (globalThis as Record<string, unknown>).window;
-  process.env.VITE_GOOGLE_CLIENT_ID = "client-id";
   (globalThis as Record<string, unknown>).window = {
     setTimeout: globalThis.setTimeout,
     clearTimeout: globalThis.clearTimeout,
@@ -39,11 +37,11 @@ beforeAll(async () => {
       },
     },
   };
-  request = (await import("../auth/google")).requestSilentGoogleCredential;
+  const { requestSilentGoogleCredential } = await import("../auth/google");
+  request = () => requestSilentGoogleCredential("client-id");
 });
 
 afterAll(() => {
-  process.env.VITE_GOOGLE_CLIENT_ID = saved.client as string | undefined;
   (globalThis as Record<string, unknown>).window = saved.window;
 });
 

@@ -61,7 +61,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 9   | Lobby, regions and match settings                | 1,001 | Done        | (this commit) |
 | 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done        | (this commit) |
 | 11  | Client connection and session                    | 1,993 | Done        | (this commit) |
-| 12  | Client shell and screens outside a match         | 2,200 | Not started |               |
+| 12  | Client shell and screens outside a match         | 2,200 | Done        | (this commit) |
 | 13  | Client match and duel screens                    | 1,776 | Not started |               |
 | 14  | Client page, build and test setup                | 586   | Not started |               |
 | 15  | Test setup, load tests, workspace and CI         | 2,882 | Not started |               |
@@ -402,11 +402,14 @@ The app shell and every screen a player sees outside a match: sign-in, choosing 
 - `apps/client/src/components/ErrorBoundary.tsx`
 - `apps/client/src/components/ErrorPanel.tsx`
 - `apps/client/src/components/JoinErrorScreen.tsx`
+- `apps/client/src/components/SignInScreen.tsx`
 - `apps/client/src/components/LobbyScreen.tsx`
 - `apps/client/src/components/StatChoiceScreen.tsx`
 - `apps/client/src/components/NameEditor.tsx`
 - `apps/client/src/components/MatchEndScreen.tsx`
 - `apps/client/src/components/UpdateRequired.tsx`
+- `apps/client/src/__tests__/app.test.tsx`
+- `apps/client/src/__tests__/sign-in-screen.test.tsx`
 - `apps/client/src/__tests__/screens.test.tsx`
 - `apps/client/src/__tests__/screen-text.test.ts`
 - `apps/client/src/__tests__/interactions-screens.test.tsx`

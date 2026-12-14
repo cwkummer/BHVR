@@ -46,12 +46,15 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
 
   return (
     <main className="w-full h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-      <div
-        role="status"
-        aria-live="polite"
-        className="bg-slate-900 border border-amber-400/50 rounded-xl p-8 sm:p-12 w-full max-w-3xl text-center shadow-2xl"
-      >
+      <div className="bg-slate-900 border border-amber-400/50 rounded-xl p-8 sm:p-12 w-full max-w-3xl text-center shadow-2xl">
         <h1 className="text-3xl sm:text-4xl font-bold text-amber-400">Waiting for players</h1>
+        {/* What a screen reader announces: only changes in the queue or the start of the countdown, never each second. */}
+        <p role="status" aria-live="polite" className="sr-only">
+          {`${lobby.queued} of ${lobby.maxPlayers} players in the lobby. `}
+          {secondsLeft !== null
+            ? "The game is about to start."
+            : `Waiting for ${needed} more player${needed === 1 ? "" : "s"} to start.`}
+        </p>
         <p className="mt-8 text-6xl font-mono">
           {lobby.queued}
           <span className="text-slate-500 text-3xl"> / {lobby.maxPlayers}</span>

@@ -37,6 +37,12 @@ export const publicApiClient = createApiClient();
 /** What `/api/join` answers: the player's match (with a ticket), the results of a finished match, or the lobby. */
 export type JoinSuccess = InferResponseType<typeof publicApiClient.api.join.$post, 200>;
 
+/**
+ * The parts of a response the app reads. The typed client's responses (`ClientResponse`) have them, as do `fetch`'s,
+ * whichever `Response` type the compiler is using (the browser's or Bun's).
+ */
+export type ApiResponse = Pick<Response, "ok" | "status" | "json" | "text">;
+
 /** The longest plain-text error body shown to the player as it is. */
 const MAX_PLAIN_ERROR_LENGTH = 200;
 
@@ -46,7 +52,7 @@ const MAX_PLAIN_ERROR_LENGTH = 200;
  * body, a long one or an HTML page (a proxy's or the edge's error page, not the server's own answer) gives the
  * caller-supplied `fallback`, so a player never reads markup.
  */
-export async function readApiError(res: Response, fallback: string): Promise<string> {
+export async function readApiError(res: Pick<Response, "text">, fallback: string): Promise<string> {
   const text = await res.text();
   if (!text) return fallback;
   try {

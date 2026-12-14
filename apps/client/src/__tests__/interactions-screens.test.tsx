@@ -203,6 +203,33 @@ describe("the build screen's notice and the lobby's warning", () => {
     expect(plain.querySelector('[role="status"]')).toBeNull();
   });
 
+  test("only the queue and the start of the countdown are announced to a screen reader, not each second", async () => {
+    const at = (secondsToStart: number | null) => (
+      <LobbyScreen
+        lobby={{
+          queued: 2,
+          minPlayers: 2,
+          maxPlayers: 20,
+          startsAt: secondsToStart === null ? null : 1_000_000 + secondsToStart * 1000,
+          serverNow: 1_000_000,
+        }}
+        receivedAt={Date.now()}
+        onSignOut={() => {}}
+        build={null}
+        onChangeBuild={() => {}}
+        onLeave={async () => {}}
+      />
+    );
+    const announced = (host: HTMLElement) => host.querySelector('[role="status"]')?.textContent;
+    const counting = await mount(at(30));
+    const before = announced(counting);
+    expect(before).toContain("about to start");
+    expect(counting.querySelectorAll("[aria-live]")).toHaveLength(1);
+    expect(before).not.toMatch(/\d+s/);
+    const later = await mount(at(29));
+    expect(announced(later)).toBe(before);
+  });
+
   test("the lobby tells players to keep the tab open and visible", async () => {
     const lobby = { queued: 1, minPlayers: 2, maxPlayers: 8, startsAt: null, serverNow: Date.now() };
     const host = await mount(

@@ -64,10 +64,10 @@ export function loadGsi(): Promise<void> {
  * Resolves to null if Google shows nothing, the player dismisses it, or it takes too long. A dismissal because the
  * credential was returned is not one: that moment can be reported around the callback, in either order.
  */
-export function requestSilentGoogleCredential(): Promise<string | null> {
+export function requestSilentGoogleCredential(clientId: string | undefined = GOOGLE_CLIENT_ID): Promise<string | null> {
   return new Promise((resolve) => {
     const gsi = window.google?.accounts?.id;
-    if (!gsi || !GOOGLE_CLIENT_ID) {
+    if (!gsi || !clientId) {
       resolve(null);
       return;
     }
@@ -80,7 +80,7 @@ export function requestSilentGoogleCredential(): Promise<string | null> {
       resolve(credential);
     };
     gsi.initialize({
-      client_id: GOOGLE_CLIENT_ID,
+      client_id: clientId,
       auto_select: true,
       cancel_on_tap_outside: false,
       callback: (resp) => finish(resp.credential ?? null),
