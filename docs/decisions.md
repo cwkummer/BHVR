@@ -528,3 +528,9 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** the README, `docs/` and the code comments were checked against the code. Every path and script name they mention exists, and the documented settings, limits, routes and lifetimes match the code. Three wording errors were fixed: the `travelStepMs` comment now says a trip takes a given time per cell of straight-line distance, not per "step" (a step in `shared/building-map.ts` is a neighbourhood count); the rules file said the server settings are not in `wrangler.toml` when the file is `wrangler.jsonc`; and a README paragraph about the Durable Object tests had another paragraph pasted into the middle of its sentence.
 - **Why:** a reader who only has the docs should not be misled about what a "step" is or which file holds the settings.
 - **Where:** `README.md` (Testing), `apps/server/src/match-config.ts`.
+
+### Lobby timing lives in its own file so integration tests can import it
+
+- **Decision:** `LOBBY_STALE_MS` moved from `apps/server/src/lobby.ts` to `apps/server/src/lobby-config.ts`. The integration tests run under Bun, which cannot load `lobby.ts` (it imports `cloudflare:workers`), so `match.integration.test.ts` failed to start in CI when it imported the constant from there. Integration and load tests may import only server modules that do not touch the Workers runtime.
+- **Why:** the test-review change made the lobby wait in `match.integration.test.ts` follow the constant, and that import was the one that broke. The three integration files it touched could not be run locally (they start servers), so CI found it.
+- **Where:** `apps/server/src/lobby-config.ts`, `apps/server/src/lobby.ts`, `apps/server/do-tests/lobby.do.test.ts`, `apps/server/integration/match.integration.test.ts`.

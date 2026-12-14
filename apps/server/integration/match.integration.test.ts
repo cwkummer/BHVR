@@ -4,7 +4,7 @@
  * who disconnects during a duel stays in it until it is over.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { LOBBY_STALE_MS } from "../src/lobby";
+import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { GameClient, post, sleep, upgradeStatus, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 import { trackedClients } from "./support/tracked-clients";

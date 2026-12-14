@@ -9,7 +9,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { d1Run, storageGet, storageGetAlarm, storageList } from "../src/cf-async";
 import type { Lobby } from "../src/lobby";
-import { LOBBY_STALE_MS } from "../src/lobby";
+import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { useFakeClock } from "./clock";
 
 const COUNTDOWN_MS = 15_000;

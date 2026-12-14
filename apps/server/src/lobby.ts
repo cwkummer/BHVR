@@ -16,13 +16,12 @@ import type { LobbyStatus } from "shared/protocol";
 import { type Continent, newMatchId } from "shared/shard-config";
 import { d1Batch, d1Run, storageDeleteAlarm, storageGet, storagePut, storageSetAlarm } from "./cf-async";
 import type { Env } from "./index";
+import { LOBBY_STALE_MS } from "./lobby-config";
 import { matchConfigFromEnv } from "./match-config";
 import { logD1 } from "./match-stats";
 import type { PlayerDuelStats, RosterPlayer } from "./player-identity";
 import { locationHintFor } from "./regions";
 
-/** A queued player who has not polled for this long has left. Clients poll every second. */
-export const LOBBY_STALE_MS = 3_000;
 const START_RETRY_MS = 2_000;
 
 type QueueEntry = { userId: string; username: string; stats: PlayerDuelStats };
