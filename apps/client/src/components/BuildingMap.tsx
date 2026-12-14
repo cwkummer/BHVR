@@ -2,7 +2,8 @@
  * The match map: a grid of buildings the player can travel between, with the trips in progress drawn on top.
  * Nobody can see who is inside a building; the only moving things on the map are travellers (public), each shown
  * between the two buildings of their trip from the server's departure and arrival times. The player's own
- * building is outlined. A building is a button: clicking it starts the trip there.
+ * building is outlined. Each square of the grid is a button (clicking it starts the trip there), with no border or
+ * gap between squares; the building itself is drawn smaller, centred in its square.
  */
 import { memo, useEffect, useState } from "react";
 import {
@@ -32,7 +33,7 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
   const cells = Array.from({ length: map.cols * map.rows }, (_, id) => id);
   return (
     <div
-      className="grid gap-1 w-full h-full"
+      className="grid w-full h-full"
       style={{
         gridTemplateColumns: `repeat(${map.cols}, minmax(0, 1fr))`,
         gridTemplateRows: `repeat(${map.rows}, minmax(0, 1fr))`,
@@ -48,7 +49,7 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
           ? "border-sky-400 bg-sky-900/50"
           : isHeading
             ? "border-sky-400/70 border-dashed bg-slate-800"
-            : "border-amber-400/50 bg-slate-800 hover:bg-slate-700";
+            : "border-amber-400/50 bg-slate-800 group-enabled:group-hover:bg-slate-700";
         return (
           <button
             key={id}
@@ -63,9 +64,13 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
                   ? `Building ${label}`
                   : `Travel to building ${label}, ${seconds} seconds`
             }
-            className={`rounded border text-[10px] leading-none text-amber-200 enabled:cursor-pointer disabled:cursor-default ${tone}`}
+            className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default"
           >
-            {label}
+            <span
+              className={`flex h-[55%] w-[55%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
+            >
+              {label}
+            </span>
           </button>
         );
       })}

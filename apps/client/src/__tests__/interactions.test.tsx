@@ -808,8 +808,8 @@ describe("BuildingMap", () => {
   test("while travelling the buildings are named without trip times and the destination is marked", async () => {
     const own = trip("me", { to: 5 });
     const host = await mount(<BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[own]} />);
-    expect(host.querySelector("button[aria-label='Building B3']")?.className).toContain("border-dashed");
-    expect(host.querySelector("button[aria-label='Building A1']")?.className).not.toContain("border-dashed");
+    expect(host.querySelector("button[aria-label='Building B3'] > span")?.className).toContain("border-dashed");
+    expect(host.querySelector("button[aria-label='Building A1'] > span")?.className).not.toContain("border-dashed");
     expect(host.querySelector("button[aria-label='Building B2, you are here']")).toBeNull();
   });
 

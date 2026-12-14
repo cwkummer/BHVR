@@ -488,3 +488,9 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** the watch scripts, the analytics scripts and the three deploy paths each kept their own copy of the same steps. A ship could hang forever on a push GitHub never registered.
 - **Not done:** pinning the actions to commit SHAs. The actions stay on major-version tags for now; the pinning is item 3 in [planned.md](planned.md).
 - **Where:** `scripts/` (`lib/github.sh`, `lib/cloudflare.sh`, `ci-watch.sh`, `ship-main.sh`, `cf-analytics.sh`, `do-locations.sh`, `check-authors.sh`, `deploy.sh`), `.github/actions/setup-bun/action.yml`, `.github/workflows/ci.yml`, `package.json`, `README.md`, `docs/ci-scripts.md`, `docs/client.md`, `docs/configuration.md`.
+
+### The map has no borders between squares; buildings are drawn smaller and centred
+
+- **Decision:** the grid's squares touch, with no gap and no border between them. Each whole square is the travel button, and the building is drawn inside it at about 55% of the square, centred, and is the only thing with an outline (solid for your building, dashed for your destination).
+- **Why:** the full-size bordered boxes read as a wall. Smaller buildings on open ground make the traveller dots, which are drawn at the centre of a square, read as moving between buildings.
+- **Where:** `apps/client/src/components/BuildingMap.tsx`, `apps/client/src/__tests__/interactions.test.tsx`, `docs/client.md`.
