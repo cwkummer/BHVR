@@ -743,6 +743,20 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Not changed:** a player who changes region mid-queue can for up to 3 s be in two regional queues; the `match_id` check at match start stops a second match.
 - **Where:** `apps/server/src/lobby.ts`, `apps/server/src/index.ts`, `apps/server/do-tests/lobby.do.test.ts`, `README.md`, `docs/code-review.md`.
 
+### Code review chunk 10: HTTP API, Worker plumbing, identity and accounts
+
+- **Read:** `index.ts`, `http-rate-limit.ts`, `cf-async.ts`, `auth.ts`, `player-identity.ts`, `user-provisioning.ts`, `config.ts`, `d1-schema.ts`, the D1 migration and Drizzle config, `wrangler.jsonc` (limits, assets), their unit tests and the `api-and-protocol` integration test.
+- **Checked and fine:** every signed-in route checks the session, then its rate limit, before reading anything; body limits (16 KiB for sign-in, 1 KiB elsewhere) also count streamed bodies; every `/api/*` response carries `no-store`, `nosniff` and the build id, errors included; a release from a match is guarded by `match_id`, so it cannot free a newer assignment; Google tokens are checked for signature, algorithm, issuer, audience, expiry, not-before, `sub`, e-mail and `email_verified`, with one rate-limited key refresh for an unknown `kid` and cached keys served through an outage; a session token and a socket ticket have separate scopes, and a ticket is bound to its match; accounts survive a sign-up race (insert, read back, retry with a new suffix) and names are unique ignoring case through `username_key`; both secrets are required and the JWT secret has a minimum length; all D1 access goes through `cf-async.ts`.
+- **Fixed (behaviour change, agreed):**
+  - **Sign-in with a JSON `null` body** answered 500 (`body.idToken` threw); it now answers 400, like every other body that is not a usable token. The integration test also covers `42` and `[]` (few cases, because sign-in allows 10 requests a minute per address and the file makes 9).
+  - **Unknown `/api/*` routes** answered Hono's plain-text "404 Not Found"; they now answer `{ "error": "Not found" }` like every other API error.
+- **Fixed (no behaviour change):** the `index.ts` header comment now lists `/api/username` and `/api/lobby/leave`; `user-provisioning.ts` no longer re-exports `USERNAME_MAX_LENGTH` for its test; `game-core.test.ts` became `player-identity.test.ts` (its session-and-ticket test duplicated one in `auth-google.test.ts`, and its cache-lifetime test moved there).
+- **Not changed:**
+  - Session tokens carry a `username` claim that nothing reads and that goes stale after a rename. Harmless; the token is only ever used for its `sub`.
+  - The "no rename during a match" check is read before the write. A rename racing the roster being built is harmless: the room shows the names it started with.
+  - `/ws/*` refusals are plain text: a browser cannot read the body of a failed upgrade.
+- **Where:** `apps/server/src/index.ts`, `apps/server/src/user-provisioning.ts`, `apps/server/src/__tests__/` (`player-identity.test.ts`, `auth-google.test.ts`, `user-provisioning.test.ts`), `apps/server/integration/api-and-protocol.integration.test.ts`, `docs/code-review.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.

@@ -34,7 +34,9 @@ describe("health and unknown routes", () => {
     const res = await fetch(url("/api/health"));
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true });
-    expect((await fetch(url("/api/nope"))).status).toBe(404);
+    const missing = await fetch(url("/api/nope"));
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ error: "Not found" });
   });
 });
 
@@ -45,6 +47,9 @@ describe("sign-in input", () => {
   test("a body that is not JSON, or has no usable token, is a 400", async () => {
     expect((await signIn("{not json")).status).toBe(400);
     expect((await signIn("{}")).status).toBe(400);
+    // Valid JSON that is not an object: `null` once made the route throw (a 500).
+    // Few cases on purpose: sign-in allows 10 requests a minute per address, and this file makes 9 of them.
+    for (const body of ["null", "42", "[]"]) expect([body, (await signIn(body)).status]).toEqual([body, 400]);
     expect((await signIn(JSON.stringify({ idToken: 42 }))).status).toBe(400);
     expect((await signIn(JSON.stringify({ idToken: "x".repeat(9000) }))).status).toBe(400);
   });

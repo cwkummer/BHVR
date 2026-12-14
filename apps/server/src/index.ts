@@ -4,7 +4,9 @@
  *  - Health check (`/api/health`).
  *  - Google OAuth sign-in (`/api/auth/google`) with unique username assignment (`Hero-xxxxxxxx` fallback).
  *  - One join route (`/api/join`) that puts a player where they belong: in their match (with a WebSocket ticket),
- *    on the results of a match that has ended, or in their region's lobby queue. "Back to lobby" is `/api/match/leave`.
+ *    on the results of a match that has ended, or in their region's lobby queue. "Leave queue" is `/api/lobby/leave`
+ *    and "Back to lobby" is `/api/match/leave`.
+ *  - Renaming a player (`/api/username`).
  *  - WebSocket upgrade routing (`/ws/:matchId`) with ticket verification and forwarding of the verified user id (`X-Player-Id`)
  *    to that match's `GameRoom` Durable Object.
  */
@@ -119,6 +121,9 @@ baseApp.onError((err, c) => {
   return c.json({ error: "Internal server error" }, 500);
 });
 
+// An unknown `/api/*` route answers in the same `{ error }` shape as every other API error.
+baseApp.notFound((c) => c.json({ error: "Not found" }, 404));
+
 // API responses are per-player JSON: never cached, never sniffed into another type. (The static client's headers,
 // including its Content-Security-Policy, are in apps/client/public/_headers. WebSocket upgrades are left alone.)
 baseApp.use("/api/*", async (c, next) => {
@@ -163,7 +168,8 @@ const app = baseApp
       return c.json({ error: "Invalid JSON body" }, 400);
     }
 
-    if (!body.idToken || typeof body.idToken !== "string" || body.idToken.length > 8192) {
+    // `body` is `null` for a JSON `null` body, so the lookup must tolerate it (a 400, not a 500).
+    if (!body?.idToken || typeof body.idToken !== "string" || body.idToken.length > 8192) {
       return c.json({ error: "Missing or invalid Google idToken" }, 400);
     }
 

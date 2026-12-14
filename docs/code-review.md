@@ -59,7 +59,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 7   | Room connections                                 | 1,032 | Done        | (this commit) |
 | 8   | The `GameRoom` Durable Object                    | 1,639 | Done        | (this commit) |
 | 9   | Lobby, regions and match settings                | 1,001 | Done        | (this commit) |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Not started |               |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done        | (this commit) |
 | 11  | Client connection and session                    | 1,993 | Not started |               |
 | 12  | Client shell and screens outside a match         | 2,200 | Not started |               |
 | 13  | Client match and duel screens                    | 1,776 | Not started |               |
@@ -329,7 +329,7 @@ The Worker's whole HTTP edge, in two parts: the routes, body limits, response he
 - `apps/server/drizzle.d1.config.ts`
 - `apps/server/drizzle-d1/**` (the migration, its snapshot and journal)
 - `apps/server/src/__tests__/auth-google.test.ts`
-- `apps/server/src/__tests__/game-core.test.ts`
+- `apps/server/src/__tests__/player-identity.test.ts`
 - `apps/server/src/__tests__/user-provisioning.test.ts`
 - `apps/server/src/__tests__/config.test.ts`
 

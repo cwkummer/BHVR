@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
-import { checkUsername, usernameKey } from "shared/username";
+import { checkUsername, USERNAME_MAX_LENGTH, usernameKey } from "shared/username";
 import { type UserProfile, users } from "../db/d1-schema";
 import {
   candidateUsername,
@@ -20,7 +20,6 @@ import {
   randomHexSuffix,
   renameUser,
   toPublicProfile,
-  USERNAME_MAX_LENGTH,
   type UserStore,
 } from "../user-provisioning";
 

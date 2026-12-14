@@ -14,8 +14,6 @@ import { cutUsername, USERNAME_MAX_LENGTH, usernameKey } from "shared/username";
 import { d1Query } from "./cf-async";
 import { type UserProfile, users } from "./db/d1-schema";
 
-export { USERNAME_MAX_LENGTH };
-
 /** Random suffix length: 8 hex characters (32 bits). */
 const SUFFIX_HEX_LENGTH = 8;
 /** `-` plus the hex suffix. */

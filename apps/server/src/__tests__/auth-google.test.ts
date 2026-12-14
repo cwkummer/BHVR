@@ -8,6 +8,7 @@ import {
   GoogleKeysUnavailableError,
   mintSessionToken,
   mintWsTicket,
+  parseCacheMaxAgeMs,
   resetGoogleKeyCache,
   verifyGoogleIdTokenWithJwks,
   verifySessionToken,
@@ -153,6 +154,14 @@ describe("Google ID token verification", () => {
     await verifyGoogleIdTokenWithJwks(await idToken(), CLIENT_ID);
     await verifyGoogleIdTokenWithJwks(await idToken(), CLIENT_ID);
     expect(jwksFetches).toBe(before);
+  });
+});
+
+describe("Google key cache lifetime", () => {
+  test("clamps Cache-Control max-age within safe bounds", () => {
+    expect(parseCacheMaxAgeMs("public, max-age=1800")).toBe(1_800_000);
+    expect(parseCacheMaxAgeMs("public, max-age=10")).toBe(300_000);
+    expect(parseCacheMaxAgeMs("public, max-age=999999")).toBe(21_600_000);
   });
 });
 

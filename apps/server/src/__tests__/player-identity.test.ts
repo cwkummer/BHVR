@@ -1,33 +1,9 @@
 /**
- * Unit tests covering JWT scope isolation between session tokens and WebSocket tickets, and JWKS cache TTL clamping.
+ * Unit tests for the player-identity helpers: the forwarded player id, bot accounts and the stats a player chooses.
  */
 
 import { describe, expect, test } from "bun:test";
-import { mintSessionToken, mintWsTicket, parseCacheMaxAgeMs, verifySessionToken, verifyWsTicket } from "../auth";
 import { isBotEmail, parseChosenStats, parsePlayerIdHeader } from "../player-identity";
-
-describe("JWT scope isolation and JWKS cache parsing", () => {
-  const secret = "unit-test-secret-key-12345";
-
-  test("prevents ws tickets from authenticating session endpoints and binds tickets to roomId", async () => {
-    const sessionJwt = await mintSessionToken(secret, "user-1", "Hero");
-    const wsTicket = await mintWsTicket(secret, "user-1", "na-overworld-1");
-
-    // Session token passes session verification; wsTicket must be rejected as a session Bearer token.
-    expect(await verifySessionToken(`Bearer ${sessionJwt}`, secret)).toBe("user-1");
-    expect(await verifySessionToken(`Bearer ${wsTicket}`, secret)).toBeNull();
-
-    // WebSocket ticket is valid only for the bound regional room ID.
-    expect(await verifyWsTicket(wsTicket, secret, "na-overworld-1")).toBe("user-1");
-    expect(await verifyWsTicket(wsTicket, secret, "na-overworld-2")).toBeNull();
-  });
-
-  test("clamps Cache-Control max-age within safe bounds", () => {
-    expect(parseCacheMaxAgeMs("public, max-age=1800")).toBe(1_800_000);
-    expect(parseCacheMaxAgeMs("public, max-age=10")).toBe(300_000);
-    expect(parseCacheMaxAgeMs("public, max-age=999999")).toBe(21_600_000);
-  });
-});
 
 describe("player id header validation", () => {
   test("accepts a normal id", () => {
