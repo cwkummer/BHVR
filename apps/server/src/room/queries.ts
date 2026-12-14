@@ -19,8 +19,9 @@ const ROSTER_COLUMNS =
 export const ROSTER_SQL = {
   allRows: `SELECT ${ROSTER_COLUMNS} FROM roster`,
   playerRow: `SELECT ${ROSTER_COLUMNS} FROM roster WHERE player_id = ?`,
-  nextRoundEnd: "SELECT MIN(round_ends_at) AS next FROM battles WHERE status = 'ACTIVE'",
-  dueBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND round_ends_at <= ?",
+  nextRoundEnd: "SELECT MIN(round_ends_at) AS next FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL",
+  dueBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL AND round_ends_at <= ?",
+  pausedBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NOT NULL",
 } as const;
 
 /** The room's writes and the duel reads, as plain SQL too (see the top of the file). */
@@ -41,7 +42,8 @@ export const WRITE_SQL = {
   setUses: "UPDATE battles SET hp1_half = ?, hp2_half = ?, uses_json = ? WHERE id = ?",
   deleteBattle: "DELETE FROM battles WHERE id = ?",
   battleById: "SELECT * FROM battles WHERE id = ?",
-  battleForAction: "SELECT id, status, round, round_ends_at, player1_id FROM battles WHERE id = ?",
+  battleForAction: "SELECT id, status, round, round_ends_at, player1_id, paused_at FROM battles WHERE id = ?",
+  setPaused: "UPDATE battles SET paused_at = ?, round_started_at = ?, round_ends_at = ? WHERE id = ?",
 } as const;
 
 /** A roster row as the query builder returns it (camel-case names, a boolean for `has_connected`). */
@@ -280,6 +282,7 @@ const toBattle = (r: Row): BattleRow => ({
   status: r.status as BattleRow["status"],
   usesJson: r.uses_json as string,
   arriverId: r.arriver_id as string | null,
+  pausedAt: r.paused_at as number | null,
 });
 
 /** A duel by id. */
@@ -298,6 +301,23 @@ export const battleForAction = (sql: SqlStorage, battleId: string) => {
         round: r.round as number,
         roundEndsAt: r.round_ends_at as number,
         player1Id: r.player1_id as string,
+        pausedAt: r.paused_at as number | null,
       }
     : undefined;
 };
+
+/** The duels that are paused. */
+export const pausedBattleIds = (sql: SqlStorage): string[] =>
+  sql
+    .exec(ROSTER_SQL.pausedBattleIds)
+    .toArray()
+    .map((r) => r.id as string);
+
+/** Pauses a duel (`pausedAt` set) or resumes it (null, with the round's times moved later by the pause). */
+export const setPaused = (
+  sql: SqlStorage,
+  battleId: string,
+  pausedAt: number | null,
+  roundStartedAt: number,
+  roundEndsAt: number,
+) => run(sql, WRITE_SQL.setPaused, pausedAt, roundStartedAt, roundEndsAt, battleId);

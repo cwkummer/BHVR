@@ -14,6 +14,7 @@ import {
   roundTimeLeft,
   smoothRtt,
   withItemUsed,
+  withPauseChanged,
   withRoundResolved,
 } from "shared/duel-playback";
 import type { BattleState, DuelFighter, DuelRound } from "shared/protocol";
@@ -542,6 +543,36 @@ describe("duel playback helpers", () => {
     expect(smoothRtt(80, 80)).toBeCloseTo(80);
     expect(smoothRtt(100, 200)).toBeCloseTo(130); // 0.7 × 100 + 0.3 × 200
     expect(smoothRtt(100, 0)).toBeLessThan(100);
+  });
+});
+
+describe("a pause or resume (withPauseChanged)", () => {
+  const battle = { id: "b1", round: 2, roundStartedAt: 1_000, roundEndsAt: 3_750 } as unknown as BattleState;
+  const paused = {
+    type: "DUEL_PAUSE_CHANGED",
+    battleId: "b1",
+    serverNow: 2_000,
+    pausedAt: 2_000,
+    roundStartedAt: 1_000,
+    roundEndsAt: 3_750,
+  } as const;
+
+  test("a pause marks the duel, and a resume clears it with the round's new times", () => {
+    const stopped = withPauseChanged(battle, paused);
+    expect(stopped).toMatchObject({ pausedAt: 2_000, roundStartedAt: 1_000, roundEndsAt: 3_750 });
+    const running = withPauseChanged(stopped, {
+      ...paused,
+      serverNow: 5_000,
+      pausedAt: null,
+      roundStartedAt: 4_000,
+      roundEndsAt: 6_750,
+    });
+    expect(running).toMatchObject({ pausedAt: null, roundStartedAt: 4_000, roundEndsAt: 6_750 });
+  });
+
+  test("a message for another duel, or with no duel, changes nothing", () => {
+    expect(withPauseChanged(battle, { ...paused, battleId: "other" })).toBe(battle);
+    expect(withPauseChanged(null, paused)).toBeNull();
   });
 });
 

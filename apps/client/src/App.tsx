@@ -416,6 +416,8 @@ function Screens() {
     dismissBattleResult,
     sendDuelAction,
     sendUseItem,
+    canPauseDuels,
+    sendDuelPause,
     duelOver,
     dismissDuelOver,
     sendTravel,
@@ -571,6 +573,7 @@ function Screens() {
           onAction={sendDuelAction}
           inventory={self?.inventory ?? {}}
           onUseItem={sendUseItem}
+          onPause={canPauseDuels ? sendDuelPause : undefined}
           endsAt={matchInfo?.endsAt}
           over={duelOver}
           onExit={dismissDuelOver}

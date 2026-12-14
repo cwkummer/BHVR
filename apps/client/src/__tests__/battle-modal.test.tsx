@@ -40,7 +40,13 @@ const battle = (over: Partial<BattleState> = {}, now = Date.now()): BattleState 
 
 const render = (
   b: BattleState,
-  opts: { offset?: number; latency?: number; inventory?: Inventory; onUseItem?: (kind: ConsumableKind) => void } = {},
+  opts: {
+    offset?: number;
+    latency?: number;
+    inventory?: Inventory;
+    onUseItem?: (kind: ConsumableKind) => void;
+    onPause?: (paused: boolean) => void;
+  } = {},
 ) =>
   renderToStaticMarkup(
     <BattleModal
@@ -52,6 +58,7 @@ const render = (
       onAction={() => {}}
       inventory={opts.inventory ?? {}}
       onUseItem={opts.onUseItem ?? (() => {})}
+      onPause={opts.onPause}
     />,
   );
 
@@ -396,5 +403,33 @@ describe("BattleModal", () => {
       expect(html).toContain("R2: Bob used Chicken");
       expect(html).not.toContain("Choose Attack or Flee...");
     });
+  });
+});
+
+describe("pausing (dev only)", () => {
+  const pauseButton = (html: string) => html.match(/<button[^>]*data-testid="pause-button"[^>]*>[^<]*/)?.[0] ?? "";
+
+  test("there is no Pause button unless the room allows this player to pause", () => {
+    expect(pauseButton(render(battle()))).toBe("");
+  });
+
+  test("a running duel offers Pause", () => {
+    const button = pauseButton(render(battle(), { onPause: () => {} }));
+    expect(button).toContain("Pause");
+    expect(button).toContain('aria-pressed="false"');
+  });
+
+  test("a paused duel offers Resume, locks every choice and holds the round bar where it stopped", () => {
+    const now = Date.now();
+    // Paused 1s into a 2.75s round, which is long ago by the client's clock: the bar must not have moved on.
+    const html = render(battle({ roundStartedAt: now - 60_000, roundEndsAt: now - 57_250, pausedAt: now - 59_000 }), {
+      onPause: () => {},
+      inventory: { heal_minor: 2 },
+    });
+    expect(pauseButton(html)).toContain("Resume");
+    expect(disabledActionButtons(html)).toBe(2);
+    expect(isDisabled(itemButton(html, "Minor heal"))).toBe(true);
+    expect(html).toContain("The duel is paused");
+    expect(html).toMatch(/data-testid="round-timer"[^>]*aria-valuenow="64"/); // 1.75s of 2.75s is left
   });
 });

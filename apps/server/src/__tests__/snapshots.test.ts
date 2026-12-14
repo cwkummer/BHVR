@@ -87,6 +87,12 @@ describe("toBattleState", () => {
     });
   });
 
+  test("a paused duel says when it was paused, and a running one says nothing", () => {
+    expect(toBattleState({ ...row, pausedAt: 2000 }, "p1").pausedAt).toBe(2000);
+    expect(toBattleState({ ...row, pausedAt: null }, "p1")).not.toHaveProperty("pausedAt");
+    expect(toBattleState(row, "p1")).not.toHaveProperty("pausedAt");
+  });
+
   test("each player sees only their own choice", () => {
     expect(toBattleState(row, "p1").myAction).toBe("ATTACK");
     expect(toBattleState(row, "p2").myAction).toBe("FLEE");

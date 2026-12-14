@@ -19,6 +19,9 @@
   "observability": {
     "enabled": true
   },
+  // Dev only: real players get a Pause button on the duel screen (see `DUEL_PAUSE_ENABLED` in docs/decisions.md). Environments do
+  // not inherit `vars`, so the prod environment below has none: the setting is off there, and `config.test.ts` checks it stays so.
+  "vars": { "DUEL_PAUSE_ENABLED": "1" },
   // Serve the built SPA static assets from apps/client/dist while routing /ws/* and /api/* to the Worker.
   "assets": {
     "directory": "../client/dist",

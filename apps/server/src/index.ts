@@ -32,7 +32,7 @@ import { clientIpKey, isWithinRateLimit, RATE_LIMIT_RETRY_AFTER_SEC, RATE_LIMITE
 import type { Lobby } from "./lobby";
 import type { MatchConfigEnv } from "./match-config";
 import { d1DrizzleOptions, type StatsEnv } from "./match-stats";
-import { type PlayerDuelStats, parseChosenStats } from "./player-identity";
+import { CAN_PAUSE_HEADER, isBotEmail, type PlayerDuelStats, parseChosenStats } from "./player-identity";
 import { locationHintFor, resolveContinent } from "./regions";
 import { d1UserStore, findOrCreateUser, type GoogleUser, renameUser, toPublicProfile } from "./user-provisioning";
 
@@ -58,6 +58,8 @@ export type Env = MatchConfigEnv &
     DUEL_ACTION_GRACE_MS?: string;
     /** The id of the build this Worker was deployed from (`scripts/build-id.sh`, set by `deploy:dev` and `deploy:prod`); unset locally. */
     BUILD_ID?: string;
+    /** "1" lets real players pause their duels (see `duelPauseHeader`); set only in the dev deployment, never in prod. */
+    DUEL_PAUSE_ENABLED?: string;
   };
 
 /** The room (Durable Object) for match `matchId`, placed near the match's region. */
@@ -373,6 +375,14 @@ const app = baseApp
     // `set` replaces any client-supplied value, and only the verified user id is forwarded. The room reads
     // everything else about the player (name, stats, building) from its own roster, and turns away anyone not on it.
     headers.set("X-Player-Id", userId);
+    // Same for the permission to pause duels: never taken from the client, only set here when the deployment allows it
+    // and the account is a real one.
+    headers.delete(CAN_PAUSE_HEADER);
+    if (c.env.DUEL_PAUSE_ENABLED === "1") {
+      const d1 = drizzle(c.env.DB, d1DrizzleOptions(c.env));
+      const [account] = await d1Query(d1.select({ email: users.email }).from(users).where(eq(users.id, userId)));
+      if (account && !isBotEmail(account.email)) headers.set(CAN_PAUSE_HEADER, "1");
+    }
 
     return stub.fetch(new Request(c.req.url, { headers }));
   });

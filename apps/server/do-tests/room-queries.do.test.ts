@@ -22,10 +22,12 @@ import {
   nextArrival,
   nextRound,
   nextRoundEnd,
+  pausedBattleIds,
   playerRow,
   ROSTER_SQL,
   setAction,
   setBattle,
+  setPaused,
   startTrip,
   travellers,
 } from "../src/room/queries";
@@ -150,6 +152,16 @@ test("the hand-written queries return exactly what the query builder's rows say"
     expect(dueBattleIds(sql, 399)).toEqual([]);
     expect(dueBattleIds(sql, 400)).toEqual(["soon"]);
     expect(dueBattleIds(sql, 1_000).sort()).toEqual(["late", "soon"]);
+
+    // A paused duel has no deadline: the alarm and the due list leave it alone until it is resumed.
+    sql.exec("UPDATE battles SET paused_at = 250 WHERE id = 'soon'");
+    expect(nextRoundEnd(sql)).toBe(900);
+    expect(dueBattleIds(sql, 1_000)).toEqual(["late"]);
+    expect(pausedBattleIds(sql)).toEqual(["soon"]);
+    setPaused(sql, "soon", null, 50, 450);
+    expect(pausedBattleIds(sql)).toEqual([]);
+    expect(nextRoundEnd(sql)).toBe(450);
+    expect(battleById(sql, "soon")).toMatchObject({ pausedAt: null, roundStartedAt: 50, roundEndsAt: 450 });
   });
 });
 
@@ -170,6 +182,7 @@ const battle = (id: string, over: Partial<BattleRow> = {}): BattleRow => ({
   status: "ACTIVE",
   usesJson: "[]",
   arriverId: null,
+  pausedAt: null,
   ...over,
 });
 
@@ -386,6 +399,7 @@ test("the hand-written duel reads return what the query builder's rows say", asy
       round: 2,
       roundEndsAt: 400,
       player1Id: "a",
+      pausedAt: null,
     });
     expect(battleForAction(sql, "missing")).toBeUndefined();
   });

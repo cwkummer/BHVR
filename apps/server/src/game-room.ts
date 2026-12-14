@@ -55,13 +55,13 @@ import {
 } from "shared/protocol";
 import migrations from "../drizzle-do/migrations/migrations";
 import { d1Run, storageDeleteAlarm, storageDeleteAll } from "./cf-async";
-import { battles, type MatchStateRow, matchState, type RosterRow, roster } from "./db/do-schema";
+import { type BattleRow, battles, type MatchStateRow, matchState, type RosterRow, roster } from "./db/do-schema";
 import type { DuelConfig } from "./duel/config";
 import { cryptoRandom, type RandomSource } from "./duel/random";
 import type { Env } from "./index";
 import { type MatchConfig, matchConfigFromEnv } from "./match-config";
 import { logD1, RoomStats, statsEnabled } from "./match-stats";
-import { parsePlayerIdHeader, type RosterPlayer } from "./player-identity";
+import { CAN_PAUSE_HEADER, parsePlayerIdHeader, type RosterPlayer } from "./player-identity";
 import { AlarmScheduler, earliestTime } from "./room/alarm-schedule";
 import {
   createDuelFighters,
@@ -109,11 +109,13 @@ import {
   nextArrival,
   nextRound,
   nextRoundEnd,
+  pausedBattleIds,
   playerRow,
   rosterSize,
   setAction,
   setBattle,
   setGear,
+  setPaused,
   setUses,
   startTrip,
   travellers,
@@ -299,12 +301,15 @@ export class GameRoom extends DurableObject<Env> {
     if (gone) return gone;
 
     const [client, server] = Object.values(new WebSocketPair());
-    this.hub.accept(server, playerId);
+    // Pausing is a dev-only tool: the Worker says a player may only when this deployment allows it, and the room checks
+    // the setting again so that a header could never turn it on by itself.
+    const canPauseDuels = this.env.DUEL_PAUSE_ENABLED === "1" && request.headers.get(CAN_PAUSE_HEADER) === "1";
+    this.hub.accept(server, playerId, canPauseDuels);
     this.hub.closeSuperseded(playerId, server);
     connect(this.sql, this.rosterCache, playerId);
     this.buckets.delete(playerId);
 
-    this.sendInitialSync(server, entry);
+    this.sendInitialSync(server, entry, canPauseDuels);
     // Start the periodic check for silent sockets now that someone is connected.
     await this.syncNextAlarm();
 
@@ -401,7 +406,7 @@ export class GameRoom extends DurableObject<Env> {
    * trips in progress (public), and the active duel with its full round log if they reconnect mid-duel, so their
    * client can pick it up at the right round. Players standing in buildings are not listed.
    */
-  private sendInitialSync(server: WebSocket, entry: RosterRow): void {
+  private sendInitialSync(server: WebSocket, entry: RosterRow, canPauseDuels: boolean): void {
     const rawBattle = entry.battleId ? (battleById(this.sql, entry.battleId) ?? null) : null;
 
     const syncMsg: ServerMessage = {
@@ -413,6 +418,7 @@ export class GameRoom extends DurableObject<Env> {
       battle: rawBattle ? toBattleState(rawBattle, entry.playerId) : null,
       match: this.matchInfo(this.getMatch()!),
       ...(this.env.BUILD_ID ? { buildId: this.env.BUILD_ID } : {}),
+      ...(canPauseDuels ? { canPauseDuels } : {}),
     };
     server.send(JSON.stringify(syncMsg));
   }
@@ -548,6 +554,8 @@ export class GameRoom extends DurableObject<Env> {
       this.recordDuelAction(entry, msg);
     } else if (msg.type === "USE_ITEM") {
       this.useItem(entry, msg);
+    } else if (msg.type === "DUEL_PAUSE") {
+      if (SocketHub.canPauseDuels(ws)) this.setDuelPaused(entry, msg, now);
     } else if (msg.type === "TRAVEL") {
       await this.requestTravel(entry, msg.to, now);
     }
@@ -745,7 +753,7 @@ export class GameRoom extends DurableObject<Env> {
   private useItem(p: RosterRow, msg: Extract<ClientMessage, { type: "USE_ITEM" }>): void {
     if (!p.battleId || msg.battleId !== p.battleId || !isConsumableKind(msg.kind)) return;
     const battle = battleById(this.sql, p.battleId);
-    if (battle?.status !== "ACTIVE") return;
+    if (battle?.status !== "ACTIVE" || battle.pausedAt !== null) return;
     if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig)) return;
     const uses = JSON.parse(battle.usesJson) as DuelItemUse[];
     if (uses.filter((u) => u.playerId === p.playerId).length >= ITEM_CONFIG.USES_PER_ROUND) return;
@@ -847,6 +855,7 @@ export class GameRoom extends DurableObject<Env> {
       action2: null,
       status: "ACTIVE" as const,
       usesJson: "[]",
+      pausedAt: null,
       // Whoever just arrived and was paired at once: they take the building's loot only if they win.
       arriverId: arrivingId === p1.id || arrivingId === p2.id ? arrivingId : null,
     };
@@ -869,10 +878,55 @@ export class GameRoom extends DurableObject<Env> {
     if (!p.battleId || msg.battleId !== p.battleId) return;
     if (!isDuelAction(msg.action)) return;
     const battle = battleForAction(this.sql, p.battleId);
-    if (battle?.status !== "ACTIVE") return;
+    if (battle?.status !== "ACTIVE" || battle.pausedAt !== null) return;
     // A choice made just before the timer ran out may arrive a moment after it: it still counts (see `ACTION_GRACE_MS`).
     if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig)) return;
     setAction(this.sql, battle.id, battle.player1Id === p.playerId, msg.action);
+  }
+
+  /**
+   * Pauses or resumes the player's duel (dev only; the caller has checked the socket's permission). A pause stops the
+   * round where it is: the alarm ignores the duel and no choice or item is accepted until it is resumed, which gives the
+   * round back the time it had left. A round whose time is already up cannot be paused (the alarm is about to resolve it).
+   */
+  private setDuelPaused(p: RosterRow, msg: Extract<ClientMessage, { type: "DUEL_PAUSE" }>, now: number): void {
+    if (!p.battleId || msg.battleId !== p.battleId || typeof msg.paused !== "boolean") return;
+    const battle = battleById(this.sql, p.battleId);
+    if (battle?.status !== "ACTIVE") return;
+    if (msg.paused === (battle.pausedAt !== null)) return;
+    if (msg.paused && now >= battle.roundEndsAt) return;
+    this.applyDuelPause(battle, msg.paused, now);
+    void this.syncNextAlarm();
+  }
+
+  /** Writes a pause or a resume and tells both fighters. A resume moves the round's times later by the time spent paused. */
+  private applyDuelPause(battle: BattleRow, paused: boolean, now: number): void {
+    const shift = paused || battle.pausedAt === null ? 0 : now - battle.pausedAt;
+    const roundStartedAt = battle.roundStartedAt + shift;
+    const roundEndsAt = battle.roundEndsAt + shift;
+    const pausedAt = paused ? now : null;
+    this.transact(() => setPaused(this.sql, battle.id, pausedAt, roundStartedAt, roundEndsAt));
+    this.hub.sendToPlayers([battle.player1Id, battle.player2Id], {
+      type: "DUEL_PAUSE_CHANGED",
+      battleId: battle.id,
+      serverNow: now,
+      pausedAt,
+      roundStartedAt,
+      roundEndsAt,
+    });
+  }
+
+  /**
+   * Resumes every paused duel once the match's time limit has passed. A match waits for its running duels before it ends, so
+   * a paused one would hold it open for good.
+   */
+  private resumePausedDuelsIfTimeUp(now: number): void {
+    const match = this.getMatch();
+    if (match?.status !== "ACTIVE" || now < match.endsAt) return;
+    for (const id of pausedBattleIds(this.sql)) {
+      const battle = battleById(this.sql, id);
+      if (battle?.pausedAt != null) this.applyDuelPause(battle, false, now);
+    }
   }
 
   /**
@@ -1176,6 +1230,7 @@ export class GameRoom extends DurableObject<Env> {
       this.lastLivenessCheck = now;
       this.dropSilentSockets(now);
     }
+    this.resumePausedDuelsIfTimeUp(now);
     const dueBattles = dueBattleIds(this.sql, now - this.duelConfig.ACTION_GRACE_MS);
 
     await Promise.allSettled(dueBattles.map((id) => this.battleQueue.run(id, () => this.advanceDuelLocked(id))));

@@ -28,6 +28,7 @@ export type BattleSource = {
   action2: string | null;
   status: BattleStatus;
   usesJson: string;
+  pausedAt?: number | null;
 };
 
 /**
@@ -53,6 +54,7 @@ export function toBattleState(row: BattleSource, forPlayerId: string): BattleSta
     status: row.status,
     myAction: isDuelAction(mine) ? mine : null,
     uses: JSON.parse(row.usesJson) as DuelItemUse[],
+    ...(row.pausedAt != null ? { pausedAt: row.pausedAt } : {}),
   };
 }
 

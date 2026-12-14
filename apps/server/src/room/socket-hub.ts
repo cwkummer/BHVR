@@ -42,11 +42,19 @@ export class SocketHub {
     return this.byPlayer.get(playerId) ?? [];
   }
 
-  /** Accepts `server` as a hibernatable socket tagged and attributed to `playerId`. */
-  accept(server: WebSocket, playerId: string): void {
+  /**
+   * Accepts `server` as a hibernatable socket tagged and attributed to `playerId`. `canPauseDuels` is kept in the attachment
+   * (see `canPauseDuels` below); it is written only when true, so other sockets' attachments are as they always were.
+   */
+  accept(server: WebSocket, playerId: string, canPauseDuels = false): void {
     this.ctx.acceptWebSocket(server, [playerId]);
-    server.serializeAttachment({ playerId, connectedAt: Date.now() });
+    server.serializeAttachment({ playerId, connectedAt: Date.now(), ...(canPauseDuels ? { canPauseDuels } : {}) });
     this.invalidate();
+  }
+
+  /** Whether the socket was accepted with permission to pause duels (dev only, real players only). */
+  static canPauseDuels(ws: WebSocket): boolean {
+    return (ws.deserializeAttachment() as { canPauseDuels?: boolean } | null)?.canPauseDuels === true;
   }
 
   /** Open sockets with the player each belongs to and when each was last heard from (its latest ping, or its connection). */

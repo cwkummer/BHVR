@@ -14,6 +14,17 @@ export type RosterPlayer = PlayerDuelStats & { id: string; username: string };
 
 const MAX_ID_LENGTH = 64;
 
+/** The header the Worker sets (and the room reads) to say that the player may pause duels; see `DUEL_PAUSE_ENABLED`. */
+export const CAN_PAUSE_HEADER = "X-Can-Pause-Duels";
+
+/**
+ * Whether an account's email is a bot's: the test and load-test bots are seeded with `@example.test` addresses (a domain
+ * that cannot belong to a real person), while a real player signs in with Google and has their own address.
+ */
+export function isBotEmail(email: string): boolean {
+  return email.trim().toLowerCase().endsWith("@example.test");
+}
+
 const isIntInRange = (v: unknown, min: number, max: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 

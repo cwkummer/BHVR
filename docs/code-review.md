@@ -548,6 +548,7 @@ The tests that drive a real local Worker end to end.
 - `apps/server/integration/api-and-protocol.integration.test.ts`
 - `apps/server/integration/battle-fleeing.integration.test.ts`
 - `apps/server/integration/battle-rematch.integration.test.ts`
+- `apps/server/integration/battle-pause.integration.test.ts`
 - `apps/server/integration/battle-rounds.integration.test.ts`
 - `apps/server/integration/bots-match.integration.test.ts`
 - `apps/server/integration/build-version.integration.test.ts`

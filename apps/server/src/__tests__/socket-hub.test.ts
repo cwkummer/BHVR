@@ -6,7 +6,7 @@ const OPEN = 1;
 type FakeSocket = {
   readyState: number;
   sent: string[];
-  attachment: { playerId?: string; connectedAt?: number } | null;
+  attachment: { playerId?: string; connectedAt?: number; canPauseDuels?: boolean } | null;
   reads: number;
   send(msg: string): void;
   close(): void;
@@ -79,6 +79,17 @@ describe("SocketHub", () => {
     hub.broadcast(msg, b as unknown as WebSocket);
     expect([a.sent.length, b.sent.length, b2.sent.length]).toEqual([1, 1, 2]);
     expect(hub.sent).toBe(4);
+  });
+
+  test("a socket accepted with permission to pause duels says so, and one accepted without says no", () => {
+    const { hub } = room([]);
+    const allowed = socket(undefined);
+    const plain = socket(undefined);
+    hub.accept(allowed as unknown as WebSocket, "a", true);
+    hub.accept(plain as unknown as WebSocket, "b");
+    expect(SocketHub.canPauseDuels(allowed as unknown as WebSocket)).toBe(true);
+    expect(SocketHub.canPauseDuels(plain as unknown as WebSocket)).toBe(false);
+    expect(plain.attachment).toEqual({ playerId: "b", connectedAt: expect.any(Number) }); // no new field for most sockets
   });
 
   test("a socket that joins is found after invalidate and accept, and one that left stops getting messages", () => {

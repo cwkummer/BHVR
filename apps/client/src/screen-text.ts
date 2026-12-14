@@ -49,8 +49,11 @@ export function duelHintText(state: {
   locked: boolean;
   myAction: "ATTACK" | "FLEE" | null;
   secondsLeft: number;
+  /** Dev only: the duel is paused. */
+  paused?: boolean;
 }): string {
   if (state.over) return "The duel is over. Exit when you are ready.";
+  if (state.paused) return "The duel is paused. The round continues from here when it is resumed.";
   if (state.usedItem === "chicken") return "You will flee at the end of this round and nothing can hit you.";
   if (state.usedItem === "haste") return "You will strike first this round.";
   if (state.locked) return `Locked in: you will ${state.myAction === "FLEE" ? "flee" : "attack"} this round.`;

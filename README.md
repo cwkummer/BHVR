@@ -147,6 +147,10 @@ The room is the authoritative game server for one match. It is created by the lo
     maximum; refused at full health). **Haste** makes its user attack first that round (if both use it, the coin
     decides). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
     (`ITEM_USED`).
+  - **Pause (dev deployment only).** A real player (not a bot) may pause and resume their duel with `DUEL_PAUSE`; the
+    round's clock stops for both fighters and no choice is accepted until it is resumed (`DUEL_PAUSE_CHANGED`). The
+    setting is `DUEL_PAUSE_ENABLED` in the dev `vars`; prod does not have it. A paused duel is resumed when the match's
+    time limit passes.
   - **Looting.** One weapon, one armor and two consumables are drawn at random from what the loser held. The winner of
     the duel takes the drawn items they can carry, and the drawn items they cannot carry are left in the building. The
     loser's other items are lost. A player who forfeits is treated the same way, with no winner: what is drawn from

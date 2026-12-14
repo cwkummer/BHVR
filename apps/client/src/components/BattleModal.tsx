@@ -18,6 +18,10 @@
  * once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee this
  * round without being hit. One may be used per round. Both fighters see what was used. Neither fighter sees the other's
  * gear, and an attack shows only its damage: the dice and totals stay on the server.
+ *
+ * Dev only: when the room lets this player pause (`onPause` is set; see `DUEL_PAUSE_ENABLED`), a Pause button sits by the
+ * round number. A paused duel (`battle.pausedAt`) holds the round's clock where it stopped and locks every choice for both
+ * fighters, until either of them (a real player) resumes it.
  */
 import { useEffect, useRef, useState } from "react";
 import { DUEL_CONFIG } from "shared/duel-config";
@@ -40,6 +44,8 @@ type Props = {
   /** The consumables the player carries. */
   inventory: Inventory;
   onUseItem: (kind: ConsumableKind) => void;
+  /** Dev only: pauses or resumes the duel. Absent when this player may not (production, or a bot). */
+  onPause?: (paused: boolean) => void;
   /** When the match ends (the server's clock), for the match timer shown over the duel. */
   endsAt?: number;
   /** Set when the player has just defeated the other fighter: the screen shows the result and waits for `onExit`. */
@@ -57,6 +63,7 @@ export function BattleModal({
   onAction,
   inventory,
   onUseItem,
+  onPause,
   endsAt,
   over = null,
   onExit,
@@ -64,7 +71,10 @@ export function BattleModal({
   const { fighters, rounds, round, roundStartedAt, roundEndsAt } = battle;
   // The bar runs to the last moment a choice can still count; the clock is the server's, as seen one trip late.
   const barEnd = effectiveRoundEnd(roundEndsAt, latencyMs, DUEL_CONFIG.ACTION_GRACE_MS);
-  const timeLeft = () => roundTimeLeft(roundStartedAt, barEnd, Date.now() + clockOffsetMs + latencyMs);
+  const pausedAt = battle.pausedAt ?? null;
+  // While paused the clock stands at the moment of the pause (on the server's clock).
+  const serverClock = () => pausedAt ?? Date.now() + clockOffsetMs + latencyMs;
+  const timeLeft = () => roundTimeLeft(roundStartedAt, barEnd, serverClock());
   const [left, setLeft] = useState(timeLeft);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -72,12 +82,12 @@ export function BattleModal({
   useEffect(() => {
     let frame = 0;
     const tick = () => {
-      setLeft(roundTimeLeft(roundStartedAt, barEnd, Date.now() + clockOffsetMs + latencyMs));
+      setLeft(roundTimeLeft(roundStartedAt, barEnd, pausedAt ?? Date.now() + clockOffsetMs + latencyMs));
       frame = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [roundStartedAt, barEnd, clockOffsetMs, latencyMs]);
+  }, [roundStartedAt, barEnd, clockOffsetMs, latencyMs, pausedAt]);
 
   const hp = hpNow(fighters, rounds, battle.uses);
   const nameOf = (id: string) => fighters.find((f) => f.id === id)?.username ?? "?";
@@ -88,7 +98,8 @@ export function BattleModal({
   const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
   const secondsLeft = Math.max(0, Math.ceil((left * (barEnd - roundStartedAt)) / 1000));
   // Out of time: a choice made now would arrive too late, so the buttons lock until the next round.
-  const locked = left <= 0 || over !== null;
+  const paused = pausedAt !== null;
+  const locked = left <= 0 || over !== null || paused;
   const me = fighters.find((f) => f.id === myId);
   const myHpHalf = Math.max(0, hp[myId] ?? 0);
 
@@ -164,9 +175,22 @@ export function BattleModal({
           <h2 id="battle-title" className="text-2xl sm:text-3xl font-bold text-amber-400">
             Duel in building {where}
           </h2>
-          <span className="px-3 py-1 rounded text-base font-mono font-bold border bg-slate-800 text-amber-300 border-amber-400/40">
-            Round {round}
-          </span>
+          <div className="flex items-center gap-2">
+            {onPause && !over && (
+              <button
+                type="button"
+                data-testid="pause-button"
+                onClick={() => onPause(!paused)}
+                aria-pressed={paused}
+                className="px-3 py-1 rounded text-base font-bold border border-slate-500 bg-slate-800 text-slate-100 hover:bg-slate-700 cursor-pointer"
+              >
+                {paused ? "Resume" : "Pause"}
+              </button>
+            )}
+            <span className="px-3 py-1 rounded text-base font-mono font-bold border bg-slate-800 text-amber-300 border-amber-400/40">
+              Round {round}
+            </span>
+          </div>
         </div>
 
         {/* The round timer: full at the start of the round, gone when it ends. */}
@@ -259,6 +283,7 @@ export function BattleModal({
                 locked,
                 myAction: battle.myAction,
                 secondsLeft,
+                paused,
               })}
             </p>
 

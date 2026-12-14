@@ -48,6 +48,8 @@ Read by `duelConfigFromEnv` in `apps/server/src/room/duels.ts`. Each is checked 
 | `DUEL_ROUND_MS`        | 2750    | 50 to 60000 | The length of a duel round.                                                               |
 | `DUEL_ACTION_GRACE_MS` | 250     | 0 to 5000   | How long after the round's end a late choice still counts. 0 means late choices never do. |
 
+`DUEL_PAUSE_ENABLED` is not a timing: `1` lets real players pause their duels (a Pause button on the duel screen). It is set in the top-level `vars` of `wrangler.jsonc`, so it is on in dev and absent in prod (environments do not inherit `vars`). Anything but `1` leaves it off. Accounts with an `@example.test` email (the test and load-test bots) can never pause. See `docs/decisions.md`.
+
 The other duel numbers (stat arrays, damage, hit points) are in `shared/duel-config.ts` and are not configurable per deployment.
 
 ## Items (`shared/item-config.ts`)

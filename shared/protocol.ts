@@ -108,6 +108,12 @@ export type BattleState = {
    * each use carries its user's hit points after it; `hpNow` in `duel-playback.ts` puts the two together.
    */
   uses: DuelItemUse[];
+  /**
+   * Dev only (see `DUEL_PAUSE_ENABLED`): when a player paused the duel, on the server's clock; absent or null while it runs.
+   * While it is set the round does not run down, and no choice or item is accepted. `roundStartedAt` and `roundEndsAt`
+   * are the round as it was when paused: resuming moves both later by the time spent paused.
+   */
+  pausedAt?: number | null;
 };
 
 /** How a duel ended: someone was defeated, or someone fled. */
@@ -167,7 +173,9 @@ export type ClientMessage =
   // The player's choice for the current round of their duel; the last choice before the round ends counts.
   | { type: "DUEL_ACTION"; battleId: string; round: number; action: DuelAction }
   // Use one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. One per round.
-  | { type: "USE_ITEM"; battleId: string; round: number; kind: ConsumableKind };
+  | { type: "USE_ITEM"; battleId: string; round: number; kind: ConsumableKind }
+  // Dev only, and only from a real player (never a bot): pause the player's duel, or resume it. See `DUEL_PAUSE_ENABLED`.
+  | { type: "DUEL_PAUSE"; battleId: string; paused: boolean };
 
 /**
  * Messages broadcast or unicast by `GameRoom` to connected clients.
@@ -184,6 +192,8 @@ export type ServerMessage =
       match: MatchInfo;
       /** The id of the build the server runs; a client built from another one asks its player to reload. Absent when unknown (local runs). */
       buildId?: string;
+      /** Whether this player may pause their duels (the room runs with `DUEL_PAUSE_ENABLED` and the player is a real one). Absent means no. */
+      canPauseDuels?: boolean;
     }
   | { type: "MATCH_UPDATE"; playersAlive: number }
   // This player lost a duel and is out; the room then closes their socket (`CLOSE_ELIMINATED`). There is no
@@ -202,6 +212,16 @@ export type ServerMessage =
   | { type: "BATTLE_STARTED"; serverNow: number; battle: BattleState }
   // A fighter used a consumable; sent at once to both fighters (a heal has already changed the hit points).
   | { type: "ITEM_USED"; battleId: string; round: number; use: DuelItemUse }
+  // A duel was paused (`pausedAt` is when) or resumed (`pausedAt` is null, and the round's times have moved later by the time
+  // spent paused). Sent to both fighters. Dev only.
+  | {
+      type: "DUEL_PAUSE_CHANGED";
+      battleId: string;
+      serverNow: number;
+      pausedAt: number | null;
+      roundStartedAt: number;
+      roundEndsAt: number;
+    }
   // The receiving player picked up items on arriving in a building. Private to them. (What a duel's winner takes is in
   // `BATTLE_ENDED.loot`, so the duel screen can show it with the result.)
   | { type: "ITEMS_GAINED"; source: "building"; items: GainedItem[] }

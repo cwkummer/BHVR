@@ -13,7 +13,7 @@
  *    thing known about other players), the active `battle` and the latest kill announcements.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { smoothRtt, withItemUsed, withRoundResolved } from "shared/duel-playback";
+import { smoothRtt, withItemUsed, withPauseChanged, withRoundResolved } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
@@ -100,6 +100,8 @@ export function useGameRoom(
   const [found, setFound] = useState<GainedItem[] | null>(null);
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [battleResult, setBattleResult] = useState<BattleResult | null>(null);
+  // Whether the room lets this player pause duels (dev only); decided when the socket connects.
+  const [canPauseDuels, setCanPauseDuels] = useState(false);
   const [duelOver, setDuelOver] = useState<DuelOver | null>(null);
   const duelOverRef = useRef<DuelOver | null>(null);
   duelOverRef.current = duelOver;
@@ -236,6 +238,7 @@ export function useGameRoom(
             setSelf(msg.self);
             setTrips(Object.fromEntries(msg.trips.map((t) => [t.playerId, t])));
             setBattle(msg.battle);
+            setCanPauseDuels(msg.canPauseDuels === true);
             setMatchInfo(msg.match);
             setSynced(true);
             break;
@@ -265,6 +268,11 @@ export function useGameRoom(
 
           case "ITEM_USED":
             setBattle((prev) => withItemUsed(prev, msg));
+            break;
+
+          case "DUEL_PAUSE_CHANGED":
+            setClockOffsetMs(msg.serverNow - Date.now());
+            setBattle((prev) => withPauseChanged(prev, msg));
             break;
 
           case "ITEMS_GAINED":
@@ -431,6 +439,16 @@ export function useGameRoom(
     [sendMessage],
   );
 
+  /** Pauses (or resumes) the player's duel. Only a room that allows it (dev) and a real player get an answer: `DUEL_PAUSE_CHANGED`. */
+  const sendDuelPause = useCallback(
+    (paused: boolean) => {
+      const b = battleRef.current;
+      if (!b) return;
+      sendMessage({ type: "DUEL_PAUSE", battleId: b.id, paused });
+    },
+    [sendMessage],
+  );
+
   /** Asks the room to start a trip to building `to`. The room decides whether it is allowed. */
   const sendTravel = useCallback((to: number) => sendMessage({ type: "TRAVEL", to }), [sendMessage]);
 
@@ -456,6 +474,8 @@ export function useGameRoom(
     dismissBattleResult,
     sendDuelAction,
     sendUseItem,
+    canPauseDuels,
+    sendDuelPause,
     sendTravel,
     reconnectNow,
   };

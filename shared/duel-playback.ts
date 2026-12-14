@@ -64,6 +64,16 @@ export function withItemUsed(
     : battle;
 }
 
+/** The duel after `DUEL_PAUSE_CHANGED`: paused or running again, with the round's times as the room has them now. */
+export function withPauseChanged(
+  battle: BattleState | null,
+  m: Extract<ServerMessage, { type: "DUEL_PAUSE_CHANGED" }>,
+): BattleState | null {
+  return battle && battle.id === m.battleId
+    ? { ...battle, pausedAt: m.pausedAt, roundStartedAt: m.roundStartedAt, roundEndsAt: m.roundEndsAt }
+    : battle;
+}
+
 /**
  * The duel after `ROUND_RESOLVED`: the round is added to its log and, unless it ended the duel, the next round starts
  * with no choice made and no item used. A message for another duel changes nothing.

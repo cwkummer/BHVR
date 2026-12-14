@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { mintSessionToken, mintWsTicket, parseCacheMaxAgeMs, verifySessionToken, verifyWsTicket } from "../auth";
-import { parseChosenStats, parsePlayerIdHeader } from "../player-identity";
+import { isBotEmail, parseChosenStats, parsePlayerIdHeader } from "../player-identity";
 
 describe("JWT scope isolation and JWKS cache parsing", () => {
   const secret = "unit-test-secret-key-12345";
@@ -39,6 +39,19 @@ describe("player id header validation", () => {
     expect(parsePlayerIdHeader("")).toBeNull();
     expect(parsePlayerIdHeader("x".repeat(65))).toBeNull();
     expect(parsePlayerIdHeader("x".repeat(64))).toBe("x".repeat(64));
+  });
+});
+
+describe("bot accounts (isBotEmail)", () => {
+  test("the seeded bots' addresses are bots, whatever their case", () => {
+    expect(isBotEmail("loadbot7@example.test")).toBe(true);
+    expect(isBotEmail(" Bot@Example.TEST ")).toBe(true);
+  });
+
+  test("a real address is not, nor is one that merely mentions the test domain", () => {
+    expect(isBotEmail("someone@gmail.com")).toBe(false);
+    expect(isBotEmail("example.test@gmail.com")).toBe(false);
+    expect(isBotEmail("a@notexample.test")).toBe(false);
   });
 });
 

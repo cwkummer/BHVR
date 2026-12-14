@@ -43,6 +43,11 @@ describe("wrangler.jsonc", () => {
     }
   });
 
+  test("duel pausing is on in dev and absent from prod", () => {
+    expect(config.vars).toEqual({ DUEL_PAUSE_ENABLED: "1" });
+    expect(prod.vars).toBeUndefined();
+  });
+
   test("prod has the same D1 binding and rate limits, differing only in ids", () => {
     const strip = (list: Record<string, unknown>[], drop: string[]) =>
       list.map((entry) => Object.fromEntries(Object.entries(entry).filter(([k]) => !drop.includes(k))));

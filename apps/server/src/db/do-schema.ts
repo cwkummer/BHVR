@@ -88,6 +88,9 @@ export const battles = sqliteTable("battles", {
   // The fighter whose arrival started this duel, or null when it started another way (a duel ended and the waiting
   // players paired up). They pick up the building's loot only if they win: a duel comes before the loot.
   arriverId: text("arriver_id"),
+  // When a player paused the duel (epoch ms), or null while it runs. Dev only (`DUEL_PAUSE_ENABLED`). A paused duel has no
+  // round deadline: the alarm leaves it alone until it is resumed, which moves the round's times later by the pause.
+  pausedAt: integer("paused_at"),
 });
 
 /**

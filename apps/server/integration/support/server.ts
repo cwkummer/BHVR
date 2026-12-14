@@ -23,6 +23,8 @@ export const STEP_MS = FAST_PACE.stepMs;
 export type SeedUser = {
   id: string;
   username: string;
+  /** The account's email; default `<id>@example.test`, which the room treats as a bot (a real player has their own address). */
+  email?: string;
   /** Gear (stats are chosen per game when joining a lobby). */
   weaponBonus?: number;
   armorBonus?: number;
@@ -97,7 +99,7 @@ export async function startServer(
     insert.run(
       u.id,
       `sub-${u.id}`,
-      `${u.id}@example.test`,
+      u.email ?? `${u.id}@example.test`,
       u.username,
       usernameKey(u.username),
       u.weaponBonus ?? 0,
