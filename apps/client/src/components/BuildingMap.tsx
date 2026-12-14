@@ -3,7 +3,8 @@
  * Nobody can see who is inside a building; the only moving things on the map are travellers (public), each shown
  * between the two buildings of their trip from the server's departure and arrival times. The player's own
  * building is outlined. Each square of the grid is a button (clicking it starts the trip there), with no border or
- * gap between squares; the building itself is drawn smaller, centred in its square.
+ * gap between squares; the building itself is drawn smaller, centred in its square. From the `sm` breakpoint (anything wider
+ * than a phone) only the building takes clicks, not the empty part of its square.
  */
 import { memo, useEffect, useState } from "react";
 import {
@@ -64,10 +65,10 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
                   ? `Building ${label}`
                   : `Travel to building ${label}, ${seconds} seconds`
             }
-            className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default"
+            className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default sm:pointer-events-none"
           >
             <span
-              className={`flex h-[55%] w-[55%] lg:h-[38%] lg:w-[38%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
+              className={`flex h-[55%] w-[55%] sm:pointer-events-auto lg:h-[38%] lg:w-[38%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
             >
               {label}
             </span>

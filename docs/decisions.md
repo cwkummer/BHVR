@@ -491,6 +491,6 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 
 ### The map has no borders between squares; buildings are drawn smaller and centred
 
-- **Decision:** the grid's squares touch, with no gap and no border between them. Each whole square is the travel button, and the building is drawn inside it at about 55% of the square (38% from the `lg` breakpoint, where the squares are large), centred, and is the only thing with an outline (solid for your building, dashed for your destination).
+- **Decision:** the grid's squares touch, with no gap and no border between them. On a phone (narrower than `sm`, 640 px) each whole square is the travel button (a bigger touch target); from `sm` up only the building itself is clickable, and the building is drawn inside it at about 55% of the square (38% from the `lg` breakpoint, where the squares are large), centred, and is the only thing with an outline (solid for your building, dashed for your destination).
 - **Why:** the full-size bordered boxes read as a wall. Smaller buildings on open ground make the traveller dots, which are drawn at the centre of a square, read as moving between buildings.
 - **Where:** `apps/client/src/components/BuildingMap.tsx`, `apps/client/src/__tests__/interactions.test.tsx`, `docs/client.md`.
