@@ -113,13 +113,13 @@ Do not run `ci:watch` and `ci:ship` on the same commit at once. `ci:ship` alread
 
 ## Running in the background
 
-Both scripts wait with `timeout N tail -f /dev/null` and never use `sleep`. To start one without blocking your shell:
+Both scripts wait with `timeout N tail -f /dev/null` and never use `sleep`. In a tool that has background tasks, start the script itself as the background task (for example `bun run ci:ship "$(git rev-parse HEAD)"` with the tool's background option). Do not wrap it in a subshell or end it with `&`: the task then ends when the launcher exits, so the completion notification fires before CI has finished.
+
+In a plain shell, redirect the output and read it when the job ends:
 
 ```sh
 bun run ci:ship "$(git rev-parse HEAD)" > /tmp/ci-ship.out 2>&1 &
 ```
-
-Read `/tmp/ci-ship.out` when the job ends. Or run it as a background task and read the result when it finishes.
 
 ## Exit status
 

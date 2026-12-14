@@ -53,6 +53,7 @@ Bun monorepo for a multiplayer match game. `apps/client` is React 19, Tailwind 4
 
 - The CI on main is expected to skip tests that the working branch already did, so skipped tests on main are considered green so long as those tests were green on the corresponding branch.
 - After pushing to the working branch or main, start a background task to monitor CI. When complete, report a concise single-line message (including what succeeded/failed and timings).
+- Start `bun run ci:watch` or `bun run ci:ship` itself as the background task. Never wrap it in a subshell or end it with `&`: the task would then complete when the launcher exits, not when CI finishes, and the notification would arrive too early. Report the result in one line with timings as soon as the real completion notification arrives, without waiting to be asked.
 - If a CI run is cancelled due to a new push, only inform me about the newest push’s completion.
 - If all CI is green on a branch push, proceed to push main (as a fast-forward only to the commit that was just pushed and verified) without needing to ask permission. If main can’t be fast-forwarded, stop and ask what to do next.
 - If CI fails on main, stop and tell me. Don't push fixes to main.
