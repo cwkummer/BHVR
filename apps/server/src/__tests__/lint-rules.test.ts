@@ -35,6 +35,15 @@ export function bareStatement(d1: DrizzleD1Database) {
 export async function forgottenAwait(d1: DrizzleD1Database) {
   d1Query(d1.delete(users).where(eq(users.id, "a")));
 }
+export async function endsInLimit(d1: DrizzleD1Database) {
+  await d1.select().from(users).limit(1);
+}
+export async function endsInOrderBy(d1: DrizzleD1Database) {
+  await d1.select().from(users).orderBy(users.id);
+}
+export function endsInSet(d1: DrizzleD1Database) {
+  d1.update(users).set({ matchId: null });
+}
 `;
 
 const GOOD = `import { eq } from "drizzle-orm";
@@ -49,6 +58,10 @@ export async function wrapped(d1: DrizzleD1Database, storage: DurableObjectStora
 }
 export function synchronous(ctx: DurableObjectState) {
   return ctx.storage.transactionSync(() => 1);
+}
+export async function otherObjects(limiter: { limit(o: object): Promise<boolean> }, seen: Map<string, number>) {
+  seen.set("a", 1); // a Map is not a query builder
+  return await limiter.limit({ key: "a" }); // nor is a rate limiter
 }
 `;
 
@@ -89,12 +102,16 @@ describe("the async Cloudflare lint rules", () => {
     expect(found).toContainEqual({ category: "plugin", file: "bad.ts", line: 16 });
   });
 
+  test("a builder is also recognised by a last call of limit, orderBy or set, but a Map or rate limiter is not", () => {
+    for (const line of [22, 25, 28]) expect(found).toContainEqual({ category: "plugin", file: "bad.ts", line });
+  });
+
   test("a wrapper call without `await` is reported by noFloatingPromises", () => {
     expect(found).toContainEqual({ category: "lint/nursery/noFloatingPromises", file: "bad.ts", line: 19 });
   });
 
   test("nothing else in the bad sample is reported", () => {
-    expect(found.filter((d) => d.file === "bad.ts")).toHaveLength(5);
+    expect(found.filter((d) => d.file === "bad.ts")).toHaveLength(8);
   });
 
   test("wrapped and synchronous calls (including transactionSync) are not reported", () => {

@@ -572,3 +572,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - A variable in `usage-log.ts` shadowed an outer `now`; it is renamed.
 - **Not changed:** the forfeit test's user list skips `f7`; the load report's "lowest players left" prints "Infinity" if no game was ever running (it cannot happen after the checks before it pass).
 - **Where:** `apps/server/integration/trip-announcements.integration.test.ts`, `apps/server/integration/support/usage-log.ts`.
+
+### Lint rules review: the D1 rule recognises more query builders
+
+- **Decision:** `biome/no-bare-d1-query.grit` only recognised a Drizzle D1 query by a last call of `where`, `from`, `values`, `returning` or `onConflict…`. A query ending in `orderBy`, `groupBy`, `having`, `offset`, a join, `limit` or `set` could be awaited bare or left as a statement without a lint error. It now recognises those too. `limit` only counts when the chain holds a Drizzle `from`, and `set` only with `update`, so a rate limiter's `limit()` and a `Map`'s `set()` are not flagged. `lint-rules.test.ts` covers the new endings and the two look-alikes.
+- **Not covered:** a `delete(table)` or `insert(table)` with nothing after it, because `delete` is also a `Map` and `Set` method. No such query exists in the code; the README says so.
+- **Also:** the README's list of storage helpers now includes `storageList` and `storageGetAlarm`.
+- **Where:** `biome/no-bare-d1-query.grit`, `apps/server/src/__tests__/lint-rules.test.ts`, `README.md`.

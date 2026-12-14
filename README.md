@@ -222,12 +222,12 @@ Server code never calls the asynchronous Cloudflare APIs directly. A forgotten `
 write, and Biome cannot see Cloudflare's or Drizzle's D1 types as promises. Instead everything goes through the helpers
 in `apps/server/src/cf-async.ts`, which return real `Promise`s so Biome's `noFloatingPromises` flags a missing `await`:
 
-- Durable Object storage: `storageGet`, `storagePut`, `storageSetAlarm`, `storageDeleteAlarm`, `storageDeleteAll`
+- Durable Object storage: `storageGet`, `storagePut`, `storageList`, `storageSetAlarm`, `storageGetAlarm`, `storageDeleteAlarm`, `storageDeleteAll`
 - raw D1: `d1Run` and `d1Batch`
 - Drizzle D1 queries: wrap the builder, as in `await d1Query(db.select().from(users).where(...))`
 
 `bun run lint` fails on a direct `ctx.storage.*` or `env.DB.*` call, and on an awaited or bare Drizzle D1 builder
-(rules in `biome/`). Synchronous calls (`transactionSync`, `ctx.storage.sql`, Drizzle on a Durable Object) need no wrapper.
+(rules in `biome/`; a builder is recognised by its last call, such as `where`, `from`, `values`, `orderBy`, a join, or `limit` and `set` once the chain holds a Drizzle `from` or `update`; a `delete(table)` or `insert(table)` with nothing after it is not recognised). Synchronous calls (`transactionSync`, `ctx.storage.sql`, Drizzle on a Durable Object) need no wrapper.
 
 ### HTTP API
 
