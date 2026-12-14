@@ -70,7 +70,7 @@ describe("trip announcements", () => {
     expect(messages.map((m) => m.trips.map((t) => t.playerId))).toEqual([[a.userId], [b.userId]]);
   }, 60_000);
 
-  test("a player who connects between a trip starting and its announcement still hears of it once", async () => {
+  test("a player who connects between a trip starting and its announcement hears of it, and it is the same trip however it arrives", async () => {
     const [a, b] = (await GameClient.joinMatch(server, ["ann7", "ann8"])).map((x) => (clients.push(x), x));
     const [far1] = emptyBuildings(a);
     b.send({ type: "TRAVEL", to: far1 });
@@ -83,7 +83,8 @@ describe("trip announcements", () => {
     const heard = [...a.all("SYNC_STATE", mark)[0].trips, ...a.tripAnnouncements(mark)].filter(
       (t) => t.playerId === b.userId,
     );
-    // The same trip, whether it came in the sync or in the batch.
+    // The player hears of it (heard is not empty) and it is one trip: the sync lists it and the batch may announce it again,
+    // so it can arrive twice, as the same trip.
     expect(new Set(heard.map((t) => t.arrivesAt)).size).toBe(1);
   }, 60_000);
 });

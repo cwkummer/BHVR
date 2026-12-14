@@ -564,3 +564,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - `lobby.integration.test.ts` waited a bare 3,500 ms three times for the lobby to forget silent players; it now waits `LOBBY_STALE_MS + 500`, as `match.integration.test.ts` already did.
 - **Not changed:** the forfeit test's 2 s and 9 s waits follow from the fast pace's 6 s absence limit but are written as numbers; the comment in `lobby.integration.test.ts` says the test server waits 4 seconds when the support code sets 1 (the one test it applies to overrides it).
 - **Where:** `apps/server/integration/support/client.ts`, `apps/server/integration/lobby.integration.test.ts`.
+
+### Integration test review: the rest of the files
+
+- **Decision:** every remaining integration file was read line by line (`bot.ts`, `bot-matches.ts`, `usage-log.ts`, all test files, both load tests). No fault in what the tests check was found. Two wording fixes:
+  - The trip-announcement test about a player who connects between a trip starting and its announcement was titled "hears of it once", but it only checks that the trip is heard and is one trip. The room lists it in the sync and may announce it again in the batch, so hearing it twice is allowed. The title and comment now say that.
+  - A variable in `usage-log.ts` shadowed an outer `now`; it is renamed.
+- **Not changed:** the forfeit test's user list skips `f7`; the load report's "lowest players left" prints "Infinity" if no game was ever running (it cannot happen after the checks before it pass).
+- **Where:** `apps/server/integration/trip-announcements.integration.test.ts`, `apps/server/integration/support/usage-log.ts`.

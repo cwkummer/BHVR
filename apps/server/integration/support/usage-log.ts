@@ -151,7 +151,7 @@ export function startUsageLog(options: {
     // Percent of one core over the last interval, from each process's CPU seconds now and at the last sample (a process
     // not seen before counts from now).
     const percent = (used: [pid: number, cpuSeconds: number][], before: Map<number, number>) =>
-      (used.reduce((sum, [pid, now]) => sum + Math.max(0, now - (before.get(pid) ?? now)), 0) / seconds) * 100;
+      (used.reduce((sum, [pid, total]) => sum + Math.max(0, total - (before.get(pid) ?? total)), 0) / seconds) * 100;
     const cpu = (group: ProcessReading[]) =>
       percent(
         group.map((p) => [p.pid, p.cpuSeconds]),
