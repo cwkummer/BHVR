@@ -27,11 +27,9 @@ import {
   createFighter,
   type DuelStats,
   damageHalf,
-  damageReduction,
   damageReductionHalf,
   defenseTotal,
   type Fighter,
-  hpForDisplay,
   isValidStatArray,
   maxHp,
   resolveRound,
@@ -145,24 +143,17 @@ describe("hit points", () => {
     const f = createFighter("a", stats(4, 5, 3, { weaponBonus: 7, armorBonus: 5 }));
     expect(f.maxHpHalf).toBe(38);
     expect(f.hpHalf).toBe(38);
-    expect(hpForDisplay(f.hpHalf)).toBe(19);
+    expect(f.hpHalf / 2).toBe(19);
     expect(createFighter("b", stats(4, 4, 4)).maxHpHalf).toBe(44);
-  });
-
-  test("display converts half-points back and never shows below 0", () => {
-    expect(hpForDisplay(43)).toBe(21.5);
-    expect(hpForDisplay(0)).toBe(0);
-    expect(hpForDisplay(-7)).toBe(0);
   });
 });
 
 describe("damage reduction", () => {
   test.each([
-    [3, 0.5, 1],
-    [4, 1.0, 2],
-    [5, 1.5, 3],
-  ])("stamina %i gives DR %d (%i half-points)", (stamina, dr, drHalf) => {
-    expect(damageReduction(stamina)).toBe(dr);
+    [3, 1],
+    [4, 2],
+    [5, 3],
+  ])("stamina %i gives %i half-points of DR (Stamina − 2 points)", (stamina, drHalf) => {
     expect(damageReductionHalf(stamina)).toBe(drHalf);
     expect(createFighter("a", stats(stamina === 5 ? 4 : 5, stamina === 3 ? 4 : 3, stamina)).drHalf).toBe(drHalf);
   });
@@ -317,6 +308,17 @@ describe("combat rounds", () => {
     expect(state.winnerId).toBe("a");
   });
 
+  test("a fighter who flees but is defeated before leaving is defeated, not fled", () => {
+    const a = createFighter("a", stats(5, 4, 3));
+    const b = createFighter("b", stats(4, 4, 4, { weaponBonus: 7 }));
+    const rng = scripted([COIN_SECOND, ...diceFor(36), ...diceFor(6)]);
+    const { state, result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, { a: "FLEE" });
+    expect(result.attacks.map((x) => x.attackerId)).toEqual(["b"]);
+    expect(result.defeatedId).toBe("a");
+    expect(result.fledIds).toEqual([]);
+    expect(state.winnerId).toBe("b");
+  });
+
   test("resolving a round does not change the state passed in", () => {
     const a = createFighter("a", stats(5, 4, 3));
     const b = createFighter("b", stats(5, 4, 3));
@@ -399,6 +401,11 @@ describe("random sources", () => {
     const rng = seededRandom(11);
     for (let i = 0; i < 60_000; i++) counts[rng.nextInt(6)]++;
     for (const c of counts) expect(Math.abs(c - 10_000)).toBeLessThan(400);
+  });
+
+  test.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])("both sources refuse nextInt(%d)", (n) => {
+    expect(() => cryptoRandom.nextInt(n)).toThrow(RangeError);
+    expect(() => seededRandom(1).nextInt(n)).toThrow(RangeError);
   });
 });
 

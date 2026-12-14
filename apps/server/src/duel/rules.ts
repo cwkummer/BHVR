@@ -3,7 +3,7 @@
  * storage or sockets; all randomness comes from an injected `RandomSource` and all numbers from `DuelConfig`.
  *
  * Hit points and damage are whole **half-points** (`hpHalf = HP × 2`), because damage reduction can be
- * fractional (Stamina 3 gives DR 0.5). No floating point is used in the rules; `hpForDisplay` converts back.
+ * fractional (Stamina 3 gives DR 0.5). No floating point is used in the rules; the client shows them as points with halves.
  *
  * Balance-tested only for one-on-one duels. Characters have no level: nothing here reads one.
  */
@@ -57,8 +57,8 @@ export type RoundResult = {
   /** What each fighter chose (a fighter with no entry attacks). */
   actions: Record<string, DuelAction>;
   /**
-   * The attacks that happened, in order: none if both fled, one if only one fighter attacked or the first
-   * attack defeated the defender, otherwise two.
+   * The attacks that happened, in order: none if neither fighter attacked (both fled, or one fled and the other
+   * used a chicken), one if only one fighter attacked or the first attack defeated the defender, otherwise two.
    */
   attacks: AttackResult[];
   /** The fighter defeated this round, or null if both are still standing. */
@@ -108,11 +108,6 @@ export function damageReductionHalf(stamina: number, config: DuelConfig = DUEL_C
   return twiceStamina / config.DR_STAMINA_DIVISOR - 2 * config.DR_OFFSET;
 }
 
-/** Damage reduction in hit points, for display (Stamina 3 gives 0.5). */
-export function damageReduction(stamina: number, config: DuelConfig = DUEL_CONFIG): number {
-  return damageReductionHalf(stamina, config) / 2;
-}
-
 /** A gear bonus as a whole number from 0 to `max`. */
 export function clampGearBonus(value: number, max: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -139,11 +134,6 @@ export function createFighter(id: string, stats: DuelStats, config: DuelConfig =
   };
   const maxHpHalf = 2 * maxHp(clamped.stamina, config);
   return { id, stats: clamped, maxHpHalf, drHalf: damageReductionHalf(clamped.stamina, config), hpHalf: maxHpHalf };
-}
-
-/** Hit points for display: half-points back to points (21.5), never below 0. */
-export function hpForDisplay(hpHalf: number): number {
-  return Math.max(0, hpHalf) / 2;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -240,8 +230,8 @@ export function startDuel(a: Fighter, b: Fighter): DuelState {
  * decides as usual). Chicken makes its user flee, whatever they chose, and no attack against them is made that round.
  *
  * Random draws, in order: the initiative coin (always drawn, so haste does not change what the dice do after it), then
- * the attack and defense dice of the first attack, then those of the second attack if there is one. Two attacking
- * fighters therefore draw exactly as before flee existed.
+ * the attack and defense dice of the first attack, then those of the second attack if there is one. A fighter who
+ * does not attack draws no dice, so the dice a round uses depend only on who attacks.
  */
 export function resolveRound(
   state: DuelState,

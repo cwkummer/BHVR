@@ -8,10 +8,14 @@ export type RandomSource = {
   nextInt(n: number): number;
 };
 
+function checkRange(n: number): void {
+  if (!Number.isInteger(n) || n < 1 || n > 2 ** 32) throw new RangeError(`nextInt needs 1 ≤ n ≤ 2^32, got ${n}`);
+}
+
 /** Unbiased randomness from `crypto.getRandomValues`, for real games. */
 export const cryptoRandom: RandomSource = {
   nextInt(n) {
-    if (!Number.isInteger(n) || n < 1 || n > 2 ** 32) throw new RangeError(`nextInt needs 1 ≤ n ≤ 2^32, got ${n}`);
+    checkRange(n);
     // Rejection sampling: discard the top partial range so every result is equally likely.
     const limit = 2 ** 32 - (2 ** 32 % n);
     const buf = new Uint32Array(1);
@@ -30,6 +34,7 @@ export function seededRandom(seed: number): RandomSource {
   let state = seed >>> 0;
   return {
     nextInt(n) {
+      checkRange(n);
       state = (state + 0x6d2b79f5) >>> 0;
       let t = state;
       t = Math.imul(t ^ (t >>> 15), t | 1);

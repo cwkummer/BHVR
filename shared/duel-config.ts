@@ -50,9 +50,10 @@ export const DUEL_CONFIG = {
    */
   ACTION_GRACE_MS: 250,
   /**
-   * Not a balance value: a duel that runs this many rounds means the config can no longer deal damage, so
-   * the engine throws instead of looping forever. Real duels average about 6 rounds at full gear, and the
-   * slowest gear (+0 weapon, +5 armor) about 30.
+   * Not a balance value: the limit `runDuel` (the balance tools' whole-duel loop) enforces, so a config that can no
+   * longer deal damage throws instead of looping forever. The room does not use it: a live duel runs round by round
+   * until someone is defeated or flees. Real duels average about 6 rounds at full gear, and the slowest gear (+0
+   * weapon, +5 armor) about 30.
    */
   MAX_ROUNDS: 1000,
 } as const;
