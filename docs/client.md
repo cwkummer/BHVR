@@ -53,7 +53,7 @@ The map fills the rest of the window (`main` is `h-dvh`, and the map is a size c
 
 ## Looking at a screen
 
-`bun run screens` (`apps/client/scripts/screens.tsx`) renders the real components with sample states (a match on 42 and 81 buildings, low health, travelling, another tab, the find popup, the rules, a duel, a won duel) and saves a desktop (1280 × 900) and a phone (390 × 844) screenshot of each to `apps/client/.screens/`, which git ignores. `bun run screens --list` lists the samples; `bun run screens match duel` renders only those. It builds the client's CSS first and needs Playwright with Chromium. Rendering is static (React's server renderer), so nothing moves and dialogs show as they first open. Add a sample when a screen gains a state worth looking at.
+`bun run screens` (`apps/client/scripts/screens.tsx`) renders the real components with sample states (every screen: sign-in, build choice and change, the lobby, the end screens, a match on 42 and 81 buildings, low health, travelling, another tab, the find popup, the rules, a duel, a won and a lost duel, a flee, the join error, the update notice and the error screen) and saves a desktop (1280 × 900) and a phone (390 × 844) screenshot of each to `apps/client/.screens/`, which git ignores. `bun run screens --list` lists the samples; `bun run screens match duel` renders only those. It builds the client's CSS first and needs Playwright with Chromium. Rendering is static (React's server renderer), so nothing moves and dialogs show as they first open. Add a sample when a screen gains a state worth looking at.
 
 ## Sessions
 
@@ -121,6 +121,6 @@ The client's tests are in `src/__tests__` and run with `bun run test` from the r
 
 ## Adding things
 
-- **A new external script, image or connection** must be added to the Content-Security-Policy in `public/_headers`, or the browser blocks it. `security-headers.test.ts` checks the policy.
+- **A new external script, image or connection** must be added to the Content-Security-Policy in `public/_headers`, or the browser blocks it. Images may come only from this site and `data:` URLs, and there are no `worker-src` or `font-src` rules (the page has none). `security-headers.test.ts` compares the whole policy with the expected list, so a new or wider directive fails it until the test is updated too.
 - **A new message type** goes in `shared/protocol.ts`, which both sides import, so the compiler catches a side that does not handle it.
 - **A new API route** is typed through the server's `AppType`; call it through `createApiClient` rather than `fetch`.

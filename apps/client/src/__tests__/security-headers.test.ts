@@ -10,7 +10,33 @@ const directive = (name: string) =>
     .map((d) => d.trim())
     .find((d) => d.startsWith(`${name} `));
 
+/** Every directive of the policy, by name. */
+const policy = () =>
+  Object.fromEntries(
+    header("Content-Security-Policy")
+      .split(";")
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => [d.split(" ")[0], d.slice(d.indexOf(" ") + 1)]),
+  );
+
 describe("public/_headers", () => {
+  test("the policy is exactly what the page needs: a new or wider directive fails here", () => {
+    // The page has no images, workers or web fonts, so those directives are absent (they fall back to default-src).
+    expect(policy()).toEqual({
+      "default-src": "'self'",
+      "script-src": "'self' https://accounts.google.com/gsi/client",
+      "style-src": "'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+      "connect-src": "'self' https://accounts.google.com/gsi/",
+      "frame-src": "https://accounts.google.com/gsi/",
+      "img-src": "'self' data:",
+      "object-src": "'none'",
+      "base-uri": "'none'",
+      "form-action": "'none'",
+      "frame-ancestors": "'none'",
+    });
+  });
+
   test("applies to every path", () => {
     expect(file).toMatch(/^\/\*$/m);
   });

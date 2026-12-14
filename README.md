@@ -262,7 +262,7 @@ at most 8192 characters) and 1 KB for everything else. A larger body gets a 413 
 client gets its headers from `apps/client/public/_headers`: a Content-Security-Policy (scripts only from this site and
 Google sign-in, no inline scripts or `eval`, no framing), `nosniff`, a referrer policy, a permissions policy and
 `Cross-Origin-Opener-Policy: same-origin-allow-popups` (Google's sign-in needs popups). The client has no canvas or
-`eval`, so the policy needs no exceptions. If you add a new external script, image host or connection, add it to the policy or the browser will block it.
+`eval`, so the policy needs no exceptions. Images are limited to this site and `data:` URLs. If you add a new external script, image host or connection, add it to the policy or the browser will block it.
 
 The server exports its Hono `AppType`, and the client calls these routes through Hono's typed RPC client, so a
 breaking API change fails `bun run typecheck`. The WebSocket protocol is typed in `shared/protocol.ts`.

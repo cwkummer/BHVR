@@ -18,10 +18,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { buildingMapFor, buildingMapOfSize, type BuildingMap as MapSize } from "shared/building-map";
 import type { BattleState, SelfState } from "shared/protocol";
 import { BattleModal } from "../src/components/BattleModal";
+import { BattleResultModal } from "../src/components/BattleResultModal";
 import { BuildingMap } from "../src/components/BuildingMap";
+import { ErrorPanel } from "../src/components/ErrorPanel";
 import { FoundPopup } from "../src/components/FoundPopup";
+import { JoinErrorScreen } from "../src/components/JoinErrorScreen";
+import { LobbyScreen } from "../src/components/LobbyScreen";
+import { MatchEndScreen } from "../src/components/MatchEndScreen";
 import { MatchHeader, RulesDialog } from "../src/components/MatchHeader";
 import { MatchLayout } from "../src/components/MatchLayout";
+import { SignInScreen } from "../src/components/SignInScreen";
+import { StatChoiceScreen } from "../src/components/StatChoiceScreen";
+import { UpdateRequired } from "../src/components/UpdateRequired";
 
 const CLIENT = join(import.meta.dir, "..");
 const OUT = join(CLIENT, ".screens");
@@ -148,7 +156,155 @@ const duelModal = (over?: Parameters<typeof BattleModal>[0]["over"]) => (
   />
 );
 
+const lobby = (startsAt: number | null) => ({ queued: 7, minPlayers: 10, maxPlayers: 20, startsAt, serverNow: now });
+const placements = [
+  { playerId: "bob", username: "Bob", place: 1 },
+  { playerId: "me", username: "Chris the Destroyer", place: 2 },
+  { playerId: "ann", username: "Ann", place: 3 },
+];
+
 const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
+  "sign-in": {
+    about: "The sign-in screen (Google's button is not drawn: it loads from Google)",
+    render: () => <SignInScreen clientId="sample" onCredential={async () => {}} onError={() => {}} />,
+  },
+  "stat-choice": {
+    about: "Choosing a build before the first queue",
+    render: () => <StatChoiceScreen onChoose={async () => {}} onSignOut={() => {}} />,
+  },
+  "stat-change": {
+    about: "Changing the build and the name from the lobby",
+    render: () => (
+      <StatChoiceScreen
+        onChoose={async () => {}}
+        onSignOut={() => {}}
+        onCancel={() => {}}
+        current={{ attack: 5, defense: 3, stamina: 4 }}
+        username="Chris the Destroyer"
+        onRename={async () => {}}
+        notice="You were dropped from the queue. Join again when you are ready."
+      />
+    ),
+  },
+  lobby: {
+    about: "Waiting in the lobby; the match has a start time",
+    render: () => (
+      <LobbyScreen
+        lobby={lobby(now + 24_000)}
+        receivedAt={now}
+        onSignOut={() => {}}
+        build={{ attack: 5, defense: 3, stamina: 4 }}
+        onChangeBuild={() => {}}
+        onLeave={async () => {}}
+      />
+    ),
+  },
+  "lobby-waiting": {
+    about: "Waiting in the lobby for enough players",
+    render: () => (
+      <LobbyScreen
+        lobby={lobby(null)}
+        receivedAt={now}
+        onSignOut={() => {}}
+        build={null}
+        onChangeBuild={() => {}}
+        onLeave={async () => {}}
+      />
+    ),
+  },
+  "end-won": {
+    about: "The end screen for the winner",
+    render: () => (
+      <MatchEndScreen
+        myId="bob"
+        results={{ matchId: "m1", winnerId: "bob", endedBy: "last_standing", placements }}
+        eliminated={null}
+        onBack={async () => {}}
+      />
+    ),
+  },
+  "end-eliminated": {
+    about: "The end screen for a player who lost their duel",
+    render: () => (
+      <MatchEndScreen myId="me" results={null} eliminated={{ place: 7, playersTotal: 10 }} onBack={async () => {}} />
+    ),
+  },
+  "end-time": {
+    about: "The end screen when time ran out",
+    render: () => (
+      <MatchEndScreen
+        myId="me"
+        results={{
+          matchId: "m1",
+          winnerId: null,
+          endedBy: "time_limit",
+          placements: placements.map((p) => ({ ...p, place: 1 })),
+        }}
+        eliminated={null}
+        onBack={async () => {}}
+      />
+    ),
+  },
+  "duel-lost": {
+    about: "The result after a duel the player lost",
+    render: () =>
+      matchScreen(self(), {
+        over: (
+          <BattleResultModal
+            myId="me"
+            result={{
+              outcome: "defeat",
+              loserId: "me",
+              fledIds: [],
+              participantIds: ["me", "bob"],
+              opponentName: "Bob",
+              log: "Bob hit Chris the Destroyer for 4 and won.",
+            }}
+            onClose={() => {}}
+          />
+        ),
+      }),
+  },
+  "duel-fled": {
+    about: "The result after the opponent fled",
+    render: () =>
+      matchScreen(self(), {
+        over: (
+          <BattleResultModal
+            myId="me"
+            result={{
+              outcome: "fled",
+              loserId: null,
+              fledIds: ["bob"],
+              participantIds: ["me", "bob"],
+              opponentName: "Bob",
+              log: "Bob fled.",
+            }}
+            onClose={() => {}}
+          />
+        ),
+      }),
+  },
+  "join-error": {
+    about: "A failed sign-in or join, with a session",
+    render: () => (
+      <JoinErrorScreen message="The match is full. Try again." signedIn={true} onRetry={() => {}} onLeave={() => {}} />
+    ),
+  },
+  update: {
+    about: "The page is older than the server (the Reload button)",
+    render: () => <UpdateRequired serverBuildId="abc1234" onReload={() => {}} storage={null} />,
+  },
+  error: {
+    about: "The error screen the boundary shows",
+    render: () => (
+      <ErrorPanel
+        title="Something went wrong"
+        message="The game hit an unexpected error. Reloading the page usually fixes it."
+        detail={"Error: sample\n    at render (App.tsx:1:1)"}
+      />
+    ),
+  },
   match: { about: "In a building, mid-match, with gear, items and kills", render: () => matchScreen(self()) },
   "match-kills": {
     about: "More kills than the feed has room for",

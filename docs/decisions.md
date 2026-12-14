@@ -805,6 +805,21 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - The held find popup is tested through `foundPopupVisible`, not through `App` (which would need a fake socket).
 - **Where:** `apps/client/src/` (`hooks/useDialogFocus.ts`, `components/BattleModal.tsx`, `components/BuildingMap.tsx`, `screen-text.ts`, `App.tsx`), the tests beside them, `docs/client.md`, `docs/code-review.md`.
 
+### Code review chunk 14: client page, build and test setup
+
+- **Read:** `index.html`, `index.css`, `vite-env.d.ts`, `public/_headers`, `vite.config.ts`, `package.json`, both tsconfigs, `scripts/screens.tsx`, `security-headers.test.ts`, `dom-preload.ts` and `dom-support.tsx`, with `bunfig.toml`, `build.ts`, `main.tsx`, the Google sign-in loader and the Worker's assets setup. I also ran a real client build.
+- **Checked and fine:** the build id reaches the bundle (`VITE_BUILD_ID`, passed by `deploy.sh`); the script, connect, style and frame rules match Google's published sign-in list and there is no inline script or `eval`; the React chunk split works on this Vite; `_headers` is copied into the build; the test DOM setup restores every global it changes; the app and test tsconfigs load the right types.
+- **Fixed (behaviour change, agreed):**
+  - **Content-Security-Policy:** `img-src` allowed any https image, and `worker-src` and `font-src` allowed things the page never uses. Images are now limited to this site and `data:`; the other two rules are gone (they fall back to `default-src 'self'`). Google's button draws inside its own frame, so it is not under this rule, but sign-in can only be confirmed in a real browser after the next deploy.
+  - **`index.html`:** an empty favicon (`data:,`) stops the browser asking for `/favicon.ico`, which the single-page fallback answered with the page itself. The long comments, which shipped to every player, are cut to one line.
+- **Fixed (no behaviour change):**
+  - **CSP test:** it pinned only some directives. It now compares the whole policy with the expected list, so a new or wider directive fails.
+  - **Screenshot script:** it covered only the match screens. It now has samples for every screen: sign-in, build choice and change, lobby (with and without a start time), the three end screens, a lost duel and a flee, the join error, the update notice and the error screen.
+- **Not changed:**
+  - There is no `Strict-Transport-Security` header: `workers.dev` is on the browsers' HSTS list. Add one if the game moves to a custom domain.
+  - `style-src` keeps `'unsafe-inline'`: React sets style attributes on the map's travellers, and Google's button needs it.
+- **Where:** `apps/client/public/_headers`, `apps/client/index.html`, `apps/client/scripts/screens.tsx`, `apps/client/src/__tests__/security-headers.test.ts`, `README.md`, `docs/client.md`, `docs/code-review.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.
