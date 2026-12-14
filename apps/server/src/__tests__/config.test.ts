@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { MIN_JWT_SECRET_LENGTH, requireGoogleClientId, requireJwtSecret } from "../config";
@@ -49,5 +50,32 @@ describe("wrangler.jsonc", () => {
       strip(config.d1_databases, ["database_name", "database_id"]),
     );
     expect(strip(prod.ratelimits, ["namespace_id"])).toEqual(strip(config.ratelimits, ["namespace_id"]));
+  });
+});
+
+describe("Durable Object migrations", () => {
+  // Drizzle's schema cannot express WITHOUT ROWID, so migrations 0004 and 0005 are written by hand, and a later
+  // generated migration that rebuilds a table would silently lose it (see docs/decisions.md). Apply every migration
+  // in order to an empty database and check what the room would really end up with.
+  const dir = new URL("../../drizzle-do/migrations/", import.meta.url);
+  const journal = JSON.parse(readFileSync(new URL("meta/_journal.json", dir), "utf8")) as {
+    entries: { tag: string }[];
+  };
+
+  test("every table the migrations leave behind is WITHOUT ROWID", () => {
+    const db = new Database(":memory:");
+    for (const { tag } of journal.entries) {
+      for (const statement of readFileSync(new URL(`${tag}.sql`, dir), "utf8").split("--> statement-breakpoint")) {
+        db.run(statement);
+      }
+    }
+    const tables = db.query("SELECT name, sql FROM sqlite_master WHERE type = 'table'").all() as {
+      name: string;
+      sql: string;
+    }[];
+    expect(tables.map((table) => table.name).sort()).toEqual(["battles", "items", "match_state", "roster"]);
+    for (const { name, sql } of tables) {
+      expect(sql, `${name} must be WITHOUT ROWID`).toMatch(/WITHOUT ROWID\s*$/i);
+    }
   });
 });
