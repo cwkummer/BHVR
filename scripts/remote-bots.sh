@@ -35,8 +35,8 @@ case "${1:-}" in
     # One INSERT per 500 bots: D1 refuses a single statement over 100 KB, which 2000 bots in one would pass.
     inserts=$(awk -v n="$count" 'BEGIN {
       for (i = 0; i < n; i++) {
-        if (i % 500 == 0) printf "%sINSERT OR IGNORE INTO users (id, google_sub, email, username) VALUES ", (i ? ";" : "")
-        printf "%s(\x27loadbot%d\x27,\x27sub-loadbot%d\x27,\x27loadbot%d@example.test\x27,\x27Loadbot%d\x27)", (i % 500 ? "," : ""), i, i, i, i
+        if (i % 500 == 0) printf "%sINSERT OR IGNORE INTO users (id, google_sub, email, username, username_key) VALUES ", (i ? ";" : "")
+        printf "%s(\x27loadbot%d\x27,\x27sub-loadbot%d\x27,\x27loadbot%d@example.test\x27,\x27Loadbot%d\x27,\x27loadbot%d\x27)", (i % 500 ? "," : ""), i, i, i, i, i
       }
       printf ";"
     }')
