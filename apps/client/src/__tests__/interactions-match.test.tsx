@@ -5,12 +5,13 @@
 
 import { describe, expect, test } from "bun:test";
 import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { buildingMapFor, buildingMapOfSize } from "shared/building-map";
 import type { MatchInfo, SelfState, Trip } from "shared/protocol";
 import { BuildingMap } from "../components/BuildingMap";
 import { FoundPopup } from "../components/FoundPopup";
 import { MatchHeader, RULES_TEXT } from "../components/MatchHeader";
-import { button, click, frames, installDom, mount } from "./dom-support";
+import { button, click, frames, installDom, mount, roots } from "./dom-support";
 
 installDom();
 
@@ -152,6 +153,26 @@ describe("BuildingMap", () => {
     ).toBeGreaterThan(75);
   });
 
+  test("the frames stop once the last trip has arrived, and run while one is still under way", async () => {
+    const realNow = Date.now;
+    const running = trip("bob", { departedAt: realNow() - 5_000, arrivesAt: realNow() + 5_000 });
+    await mount(<BuildingMap {...props} trips={[running]} />);
+    await act(async () => frames.splice(0).forEach((f) => f()));
+    expect(frames.length).toBeGreaterThan(0); // still moving: the next frame is asked for
+    Date.now = () => realNow() + 6_000;
+    try {
+      await act(async () => frames.splice(0).forEach((f) => f()));
+      expect(frames).toHaveLength(0); // arrived: nothing more is drawn
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("no frames are run when nobody is travelling", async () => {
+    await mount(<BuildingMap {...props} />);
+    expect(frames).toHaveLength(0);
+  });
+
   test("every building shows its name, on any map", async () => {
     const host = await mount(<BuildingMap {...props} />);
     expect(cells(host).map((b) => b.textContent)).toEqual(["A1", "A2", "A3", "B1", "B2", "B3", "C1", "C2"]);
@@ -237,6 +258,37 @@ describe("MatchHeader", () => {
     await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
     await act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
     expect(host.querySelector("[role='dialog']")).toBeNull();
+  });
+
+  test("the rules dialog takes focus, keeps Tab on its button and gives focus back on close", async () => {
+    const host = await mount(<MatchHeader {...props} />);
+    const opener = host.querySelector("button[aria-label='How to play']") as HTMLElement;
+    opener.focus();
+    await click(opener);
+    expect(document.activeElement).toBe(button(host, "Close"));
+    const tab = new window.KeyboardEvent("keydown", { key: "Tab", cancelable: true });
+    await act(async () => void window.dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(button(host, "Close"));
+    await click(button(host, "Close"));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  test("a header that renders again while the rules are open does not pull focus back to Close", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<MatchHeader {...props} />));
+    await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
+    const elsewhere = document.createElement("button");
+    document.body.appendChild(elsewhere);
+    elsewhere.focus();
+    // A kill is announced: the header renders again, and the rules dialog gets a new `onClose` function.
+    await act(async () =>
+      root.render(<MatchHeader {...props} announcements={[{ id: 1, at: 0, text: "A killed B." }]} />),
+    );
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   test("says nothing about a good connection, and offers to play here when another tab took over", async () => {

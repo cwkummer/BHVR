@@ -789,6 +789,22 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - Signing out does not tell the server, so a queued player stays in the lobby for up to 3 s until the server stops hearing from them.
 - **Where:** `apps/client/src/App.tsx`, `apps/client/src/components/` (`SignInScreen.tsx`, `LobbyScreen.tsx`), `apps/client/src/api/client.ts`, `apps/client/src/auth/google.ts`, `apps/client/src/__tests__/` (`app.test.tsx`, `sign-in-screen.test.tsx`, `interactions-screens.test.tsx`, `google-auth.test.ts`), `docs/client.md`, `docs/code-review.md`.
 
+### Code review chunk 13: client match and duel screens
+
+- **Read:** `MatchLayout`, `MatchHeader`, `MatchTimer`, `BuildingMap`, `BattleModal`, `BattleResultModal`, `FoundPopup`, `useDialogFocus` and their four test files, and how `App` and `useGameRoom` feed them.
+- **Checked and fine:** the duel's round bar and the match timer both use the server's clock (`clockOffsetMs`, and the connection delay for the round); a late or repeated choice only sends a message the server ignores or accepts, and the buttons lock when it could no longer arrive; only public trips are drawn and the opponent's gear and dice are never shown; the map is never narrower than 16rem and a whole square can be tapped on a phone.
+- **Fixed (behaviour change, agreed):**
+  - **Duel hint:** it was a live region that read "you will attack in 2s", interrupting a screen reader every second. The visible line is unchanged; a hidden line without the seconds is announced.
+  - **Focus in the duel:** focus stayed behind the duel screen. It moves to Attack when a duel opens and to Exit when the player has won.
+  - **Dialog focus (`useDialogFocus`):** it now gives focus back to what had it, keeps Tab on the dialog's button, and no longer pulls focus back to Close each time the header renders (an inline `onClose` re-ran its effect).
+  - **Find popup during a duel:** it could sit hidden under the duel, where Escape closed it unseen. It now waits until the duel and its result are closed (`foundPopupVisible`).
+- **Fixed (no behaviour change):** the map's frame loop ran for the rest of the match after the first trip; it now stops once the last trip has arrived and restarts when a new one is announced.
+- **Not changed:**
+  - `BattleModal` uses the first two fighters; the protocol always sends two.
+  - The duel's round bar is a progress bar redrawn every frame; it is not a live region, so nothing is announced.
+  - The held find popup is tested through `foundPopupVisible`, not through `App` (which would need a fake socket).
+- **Where:** `apps/client/src/` (`hooks/useDialogFocus.ts`, `components/BattleModal.tsx`, `components/BuildingMap.tsx`, `screen-text.ts`, `App.tsx`), the tests beside them, `docs/client.md`, `docs/code-review.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.

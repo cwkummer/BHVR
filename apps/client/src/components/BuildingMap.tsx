@@ -103,17 +103,20 @@ function Travellers({
   const [now, setNow] = useState(() => Date.now() + clockOffsetMs);
   const others = trips.filter((t) => t.playerId !== selfId);
   const mine = ownTrip ?? trips.find((t) => t.playerId === selfId) ?? null;
-  const moving = others.length + (mine ? 1 : 0);
+  // The dots move until the last trip arrives; after that nothing changes, so the frames stop (the map would otherwise
+  // redraw 60 times a second for the rest of the match).
+  const lastArrival = Math.max(0, mine?.arrivesAt ?? 0, ...others.map((t) => t.arrivesAt));
   useEffect(() => {
-    if (moving === 0) return;
+    if (lastArrival === 0) return;
     let frame = 0;
     const tick = () => {
-      setNow(Date.now() + clockOffsetMs);
-      frame = requestAnimationFrame(tick);
+      const t = Date.now() + clockOffsetMs;
+      setNow(t);
+      if (t < lastArrival) frame = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(frame);
-  }, [moving, clockOffsetMs]);
+  }, [lastArrival, clockOffsetMs]);
 
   // Other travellers disappear on arrival; the player's own trip stays until it is replaced by their building.
   const shown = others.filter((t) => now < t.arrivesAt);

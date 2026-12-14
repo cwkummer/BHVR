@@ -175,6 +175,13 @@ describe("BattleModal", () => {
     expect(html).toContain("0 / 10");
   });
 
+  test("the live region for a screen reader has no seconds, and the visible hint does", () => {
+    const html = render(battle());
+    expect(html).toContain("No choice yet: you will attack in 3s.");
+    const live = html.match(/<p[^>]*aria-live="polite"[^>]*>([^<]*)<\/p>/)?.[1];
+    expect(live).toBe("No choice yet: you will attack when the round ends.");
+  });
+
   test("an empty log prompts for a choice", () => {
     expect(render(battle())).toContain("Choose Attack or Flee...");
   });

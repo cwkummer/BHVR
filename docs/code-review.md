@@ -62,7 +62,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done        | (this commit) |
 | 11  | Client connection and session                    | 1,993 | Done        | (this commit) |
 | 12  | Client shell and screens outside a match         | 2,200 | Done        | (this commit) |
-| 13  | Client match and duel screens                    | 1,776 | Not started |               |
+| 13  | Client match and duel screens                    | 1,776 | Done        | (this commit) |
 | 14  | Client page, build and test setup                | 586   | Not started |               |
 | 15  | Test setup, load tests, workspace and CI         | 2,882 | Not started |               |
 | 16  | Integration support and bots                     | 2,265 | Not started |               |

@@ -77,6 +77,18 @@ export function BattleModal({
   const timeLeft = () => roundTimeLeft(roundStartedAt, barEnd, serverClock());
   const [left, setLeft] = useState(timeLeft);
   const logEndRef = useRef<HTMLDivElement | null>(null);
+  const attackRef = useRef<HTMLButtonElement | null>(null);
+  const exitRef = useRef<HTMLButtonElement | null>(null);
+
+  // Focus moves into the duel when it opens (to Attack), and to Exit once the player has won, so the keyboard works
+  // without a click and does not stay on a button behind the screen.
+  useEffect(() => {
+    attackRef.current?.focus();
+  }, []);
+  const finished = over !== null;
+  useEffect(() => {
+    if (finished) exitRef.current?.focus();
+  }, [finished]);
 
   // Redraw every frame so the bar drains smoothly.
   useEffect(() => {
@@ -111,6 +123,7 @@ export function BattleModal({
   const actionButton = (action: DuelAction, label: string, tone: string) => (
     <button
       type="button"
+      ref={action === "ATTACK" ? attackRef : undefined}
       onClick={() => onAction(action)}
       disabled={locked || myUse?.kind === "chicken"}
       aria-pressed={choice === action}
@@ -154,6 +167,17 @@ export function BattleModal({
       </div>
     );
   };
+
+  const duelHint = (announce: boolean) =>
+    duelHintText({
+      over: over !== null,
+      usedItem: myUse ? (myUse.kind === "chicken" || myUse.kind === "haste" ? myUse.kind : "other") : null,
+      locked,
+      myAction: battle.myAction,
+      secondsLeft,
+      paused,
+      announce,
+    });
 
   const [first, second] = fighters;
   const mineFirst = first.id === myId;
@@ -243,6 +267,7 @@ export function BattleModal({
                 </div>
                 <button
                   type="button"
+                  ref={exitRef}
                   onClick={onExit}
                   className="rounded-lg bg-amber-500 py-4 text-2xl font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
                 >
@@ -276,15 +301,10 @@ export function BattleModal({
               </fieldset>
             )}
 
-            <p className="text-sm text-slate-400" aria-live="polite">
-              {duelHintText({
-                over: over !== null,
-                usedItem: myUse ? (myUse.kind === "chicken" || myUse.kind === "haste" ? myUse.kind : "other") : null,
-                locked,
-                myAction: battle.myAction,
-                secondsLeft,
-                paused,
-              })}
+            {/* The hint counts down in seconds, so a screen reader is given the same line without the number */}
+            <p className="text-sm text-slate-400">{duelHint(false)}</p>
+            <p className="sr-only" role="status" aria-live="polite">
+              {duelHint(true)}
             </p>
 
             <div

@@ -51,16 +51,26 @@ export function duelHintText(state: {
   secondsLeft: number;
   /** Dev only: the duel is paused. */
   paused?: boolean;
+  /** For a screen reader: no seconds, which would change every second and be read out each time. */
+  announce?: boolean;
 }): string {
   if (state.over) return "The duel is over. Exit when you are ready.";
   if (state.paused) return "The duel is paused. The round continues from here when it is resumed.";
   if (state.usedItem === "chicken") return "You will flee at the end of this round and nothing can hit you.";
   if (state.usedItem === "haste") return "You will strike first this round.";
   if (state.locked) return `Locked in: you will ${state.myAction === "FLEE" ? "flee" : "attack"} this round.`;
-  if (state.myAction === null) return `No choice yet: you will attack in ${state.secondsLeft}s.`;
+  if (state.myAction === null) {
+    return state.announce
+      ? "No choice yet: you will attack when the round ends."
+      : `No choice yet: you will attack in ${state.secondsLeft}s.`;
+  }
   if (state.myAction === "ATTACK") return "You will attack this round.";
   return "You will flee at the end of this round (the enemy may still hit you).";
 }
+
+/** Whether the popup of what the player found is shown: not while a duel or its result is on screen, which would hide it. */
+export const foundPopupVisible = (found: readonly unknown[] | null, duelOrResultShown: boolean): boolean =>
+  found !== null && !duelOrResultShown;
 
 /** The last stretch of a match, in which its clock is shown in red. */
 export const LOW_TIME_MS = 2 * 60_000;

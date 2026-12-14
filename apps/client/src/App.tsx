@@ -37,7 +37,7 @@ import { StatChoiceScreen } from "./components/StatChoiceScreen";
 import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
-import { QUEUE_DROPPED_NOTICE, wasDroppedFromQueue } from "./screen-text";
+import { foundPopupVisible, QUEUE_DROPPED_NOTICE, wasDroppedFromQueue } from "./screen-text";
 import { loadSavedSession, SESSION_STORAGE_KEY, saveSession, sessionTokenSubject } from "./session-token";
 
 /** The signed-in player's session: only the token, since identity and profile come from the server over the socket. */
@@ -553,8 +553,10 @@ function Screens() {
         onReconnect={reconnectNow}
       />
 
-      {/* What the player picked up on arriving, until they close it */}
-      {found && <FoundPopup items={found} onExit={dismissFound} />}
+      {/* What the player picked up on arriving, until they close it; held while a duel or its result is on screen */}
+      {found && foundPopupVisible(found, Boolean(battle || battleResult)) && (
+        <FoundPopup items={found} onExit={dismissFound} />
+      )}
 
       {/* The map: travel is possible from a building, when connected and not in a duel */}
       {map && (

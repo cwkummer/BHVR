@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { BattleState } from "shared/protocol";
 import { BattleModal } from "../components/BattleModal";
+import type { DuelOver } from "../hooks/useGameRoom";
 import { button, click, frames, installDom, mount, roots } from "./dom-support";
 
 installDom();
@@ -166,5 +167,65 @@ describe("BattleModal buttons", () => {
     await click(button(host, "Flee"));
     await click(button(host, "Attack"));
     expect(chosen).toEqual(["FLEE", "ATTACK"]);
+  });
+});
+
+describe("BattleModal focus", () => {
+  const f = (id: string) => ({
+    id,
+    username: id,
+    attack: 5,
+    defense: 4,
+    stamina: 3,
+    maxHpHalf: 20,
+    startHpHalf: 20,
+    drHalf: 0,
+  });
+  const duel = () => {
+    const t = Date.now();
+    return {
+      id: "b1",
+      buildingId: 3,
+      player1Id: "me",
+      player2Id: "bob",
+      fighters: [f("me"), f("bob")],
+      rounds: [],
+      round: 1,
+      roundStartedAt: t,
+      roundEndsAt: t + 60_000,
+      roundMs: 60_000,
+      status: "ACTIVE",
+      myAction: null,
+      uses: [],
+    } as unknown as BattleState;
+  };
+  const el = (over: DuelOver | null) => (
+    <BattleModal
+      myId="me"
+      where="D1"
+      battle={duel()}
+      clockOffsetMs={0}
+      latencyMs={0}
+      onAction={() => {}}
+      inventory={{}}
+      onUseItem={() => {}}
+      over={over}
+      onExit={() => {}}
+    />
+  );
+
+  test("focus moves to Attack when the duel opens, and to Exit when the player has won", async () => {
+    // Something behind the duel has focus, as a map button or the found popup would.
+    const behind = document.createElement("button");
+    document.body.appendChild(behind);
+    behind.focus();
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(el(null)));
+    expect(document.activeElement).toBe(button(host, "Attack"));
+    await act(async () => root.render(el({ loserId: "bob", opponentName: "bob", log: "", loot: [] })));
+    expect(document.activeElement).toBe(button(host, "Exit"));
   });
 });

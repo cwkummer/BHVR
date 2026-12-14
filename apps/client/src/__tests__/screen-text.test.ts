@@ -4,6 +4,7 @@ import {
   clockText,
   connectionStatusText,
   duelHintText,
+  foundPopupVisible,
   halfText,
   hpBarColor,
   isLowOnTime,
@@ -112,8 +113,20 @@ describe("hpBarColor", () => {
   });
 });
 
+describe("foundPopupVisible", () => {
+  test("shows what was found, except while a duel or its result covers the match screen", () => {
+    expect(foundPopupVisible(null, false)).toBe(false);
+    expect(foundPopupVisible([{ kind: "haste", bonus: 0 }], false)).toBe(true);
+    expect(foundPopupVisible([{ kind: "haste", bonus: 0 }], true)).toBe(false);
+  });
+});
+
 describe("duelHintText", () => {
   const base = { over: false, usedItem: null, locked: false, myAction: null, secondsLeft: 2 } as const;
+  test("the line for a screen reader has no seconds, which would be read out every second", () => {
+    expect(duelHintText({ ...base, announce: true })).toBe("No choice yet: you will attack when the round ends.");
+    expect(duelHintText({ ...base, announce: true, myAction: "ATTACK" })).toBe("You will attack this round.");
+  });
   test("says how the round will go in each state", () => {
     expect(duelHintText({ ...base, over: true })).toBe("The duel is over. Exit when you are ready.");
     expect(duelHintText({ ...base, usedItem: "chicken" })).toContain("flee at the end of this round and nothing");
