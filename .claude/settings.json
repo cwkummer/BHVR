@@ -1,5 +1,5 @@
 {
-  "model": "sonnet",
+  "model": "opusplan",
   "env": {
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "250000",
     "CLAUDE_CODE_SUBAGENT_MODEL": "haiku"
