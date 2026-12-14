@@ -46,32 +46,28 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 ## Status
 
-The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 20 includes `bun.lock`; both read much faster than their size.
+The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                    | Lines | Status      | Commit        |
-| --- | ---------------------------------------- | ----- | ----------- | ------------- |
-| 1   | Shared types and rules                   | 1,071 | Done        | 9f6e584       |
-| 2   | Duel rules                               | 1,117 | Done        | (this commit) |
-| 3   | Duel balance tools                       | 512   | Done        | (this commit) |
-| 4   | Items                                    | 1,062 | Done        | (this commit) |
-| 5   | Travel, meetings and alarms              | 661   | Done        | (this commit) |
-| 6   | Room storage and migrations              | 3,513 | Done        | (this commit) |
-| 7   | Room connections                         | 1,032 | Done        | (this commit) |
-| 8   | The `GameRoom` Durable Object            | 1,639 | Done        | (this commit) |
-| 9   | Lobby, regions and match settings        | 1,001 | Done        | (this commit) |
-| 10  | HTTP API and Worker plumbing             | 679   | Not started |               |
-| 11  | Identity, accounts and D1                | 1,591 | Not started |               |
-| 12  | Client connection and session            | 1,993 | Not started |               |
-| 13  | Client shell and screens outside a match | 2,200 | Not started |               |
-| 14  | Client match and duel screens            | 1,776 | Not started |               |
-| 15  | Client page, build and test setup        | 586   | Not started |               |
-| 16  | Durable Object test setup                | 330   | Not started |               |
-| 17  | Integration support and bots             | 2,265 | Not started |               |
-| 18  | Integration test files                   | 1,757 | Not started |               |
-| 19  | Load tests                               | 544   | Not started |               |
-| 20  | Workspace, lint and dependencies         | 1,306 | Not started |               |
-| 21  | CI and operations scripts                | 699   | Not started |               |
-| 22  | Documentation                            | 3,022 | Not started |               |
+| #   | Chunk                                            | Lines | Status      | Commit        |
+| --- | ------------------------------------------------ | ----- | ----------- | ------------- |
+| 1   | Shared types and rules                           | 1,071 | Done        | 9f6e584       |
+| 2   | Duel rules                                       | 1,117 | Done        | (this commit) |
+| 3   | Duel balance tools                               | 512   | Done        | (this commit) |
+| 4   | Items                                            | 1,062 | Done        | (this commit) |
+| 5   | Travel, meetings and alarms                      | 661   | Done        | (this commit) |
+| 6   | Room storage and migrations                      | 3,513 | Done        | (this commit) |
+| 7   | Room connections                                 | 1,032 | Done        | (this commit) |
+| 8   | The `GameRoom` Durable Object                    | 1,639 | Done        | (this commit) |
+| 9   | Lobby, regions and match settings                | 1,001 | Done        | (this commit) |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Not started |               |
+| 11  | Client connection and session                    | 1,993 | Not started |               |
+| 12  | Client shell and screens outside a match         | 2,200 | Not started |               |
+| 13  | Client match and duel screens                    | 1,776 | Not started |               |
+| 14  | Client page, build and test setup                | 586   | Not started |               |
+| 15  | Test setup, load tests, workspace and CI         | 2,882 | Not started |               |
+| 16  | Integration support and bots                     | 2,265 | Not started |               |
+| 17  | Integration test files                           | 1,757 | Not started |               |
+| 18  | Documentation                                    | 3,022 | Not started |               |
 
 ## The order
 
@@ -80,12 +76,12 @@ The chunks are numbered in review order, so a chunk can rely on the ones before 
 - **Chunk 1:** the shared types and rules that both apps import.
 - **Chunks 2 to 5:** the game rules, which need no Cloudflare.
 - **Chunks 6 to 9:** the Durable Objects built on those rules, with `GameRoom` itself (chunk 8) once its parts are known.
-- **Chunks 10 and 11:** the Worker's HTTP edge.
-- **Chunks 12 to 15:** the client.
-- **Chunks 16 to 21:** the tests and tooling.
-- **Chunk 22:** the documentation. It comes last so it can be checked against code that has just been reviewed.
+- **Chunk 10:** the Worker's HTTP edge (routes, identity and D1).
+- **Chunks 11 to 14:** the client.
+- **Chunks 15 to 17:** the tests and tooling. Chunk 15 groups the small, low-logic parts (test setup, load tests, workspace and CI); chunks 16 and 17 are the integration bots and the integration tests.
+- **Chunk 18:** the documentation. It comes last so it can be checked against code that has just been reviewed.
 
-Chunks 8, 12, 13 and 14 are the largest. Each can be split into two sittings at the point given in its section.
+Chunks 8, 11, 12 and 13 are the largest. Each can be split into two sittings at the point given in its section.
 
 ## The chunks
 
@@ -144,7 +140,7 @@ How a duel round is resolved: attacks, damage reduction, flee, consumables, and 
 - **Dice:** every random choice comes from the given `RandomSource`.
 - **Duration:** a duel always ends.
 
-**Also read:** `battle-rounds`, `battle-fleeing` and `battle-rematch` integration tests (chunk 18).
+**Also read:** `battle-rounds`, `battle-fleeing` and `battle-rematch` integration tests (chunk 17).
 
 ### 3. Duel balance tools
 
@@ -203,7 +199,7 @@ Trips between buildings, who fights whom when they meet, and when the room wakes
 - **Arrival order:** arrivals at the same moment are ordered the same way every time.
 - **Alarms:** an alarm is never set later than the earliest deadline, and a missed one cannot stall the match.
 
-**Also read:** `room-logic.test.ts` (chunk 7), the `travel` and `trip-announcements` integration tests (chunk 18).
+**Also read:** `room-logic.test.ts` (chunk 7), the `travel` and `trip-announcements` integration tests (chunk 17).
 
 ### 6. Room storage and migrations
 
@@ -234,7 +230,7 @@ The room's SQLite schema, its migrations, its queries and the caches in front of
 - **Restart:** the cache is rebuilt after a restart.
 - **Privacy:** snapshots never carry another player's private state.
 
-**Also read:** `config.test.ts` (chunk 11), whose migration checks guard this chunk.
+**Also read:** `config.test.ts` (chunk 10), whose migration checks guard this chunk.
 
 ### 7. Room connections
 
@@ -263,7 +259,7 @@ Sockets, liveness, message rate limits, forfeits and the per-player queue.
   - a returning player is not forfeited
 - **Message limits:** oversized or flooding messages are refused cheaply.
 
-**Also read:** the `connection` and `forfeit` integration tests (chunk 18).
+**Also read:** the `connection` and `forfeit` integration tests (chunk 17).
 
 ### 8. The `GameRoom` Durable Object
 
@@ -289,7 +285,7 @@ The match itself. It ties chunks 2 to 7 together: the match lifecycle, message h
 - **Message handling:** every client message is validated before it changes anything.
 - **Bystanders:** they learn only what the rules allow.
 
-**Also read:** the `match`, `match-timeout` and `api-and-protocol` integration tests (chunk 18).
+**Also read:** the `match`, `match-timeout` and `api-and-protocol` integration tests (chunk 17).
 
 ### 9. Lobby, regions and match settings
 
@@ -312,11 +308,11 @@ Queueing for a match, the countdown, the roster, regions, and the Worker variabl
 - **Stale players:** silent players leave the queue.
 - **Settings:** every Worker variable has a default and a checked range, and both match `docs/configuration.md`.
 
-**Also read:** the `lobby` integration test (chunk 18), the lobby load test (chunk 19).
+**Also read:** the `lobby` integration test (chunk 17), the lobby load test (chunk 15).
 
-### 10. HTTP API and Worker plumbing
+### 10. HTTP API, Worker plumbing, identity and accounts
 
-The Worker's routes, body limits, response headers, rate limits and the async Cloudflare helpers.
+The Worker's whole HTTP edge, in two parts: the routes, body limits, response headers, rate limits and async Cloudflare helpers; then Google sign-in, session tokens and socket tickets, player identity, creating accounts and names, the D1 schema and its migrations, and required secrets.
 
 **Files**
 
@@ -325,24 +321,6 @@ The Worker's routes, body limits, response headers, rate limits and the async Cl
 - `apps/server/src/cf-async.ts`
 - `apps/server/src/__tests__/http-rate-limit.test.ts`
 - `apps/server/src/__tests__/cf-async.test.ts`
-
-**Look for**
-
-- **Routes:**
-  - every route checks the session before it reads anything
-  - body limits apply to streamed bodies too
-- **Errors:** they have one shape and leak nothing.
-- **Headers:** every response carries the build id and the no-cache headers.
-- **D1 assignment:** joins and leaves cannot leave a user assigned to two matches.
-
-**Also read:** the `api-and-protocol`, `rate-limit` and `build-version` integration tests (chunk 18).
-
-### 11. Identity, accounts and D1
-
-Google sign-in, session tokens and socket tickets, player identity, creating accounts and names, the D1 schema and its migrations, and required secrets.
-
-**Files**
-
 - `apps/server/src/auth.ts`
 - `apps/server/src/player-identity.ts`
 - `apps/server/src/user-provisioning.ts`
@@ -357,17 +335,25 @@ Google sign-in, session tokens and socket tickets, player identity, creating acc
 
 **Look for**
 
-- **Google tokens:** issuer, audience, expiry and key rotation are all checked.
-- **Tokens and tickets:**
-  - a session token and a socket ticket cannot stand in for each other
-  - a ticket is bound to one match
-- **Accounts:** account creation is safe when two requests race.
-- **Names:** uniqueness ignores capitals.
-- **Secrets:** they are required and checked for length.
+- **HTTP API and Worker plumbing:**
+  - **Routes:**
+    - every route checks the session before it reads anything
+    - body limits apply to streamed bodies too
+  - **Errors:** they have one shape and leak nothing.
+  - **Headers:** every response carries the build id and the no-cache headers.
+  - **D1 assignment:** joins and leaves cannot leave a user assigned to two matches.
+- **Identity, accounts and D1:**
+  - **Google tokens:** issuer, audience, expiry and key rotation are all checked.
+  - **Tokens and tickets:**
+    - a session token and a socket ticket cannot stand in for each other
+    - a ticket is bound to one match
+  - **Accounts:** account creation is safe when two requests race.
+  - **Names:** uniqueness ignores capitals.
+  - **Secrets:** they are required and checked for length.
 
-**Also read:** the `connection` integration test (chunk 18).
+**Also read:** the `api-and-protocol`, `rate-limit`, `build-version` and `connection` integration tests (chunk 17).
 
-### 12. Client connection and session
+### 11. Client connection and session
 
 How the client signs in, keeps its session, polls the lobby, holds the match socket, and notices a new build.
 
@@ -402,7 +388,7 @@ How the client signs in, keeps its session, polls the lobby, holds the match soc
 - **Session token:** it is stored and cleared at the right moments.
 - **Server errors:** every error the server can send has a message for the player.
 
-### 13. Client shell and screens outside a match
+### 12. Client shell and screens outside a match
 
 The app shell and every screen a player sees outside a match: sign-in, choosing a build and a name, the lobby, errors, the end of a match and the update prompt.
 
@@ -439,7 +425,7 @@ The app shell and every screen a player sees outside a match: sign-in, choosing 
 - **Keyboard and labels:** every control can be reached by keyboard and has a label.
 - **Text:** it comes from `screen-text.ts` where shared.
 
-### 14. Client match and duel screens
+### 13. Client match and duel screens
 
 Everything a player sees during a match: the map, the header and timer, trips, the duel window and its result, and found items.
 
@@ -471,7 +457,7 @@ Everything a player sees during a match: the map, the header and timer, trips, t
 - **Map:** it works on a phone-sized screen.
 - **Information:** nothing shows that the player is not supposed to know.
 
-### 15. Client page, build and test setup
+### 14. Client page, build and test setup
 
 The HTML page, styles, security headers, the Vite build, the screenshot script and the client test setup.
 
@@ -497,9 +483,9 @@ The HTML page, styles, security headers, the Vite build, the screenshot script a
 - **Build:** it embeds the build id.
 - **Screenshot script:** it covers every screen.
 
-### 16. Durable Object test setup
+### 15. Test setup, load tests, workspace and CI
 
-The harness the Durable Object tests run in: the Workers runtime config, the fake clock and the room helpers.
+The tooling around the product, in four parts: the Durable Object test harness, the two load tests, the workspace, lint and dependency setup, and the CI workflow with the operations scripts.
 
 **Files**
 
@@ -509,14 +495,49 @@ The harness the Durable Object tests run in: the Workers runtime config, the fak
 - `apps/server/do-tests/env.d.ts`
 - `apps/server/do-tests/clock.ts`
 - `apps/server/do-tests/room-support.ts`
+- `apps/server/integration/load/full-match.load.test.ts`
+- `apps/server/integration/load/lobby.load.test.ts`
+- `apps/server/integration/load/load-env.ts`
+- `package.json`
+- `bun.lock`
+- `bunfig.toml`
+- `biome.json`
+- `biome/**`
+- `.gitignore`
+- `apps/server/package.json`
+- `apps/server/tsconfig.json`
+- `apps/server/tsconfig.test.json`
+- `apps/server/wrangler.jsonc`
+- `apps/server/src/__tests__/lint-rules.test.ts`
+- `.github/workflows/ci.yml`
+- `.github/actions/setup-bun/action.yml`
+- `scripts/**`
 
 **Look for**
 
-- **Fake clock:** it cannot leak between tests.
-- **Room helpers:** they drive the room the way real sockets do.
-- **Dice:** tests that depend on dice fix them.
+- **Durable Object test setup:**
+  - **Fake clock:** it cannot leak between tests.
+  - **Room helpers:** they drive the room the way real sockets do.
+  - **Dice:** tests that depend on dice fix them.
+- **Load tests:**
+  - **Settings:** every `LOAD_*` setting is validated and listed in `docs/load-tests.md`.
+  - **Report:** each number measures what its label says.
+  - **Checks:** they would fail on a real regression.
+- **Workspace, lint and dependencies:**
+  - **Scripts:** every script in `package.json` works from where the docs say to run it.
+  - **Versions:** pinned versions agree everywhere they appear.
+  - **Lint rules:**
+    - they catch what they claim to catch
+    - they flag nothing that is correct
+  - **Wrangler config:** dev and prod environments differ only where they must.
+  - **Ignored files:** generated and local files are ignored.
+- **CI and operations scripts:**
+  - **CI jobs:** each runs what the README and `docs/ci-scripts.md` say.
+  - **Job skipping:** skipping on `main` cannot skip a check that never passed.
+  - **Scripts:** each one fails loudly and never prints a secret.
+  - **Actions:** actions are pinned.
 
-### 17. Integration support and bots
+### 16. Integration support and bots
 
 The code the integration and load tests share: starting a local Worker, the test client, the pace, and the scripted bots. Also the tests of that code that need no server.
 
@@ -540,7 +561,7 @@ The code the integration and load tests share: starting a local Worker, the test
   - its waits time out with a clear message
 - **Bots:** they behave as `docs/bots.md` says.
 
-### 18. Integration test files
+### 17. Integration test files
 
 The tests that drive a real local Worker end to end.
 
@@ -571,70 +592,9 @@ The tests that drive a real local Worker end to end.
 - **Test isolation:** a test does not depend on what an earlier test left behind.
 - **File list:** `docs/integration-tests.md` lists every file.
 
-### 19. Load tests
+### 18. Documentation
 
-The two load tests and their shared helpers.
-
-**Files**
-
-- `apps/server/integration/load/full-match.load.test.ts`
-- `apps/server/integration/load/lobby.load.test.ts`
-- `apps/server/integration/load/load-env.ts`
-
-**Look for**
-
-- **Settings:** every `LOAD_*` setting is validated and listed in `docs/load-tests.md`.
-- **Report:** each number measures what its label says.
-- **Checks:** they would fail on a real regression.
-
-### 20. Workspace, lint and dependencies
-
-The workspace setup, the lint rules, TypeScript settings, the Worker's Wrangler config and the dependency versions.
-
-**Files**
-
-- `package.json`
-- `bun.lock`
-- `bunfig.toml`
-- `biome.json`
-- `biome/**`
-- `.gitignore`
-- `apps/server/package.json`
-- `apps/server/tsconfig.json`
-- `apps/server/tsconfig.test.json`
-- `apps/server/wrangler.jsonc`
-- `apps/server/src/__tests__/lint-rules.test.ts`
-
-**Look for**
-
-- **Scripts:** every script in `package.json` works from where the docs say to run it.
-- **Versions:** pinned versions agree everywhere they appear.
-- **Lint rules:**
-  - they catch what they claim to catch
-  - they flag nothing that is correct
-- **Wrangler config:** dev and prod environments differ only where they must.
-- **Ignored files:** generated and local files are ignored.
-
-### 21. CI and operations scripts
-
-The CI workflow and the shell scripts for deploying, watching CI and running operations against Cloudflare.
-
-**Files**
-
-- `.github/workflows/ci.yml`
-- `.github/actions/setup-bun/action.yml`
-- `scripts/**`
-
-**Look for**
-
-- **CI jobs:** each runs what the README and `docs/ci-scripts.md` say.
-- **Job skipping:** skipping on `main` cannot skip a check that never passed.
-- **Scripts:** each one fails loudly and never prints a secret.
-- **Actions:** actions are pinned.
-
-### 22. Documentation
-
-The README and everything in `docs/`, checked against the code reviewed in chunks 1 to 21.
+The README and everything in `docs/`, checked against the code reviewed in chunks 1 to 17.
 
 **Files**
 

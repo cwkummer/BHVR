@@ -742,3 +742,8 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Tests:** two DO tests in `lobby.do.test.ts`, both failing before the fix.
 - **Not changed:** a player who changes region mid-queue can for up to 3 s be in two regional queues; the `match_id` check at match start stops a second match.
 - **Where:** `apps/server/src/lobby.ts`, `apps/server/src/index.ts`, `apps/server/do-tests/lobby.do.test.ts`, `README.md`, `docs/code-review.md`.
+
+### The code review plan has 18 chunks, not 22
+
+- **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.
+- **Where:** `docs/code-review.md`, `README.md`.
