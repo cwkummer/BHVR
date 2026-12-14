@@ -6,7 +6,7 @@
  * From then on the player's `/api/join` leads to that match, never back here.
  *
  * Players have no connection to the lobby. They poll `/api/join`, which calls `poll()` for a player who is already
- * queued and `join()` otherwise; each call counts as "still here", and a player who has not been seen for `STALE_MS` is dropped from the queue.
+ * queued and `join()` otherwise; each call counts as "still here", and a player who has not been seen for `LOBBY_STALE_MS` is dropped from the queue.
  *
  * Starting a match takes several steps (create room, write D1) and may be interrupted, so the chosen roster
  * is saved first as `pending` and the steps are repeated until they all succeed; each step is idempotent.
@@ -102,6 +102,8 @@ export class Lobby extends DurableObject<Env> {
     return this.exclusive(async () => {
       const state = await this.load(region);
       const now = Date.now();
+      // Already on the roster of a match being made: wait for it, never queue again.
+      if (this.isPending(state, player.userId)) return this.status(state);
       const existing = state.queue.find((e) => e.userId === player.userId);
       if (existing) {
         existing.username = player.username;
@@ -125,6 +127,8 @@ export class Lobby extends DurableObject<Env> {
   poll(userId: string): Promise<LobbyReply | null> {
     return this.exclusive(async () => {
       const state = await this.loadExisting();
+      // On the roster of a match whose start is being retried: keep waiting (the alarm does the retrying).
+      if (state && this.isPending(state, userId)) return this.status(state);
       if (!state?.queue.some((e) => e.userId === userId)) return null;
       const now = Date.now();
       this.seen.set(userId, now);
@@ -135,16 +139,22 @@ export class Lobby extends DurableObject<Env> {
 
   /**
    * Takes the player out of the queue (the countdown is cancelled if too few are left). Does nothing if they are
-   * not queued.
+   * not queued. Returns false, changing nothing, for a player on the roster of a match being made: they must play it.
    */
-  leave(region: Continent, userId: string): Promise<void> {
+  leave(region: Continent, userId: string): Promise<boolean> {
     return this.exclusive(async () => {
       const state = await this.load(region);
+      if (this.isPending(state, userId)) return false;
       const before = state.queue.length;
       state.queue = state.queue.filter((e) => e.userId !== userId);
       this.seen.delete(userId);
       if (state.queue.length !== before) await this.advance(state, Date.now());
+      return true;
     });
+  }
+
+  private isPending(state: LobbyState, userId: string): boolean {
+    return state.pending?.players.some((p) => p.id === userId) ?? false;
   }
 
   async alarm(): Promise<void> {
@@ -224,15 +234,18 @@ export class Lobby extends DurableObject<Env> {
 
   /**
    * Takes each player's name from their account as the match is made. A queued player's poll no longer reads the
-   * account, so a name changed while queued reaches the queue only here.
+   * account, so a name changed while queued reaches the queue only here. Returns the ids of players the account
+   * already assigns to another match (a late request can queue a player who has one).
    */
-  private async refreshNames(pending: Pending): Promise<void> {
+  private async refreshNames(pending: Pending): Promise<Set<string>> {
     const ids = pending.players.map((p) => p.id);
-    const namesSql = `SELECT id, username FROM users WHERE id IN (${ids.map(() => "?").join(", ")})`;
+    const namesSql = `SELECT id, username, match_id FROM users WHERE id IN (${ids.map(() => "?").join(", ")})`;
     logD1(this.env, namesSql);
     const { results } = await d1Run(this.env.DB, { sql: namesSql, params: ids });
-    const names = new Map((results as { id: string; username: string }[]).map((r) => [r.id, r.username]));
+    const rows = results as { id: string; username: string; match_id: string | null }[];
+    const names = new Map(rows.map((r) => [r.id, r.username]));
     for (const p of pending.players) p.username = names.get(p.id) ?? p.username;
+    return new Set(rows.filter((r) => r.match_id !== null && r.match_id !== pending.matchId).map((r) => r.id));
   }
 
   /**
@@ -243,7 +256,20 @@ export class Lobby extends DurableObject<Env> {
     const pending = state.pending;
     if (!pending) return true;
     try {
-      await this.refreshNames(pending);
+      const taken = await this.refreshNames(pending);
+      if (taken.size > 0) {
+        // Players who already have a match are not put in a second one. Too few left: the rest go back to the front of the queue.
+        pending.players = pending.players.filter((p) => !taken.has(p.id));
+        if (pending.players.length < this.config.minPlayers) {
+          const now = Date.now();
+          const back = pending.players.map(({ id, username, ...stats }) => ({ userId: id, username, stats }));
+          for (const e of back) this.seen.set(e.userId, now);
+          state.queue = [...back, ...state.queue];
+          state.pending = null;
+          await this.save(state);
+          return true;
+        }
+      }
       const room = this.env.GAME_ROOM.get(this.env.GAME_ROOM.idFromName(pending.matchId), {
         locationHint: locationHintFor(state.region),
       });

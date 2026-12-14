@@ -729,3 +729,16 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - A socket closing while the final D1 write is waiting can set an alarm for "now". The wipe deletes the alarm.
   - With `MATCH_STATS=1` the room keeps every statement's cursor for the whole match. That is for the load tests only, and memory grows with the match length.
 - **Where:** `apps/server/src/game-room.ts`, `apps/server/do-tests/game-room.do.test.ts`, `docs/code-review.md`.
+
+### Code review chunk 9: lobby, regions and match settings
+
+- **Read:** `lobby.ts`, `match-config.ts`, `regions.ts`, `lobby-config.ts`, its DO and integration tests, and the `/api/join` and leave routes in `index.ts`.
+- **Checked and fine:** the 14 `MATCH_*` defaults and ranges match `docs/configuration.md`; the countdown (starts at the minimum, cancelled below it, a full queue starts at once, extra players wait); stale players are dropped after `LOBBY_STALE_MS`, also after a restart; the alarm is written only when needed; region fallback and location hints.
+- **Fixed (behaviour change, agreed):**
+  - **Start being retried:** a start that fails (room or D1) keeps its roster as `pending` and retries every 2 s. While that happened a rostered player's poll got "not queued", the Worker answered `choose_stats`, the client stopped polling, and they could forfeit as a no-show. Now `poll` and `join` answer a pending player with the lobby status (no queueing, no retry per poll), so they keep polling and are sent to the match once it is recorded.
+  - **Leaving:** `Lobby.leave` returns false for a pending player and `/api/lobby/leave` answers 409 ("Your match has already started"), as it already did once D1 held the assignment. Before, leave said OK and the retry put the player in the match anyway.
+  - **Second match:** the name read when a match is made (`refreshNames`) also reads `match_id`. Players assigned to another match are dropped from the roster (no extra D1 read); if fewer than the minimum remain, they go back to the front of the queue.
+- **Fixed (no behaviour change):** the `lobby.ts` header comment named `STALE_MS`; the constant is `LOBBY_STALE_MS`.
+- **Tests:** two DO tests in `lobby.do.test.ts`, both failing before the fix.
+- **Not changed:** a player who changes region mid-queue can for up to 3 s be in two regional queues; the `match_id` check at match start stops a second match.
+- **Where:** `apps/server/src/lobby.ts`, `apps/server/src/index.ts`, `apps/server/do-tests/lobby.do.test.ts`, `README.md`, `docs/code-review.md`.

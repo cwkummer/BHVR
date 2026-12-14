@@ -318,7 +318,8 @@ const app = baseApp
     if (user.matchId) return c.json({ error: "Your match has already started" }, 409);
 
     const { continent, lobby } = getLobbyStub(c);
-    await lobby.leave(continent, userId);
+    // The lobby refuses while the player's match is being made (not yet recorded in D1 above).
+    if (!(await lobby.leave(continent, userId))) return c.json({ error: "Your match has already started" }, 409);
     return c.json({ ok: true as const }, 200);
   })
   // "Back to lobby": releases the player from a match they are out of (eliminated, or the match has ended).

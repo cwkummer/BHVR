@@ -420,3 +420,72 @@ describe("starting a match", () => {
     expect((await inspect(stub)).saved?.pending).toBeNull();
   });
 });
+
+describe("players whose match is being made", () => {
+  const breakRoom = (stub: DurableObjectStub<Lobby>) =>
+    runInDurableObject(stub, (lobby) => {
+      const holder = lobby as unknown as { env: object };
+      const real = holder.env;
+      holder.env = {
+        ...real,
+        GAME_ROOM: {
+          idFromName: () => {
+            throw new Error("room unavailable");
+          },
+        },
+        __real: real,
+      };
+    });
+  const fixRoom = (stub: DurableObjectStub<Lobby>) =>
+    runInDurableObject(stub, (lobby) => {
+      const holder = lobby as unknown as { env: { __real: object } };
+      holder.env = holder.env.__real as { __real: object };
+    });
+
+  test("keep waiting while the start is retried: poll and join answer, nobody is queued again or may leave", async () => {
+    const players = await newPlayers(3);
+    const stub = freshLobby();
+    await breakRoom(stub);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const p of players) await stub.join("na", p, STATS);
+    const pending = (await inspect(stub)).saved?.pending;
+    expect(pending).not.toBeNull();
+
+    const polled = await stub.poll(players[0].userId);
+    expect(polled).not.toBeNull();
+    expect(polled?.matched).toBeUndefined();
+    expect((await stub.join("na", players[0], STATS))?.matched).toBeUndefined();
+    expect((await stub.join("na", players[0], null))?.matched).toBeUndefined();
+    expect(await stub.leave("na", players[0].userId)).toBe(false);
+    const after = await inspect(stub);
+    expect(after.saved?.queue).toEqual([]);
+    expect(after.saved?.pending).toEqual(pending);
+
+    await fixRoom(stub);
+    advance(2_000);
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    for (const p of players) expect((await matchOf(p.userId)).m).toBe((pending as { matchId: string }).matchId);
+    // Once the match is recorded the lobby no longer holds them: the Worker reads the assignment from D1.
+    expect(await stub.poll(players[0].userId)).toBeNull();
+  });
+
+  test("a player who already has a match is not put in a second one; the others return to the queue", async () => {
+    const players = await newPlayers(3);
+    const stub = freshLobby();
+    await d1Run(env.DB, {
+      sql: "INSERT INTO matches (id, region, status, created_at) VALUES ('old', 'na', 'ACTIVE', 0)",
+      params: [],
+    });
+    await d1Run(env.DB, {
+      sql: "UPDATE users SET match_id = 'old' WHERE id IN (?, ?)",
+      params: [players[0].userId, players[1].userId],
+    });
+    for (const p of players) await stub.join("na", p, STATS);
+    // Only one player is free, fewer than the 2 a match needs: no match is made and they wait in the queue.
+    expect((await matchOf(players[2].userId)).m).toBeNull();
+    const state = await inspect(stub);
+    expect(state.saved?.pending).toBeNull();
+    expect(state.saved?.queue.map((e) => e.userId)).toEqual([players[2].userId]);
+    expect((await matchOf(players[0].userId)).m).toBe("old");
+  });
+});
