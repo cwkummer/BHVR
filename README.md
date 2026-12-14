@@ -97,7 +97,9 @@ The room is the authoritative game server for one match. It is created by the lo
   count is rounded up to fill the last row (40 → 42 as 7 × 6, 80 → 81 as 9 × 9; `shared/building-map.ts`);
   labels are a row letter and a column number (A1, B3, …). Each player starts in a different building, spread evenly across the map (a random player on each spot). A
   player in a building (not in a duel or on a trip) sends `TRAVEL {to}` to go to any other building. A trip takes
-  5 seconds per step, where a step is one cell in any of the 8 directions (`MATCH_TRAVEL_STEP_MS` shortens it and
+  5 seconds per cell of straight-line distance between the two buildings, so a building next door in a row or column is 5 seconds
+  away, one diagonally next door about 7.1 (5 × √2), and the far corner of a 9 × 9 map about 56.6; the client shows the time to a
+  tenth of a second (`MATCH_TRAVEL_STEP_MS` shortens the 5 seconds and
   `MATCH_ORDERED_START=1` puts players in buildings 0, 1, 2… instead of the even spread; both are for tests). There is no fighting in transit and no changing course. Everyone sees the travellers (name, route,
   departure and arrival time); players inside buildings are invisible, and each client only knows its own building,
   trip and HP. A reconnecting client gets only the trips in progress. The room announces trips (`TRIPS_STARTED`)
@@ -125,8 +127,8 @@ The room is the authoritative game server for one match. It is created by the lo
     (see **Items**).
     **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
     screen (beside each fighter's bar as a whole number, rounded down; everywhere else with its halves). The main
-    screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a 1-step trip to a random adjacent
-    building (if both flee they go to different ones); the stayer then fights the next waiting player.
+    screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a trip to a random adjacent
+    building that always takes one step (5 seconds, even diagonally; if both flee they go to different ones); the stayer then fights the next waiting player.
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
   (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**
   (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**

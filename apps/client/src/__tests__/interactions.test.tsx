@@ -776,18 +776,22 @@ describe("BuildingMap", () => {
     expect(host.querySelector("button[aria-label='Building B2, you are here']")).not.toBeNull();
     expect(host.querySelector("button[aria-label='Travel to building B3, 5 seconds']")).not.toBeNull(); // next door
     expect(host.querySelector("button[aria-label='Travel to building B1, 5 seconds']")).not.toBeNull();
-    expect(host.querySelector("button[aria-label='Travel to building C1, 5 seconds']")).not.toBeNull(); // diagonal
-    expect(host.querySelector("button[aria-label='Travel to building A1, 5 seconds']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Travel to building C1, 7.1 seconds']")).not.toBeNull(); // diagonal
+    expect(host.querySelector("button[aria-label='Travel to building A1, 7.1 seconds']")).not.toBeNull();
     expect((host.querySelector("button[aria-label='Building B2, you are here']") as HTMLButtonElement).disabled).toBe(
       true,
     );
   });
 
-  test("a trip across the map takes five seconds for every building passed", async () => {
+  test("a trip takes five seconds for every cell of straight-line distance, shown to a tenth of a second", async () => {
     const big = buildingMapFor(20); // 9 × 9
     const host = await mount(<BuildingMap {...props} map={big} here={0} />);
     expect(host.querySelector("button[aria-label='Travel to building A3, 10 seconds']")).not.toBeNull();
-    expect(host.querySelector("button[aria-label='Travel to building I8, 40 seconds']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Travel to building B2, 7.1 seconds']")).not.toBeNull(); // diagonal
+    expect(host.querySelector("button[aria-label='Travel to building C3, 14.1 seconds']")).not.toBeNull(); // (2, 2)
+    expect(host.querySelector("button[aria-label='Travel to building A9, 40 seconds']")).not.toBeNull(); // along a row
+    expect(host.querySelector("button[aria-label='Travel to building I8, 53.2 seconds']")).not.toBeNull(); // (7, 8)
+    expect(host.querySelector("button[aria-label='Travel to building I9, 56.6 seconds']")).not.toBeNull(); // far corner
   });
 
   test("clicking a building asks to travel there", async () => {

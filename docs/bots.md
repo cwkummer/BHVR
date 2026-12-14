@@ -28,7 +28,7 @@ So the bots have to do what real players do, in the same proportions, and a matc
 A bot is easier to understand with these rules of the game in mind:
 
 - Players stand in buildings on a map. There are at least four buildings per player by default, rounded up to fill the grid (81 buildings for 20 players).
-- A player in a building travels to another one. A step is the move between neighbouring buildings. A trip of one or two steps takes one or two steps' time (5 s a step in production).
+- A player in a building travels to another one. A step is the move between neighbouring buildings (bots choose moves by steps). A trip takes the time of its straight-line distance: 5 s per cell in production, so a diagonal step takes 5 × √2 ≈ 7.1 s and a straight one 5 s.
 - **Players inside buildings are invisible.** The room only announces _trips_ (`TRIPS_STARTED`, and the trips in `SYNC_STATE`). A bot can never see where a standing player is.
 - **A duel starts at once when a player arrives in a building where another player who is not already in a duel stands.** Nothing else starts a duel.
 - A duel is a series of rounds in which each player chooses Attack or Flee. The loser is out. The last player standing wins. A match that nobody finishes ends at the time limit (20 minutes in production).

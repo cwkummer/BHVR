@@ -33,7 +33,7 @@ Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be 
 | `MATCH_SOCKET_SILENCE_MS`    | 15000   | 200 to 300000   | A socket silent this long (no ping) is closed and its player counted as away.                                                            |
 | `MATCH_LIVENESS_CHECK_MS`    | 5000    | 50 to 60000     | How often the room looks for silent sockets while any are open.                                                                          |
 | `MATCH_FINALIZE_RETRY_MS`    | 5000    | 50 to 60000     | How long a finished match waits before trying again to record its result in D1.                                                          |
-| `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One step of a trip.                                                                                                                      |
+| `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One cell of a trip's straight-line distance (a diagonal neighbour takes √2 times as long); also a fled duel's trip.                      |
 | `MATCH_TRIP_ANNOUNCE_MS`     | 1000    | 0 to 60000      | Trips are announced in batches this often; 0 announces each at once.                                                                     |
 | `MATCH_ALARM_TICK_MS`        | 0 (off) | 0 to 5000       | Rounds the room's alarm up to the next multiple, so events in one tick share an alarm. Off by default; see [decisions.md](decisions.md). |
 | `MATCH_BUILDINGS_PER_PLAYER` | 4       | 1 to 8          | The least buildings on the map for each player; the count is rounded up to fill the grid. A test setting; the game uses 4.               |

@@ -35,7 +35,14 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
-import { type BuildingMap, buildingMapFor, FLEE_STEPS, isBuildingId, stepsBetween } from "shared/building-map";
+import {
+  type BuildingMap,
+  buildingMapFor,
+  distanceBetween,
+  FLEE_STEPS,
+  isBuildingId,
+  travelDurationMs,
+} from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
   type BattleOutcome,
@@ -566,7 +573,12 @@ export class GameRoom extends DurableObject<Env> {
     const map = this.map();
     if (!isBuildingId(map, to) || to === entry.buildingId) return;
     const stepMs = this.config.travelStepMs;
-    const trip = this.startTripInTx(entry, to, stepsBetween(map, entry.buildingId, to) * stepMs, now);
+    const trip = this.startTripInTx(
+      entry,
+      to,
+      travelDurationMs(distanceBetween(map, entry.buildingId, to), stepMs),
+      now,
+    );
     this.announceTrip(trip);
     this.sendSelf(entry.playerId, {
       ...entry,

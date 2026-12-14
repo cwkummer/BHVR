@@ -6,7 +6,7 @@
  */
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { buildingMapFor, stepsBetween } from "shared/building-map";
+import { buildingMapFor, distanceBetween, travelDurationMs } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm, storageGetAlarm, storageList } from "../src/cf-async";
 import { seededRandom } from "../src/duel/random";
@@ -461,12 +461,27 @@ describe("trips", () => {
     });
   });
 
+  test("a diagonal trip takes √2 times a straight one, to the millisecond", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 0);
+    await travel(stub, "a", 5); // one across and one down in a 4 × 3 grid
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.arrivesAt - Date.now()).toBe(7_071);
+    expect((await inspect(stub)).alarm).toBe(Date.now() + 7_071);
+    clock.advance(7_070);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 0, travelTo: 5 });
+    clock.advance(1);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 5, travelTo: null });
+  });
+
   test("a trip to the far corner takes the longest time", async () => {
     const { stub } = await parkedMatch(120);
     await putIn(stub, "a", 0);
     await travel(stub, "a", 11); // the last of 12 buildings in a 4 × 3 grid
     const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
-    expect(a.arrivesAt - Date.now()).toBe(stepsBetween(map, 0, 11) * stepMs);
+    expect(a.arrivesAt - Date.now()).toBe(travelDurationMs(distanceBetween(map, 0, 11), stepMs)); // 3 across, 2 down: 3.6 cells
   });
 
   test("a request to a building that does not exist, to the same building, or of the wrong type is ignored", async () => {

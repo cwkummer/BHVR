@@ -8,6 +8,7 @@ import {
   buildingMapFor,
   buildingMapOfSize,
   cellOf,
+  distanceBetween,
   isBuildingId,
   neighbours,
   positionAlong,
@@ -89,17 +90,43 @@ describe("distance and trip time", () => {
     expect(stepsBetween(m, 0, 2)).toBe(2);
     expect(stepsBetween(m, 0, 20)).toBe(2); // (2, 2)
     expect(stepsBetween(m, 0, 8)).toBe(8); // along a row
-    expect(stepsBetween(m, 0, 79)).toBe(8); // the far corner: the longest trip
+    expect(stepsBetween(m, 0, 79)).toBe(8); // the far corner
     expect(stepsBetween(m, 5, 5)).toBe(0);
     expect(stepsBetween(m, 3, 40)).toBe(stepsBetween(m, 40, 3));
   });
 
-  test("about 5 seconds to an adjacent building and 5 more for each building between", () => {
+  test("the distance is the straight line between the centres of the buildings, in cells", () => {
+    expect(distanceBetween(m, 0, 1)).toBe(1);
+    expect(distanceBetween(m, 0, 9)).toBe(1); // straight down
+    expect(distanceBetween(m, 0, 10)).toBeCloseTo(Math.SQRT2, 12); // diagonal neighbour
+    expect(distanceBetween(m, 0, 2)).toBe(2);
+    expect(distanceBetween(m, 0, 11)).toBeCloseTo(Math.hypot(2, 1), 12); // 2 across, 1 down
+    expect(distanceBetween(m, 0, 79)).toBeCloseTo(Math.hypot(7, 8), 12);
+    expect(distanceBetween(m, 5, 5)).toBe(0);
+    expect(distanceBetween(m, 3, 40)).toBe(distanceBetween(m, 40, 3));
+  });
+
+  test("5 seconds a cell: next door in a row or column takes 5, a diagonal 5 × √2, to the millisecond", () => {
     expect(TRAVEL_STEP_MS).toBe(5_000);
-    expect(travelDurationMs(stepsBetween(m, 0, 1))).toBe(5_000);
-    expect(travelDurationMs(stepsBetween(m, 0, 2))).toBe(10_000);
-    expect(travelDurationMs(stepsBetween(m, 0, 79))).toBe(40_000);
+    expect(travelDurationMs(distanceBetween(m, 0, 1))).toBe(5_000);
+    expect(travelDurationMs(distanceBetween(m, 0, 9))).toBe(5_000);
+    expect(travelDurationMs(distanceBetween(m, 0, 10))).toBe(7_071); // 7.0710678…
+    expect(travelDurationMs(distanceBetween(m, 0, 2))).toBe(10_000);
+    expect(travelDurationMs(distanceBetween(m, 0, 20))).toBe(14_142); // (2, 2)
+    expect(travelDurationMs(distanceBetween(m, 0, 8))).toBe(40_000); // along a row
+    expect(travelDurationMs(distanceBetween(m, 0, 79))).toBe(Math.round(Math.hypot(7, 8) * 5_000)); // 53,151
     expect(travelDurationMs(3, 100)).toBe(300);
+  });
+
+  test("a diagonal costs √2 times a straight step, so cutting the corner is shorter than going around but not free", () => {
+    const diagonal = travelDurationMs(distanceBetween(m, 0, 10));
+    const straight = travelDurationMs(distanceBetween(m, 0, 1));
+    expect(diagonal / straight).toBeCloseTo(Math.SQRT2, 3);
+    expect(diagonal).toBeLessThan(2 * straight); // shorter than along two sides
+    expect(diagonal).toBeGreaterThan(straight);
+    // the longest trip on the 9 × 9 map is the far corner, 8 × 8 cells: 8√2 cells
+    const longest = Math.max(...Array.from({ length: m.count }, (_, id) => distanceBetween(m, 0, id)));
+    expect(longest).toBeCloseTo(8 * Math.SQRT2, 12);
   });
 });
 

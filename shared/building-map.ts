@@ -1,19 +1,21 @@
 /**
  * The match map: a grid of buildings, and the trips between them. Players spend the match inside buildings and
- * travel from one to another; a trip takes `TRAVEL_STEP_MS` for every step across the grid. Pure and shared, so the
- * server (who may travel where, and when they arrive) and the client (drawing and animating) agree.
+ * travel from one to another; a trip takes `TRAVEL_STEP_MS` for every cell of straight-line distance across the grid, so
+ * a diagonal to the next building takes √2 times as long as a straight one. Pure and shared, so the server (who may
+ * travel where, and when they arrive) and the client (drawing and animating) agree.
  *
  * Buildings are numbered 0..count−1 along the rows of the grid. A match's map has at least `BUILDINGS_PER_PLAYER`
  * buildings for every player, laid out in a square-ish `cols × rows` grid that is always full: the count is rounded up
- * to fill the last row (at most `cols − 1` extra buildings). A step is one cell in
- * any of the eight directions, so the number of steps between two buildings is the larger of their column and row
- * distances.
+ * to fill the last row (at most `cols − 1` extra buildings). A step is one cell in any of the eight directions, so the
+ * number of steps between two buildings is the larger of their column and row distances; it counts neighbourhoods (a
+ * bot's one- and two-step moves, how far apart players start), not time. How long a trip takes comes from the
+ * straight-line distance between the two buildings (`distanceBetween`).
  */
 
 export const BUILDINGS_PER_PLAYER = 4;
-/** How long one step of a trip takes (milliseconds): about 5 seconds to an adjacent building, 5 more per building between. */
+/** How long a trip takes per cell of straight-line distance (milliseconds): 5 seconds to a building next door in a row or column, about 7.07 to one diagonally next door. */
 export const TRAVEL_STEP_MS = 5_000;
-/** A fled duel sends the fighter to an adjacent building: one step. */
+/** A fled duel sends the fighter to an adjacent building: one step, which takes `TRAVEL_STEP_MS` however it lies. */
 export const FLEE_STEPS = 1;
 
 export type BuildingMap = { count: number; cols: number; rows: number };
@@ -50,16 +52,23 @@ export function buildingLabel(map: BuildingMap, id: number): string {
   return `${String.fromCharCode(65 + (row % 26))}${col + 1}`;
 }
 
-/** Whole steps between two buildings (diagonals count as one step). */
+/** Whole steps between two buildings (diagonals count as one step); a count of neighbourhoods, not a travel time. */
 export function stepsBetween(map: BuildingMap, a: number, b: number): number {
   const from = cellOf(map, a);
   const to = cellOf(map, b);
   return Math.max(Math.abs(from.col - to.col), Math.abs(from.row - to.row));
 }
 
-/** How long a trip of `steps` steps takes. */
-export function travelDurationMs(steps: number, stepMs: number = TRAVEL_STEP_MS): number {
-  return steps * stepMs;
+/** The straight-line distance between two buildings, in cells (the centres of adjacent cells are 1 apart, diagonal ones √2). */
+export function distanceBetween(map: BuildingMap, a: number, b: number): number {
+  const from = cellOf(map, a);
+  const to = cellOf(map, b);
+  return Math.hypot(from.col - to.col, from.row - to.row);
+}
+
+/** How long a trip of `cells` cells of straight-line distance takes, to the whole millisecond. */
+export function travelDurationMs(cells: number, stepMs: number = TRAVEL_STEP_MS): number {
+  return Math.round(cells * stepMs);
 }
 
 /** The buildings one step from `id` (up to eight), in ascending order. */

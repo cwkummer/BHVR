@@ -53,7 +53,7 @@ The fast pace runs every timer at a tenth of its production length, so a match t
 
 | Timer                          | Production | Fast   |
 | ------------------------------ | ---------- | ------ |
-| One travel step                | 5 s        | 500 ms |
+| One cell of travel             | 5 s        | 500 ms |
 | Duel round                     | 2.75 s     | 275 ms |
 | Grace period for a late action | 250 ms     | 25 ms  |
 | Match time limit               | 20 min     | 2 min  |

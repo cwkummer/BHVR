@@ -10,15 +10,15 @@ import { memo, useEffect, useState } from "react";
 import {
   type BuildingMap as BuildingMapSize,
   buildingLabel,
+  distanceBetween,
   positionAlong,
-  stepsBetween,
-  TRAVEL_STEP_MS,
+  travelDurationMs,
 } from "shared/building-map";
 import type { Trip } from "shared/protocol";
 
-/** Seconds a trip from `from` to `to` takes. */
+/** Seconds a trip from `from` to `to` takes, to a tenth of a second (5, 7.1, 14.1, …). */
 export const tripSeconds = (map: BuildingMapSize, from: number, to: number) =>
-  (stepsBetween(map, from, to) * TRAVEL_STEP_MS) / 1000;
+  Math.round(travelDurationMs(distanceBetween(map, from, to)) / 100) / 10;
 
 type GridProps = {
   map: BuildingMapSize;

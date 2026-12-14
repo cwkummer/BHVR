@@ -4,7 +4,7 @@
  * and fights against a player who is not connected. Every test uses its own users.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { buildingMapOfSize, neighbours, stepsBetween } from "shared/building-map";
+import { buildingMapOfSize, distanceBetween, neighbours, stepsBetween, travelDurationMs } from "shared/building-map";
 import type { ServerMessage } from "shared/protocol";
 import { GameClient, sleep, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
@@ -59,7 +59,7 @@ describe("where players start", () => {
 });
 
 describe("trips", () => {
-  test("a trip takes the same time for everyone to see, five seconds (here 0.3) for every step", async () => {
+  test("a trip takes the same time for everyone to see, five seconds (here 0.3) for every cell of straight-line distance", async () => {
     const pair = await joinTogether(["t1", "t2"]);
     const map = mapOf(pair[0]);
     const farthest = (from: number) =>
@@ -74,25 +74,25 @@ describe("trips", () => {
     );
     const from = a.building!;
     const far = farthest(from);
-    const steps = stepsBetween(map, from, far);
-    expect(steps).toBeGreaterThanOrEqual(2);
+    expect(stepsBetween(map, from, far)).toBeGreaterThanOrEqual(2);
+    const duration = travelDurationMs(distanceBetween(map, from, far), STEP_MS);
 
     const left = Date.now();
     a.send({ type: "TRAVEL", to: far });
     const announced = await b.waitForTrip();
     expect(announced).toMatchObject({ playerId: a.userId, from, to: far });
-    expect(announced.arrivesAt - announced.departedAt).toBe(steps * STEP_MS);
+    expect(announced.arrivesAt - announced.departedAt).toBe(duration);
     // While on the road the player is in no building.
     const own = await a.waitFor("SELF_UPDATE", (m) => m.self.trip !== null);
     expect(own.self).toMatchObject({ buildingId: null, trip: announced });
     expect(a.tripAnnouncements()[0]).toEqual(announced); // the traveller hears of it too
 
     await waitUntil(() => a.building === far, 15_000, "the traveller to arrive");
-    expect(Date.now() - left).toBeGreaterThanOrEqual(steps * STEP_MS - 50);
+    expect(Date.now() - left).toBeGreaterThanOrEqual(duration - 50);
     expect(a.self).toMatchObject({ buildingId: far, trip: null });
   }, 60_000);
 
-  test("a diagonal move to a neighbouring building is one step", async () => {
+  test("a diagonal move to a neighbouring building takes √2 times a straight one", async () => {
     const [a] = await joinTogether(["t3", "t4"]);
     const map = mapOf(a);
     const from = a.building!;
@@ -103,7 +103,7 @@ describe("trips", () => {
     const mark = a.mark();
     a.send({ type: "TRAVEL", to: diagonal });
     const trip = await a.waitForTrip(undefined, 5_000, mark);
-    expect(trip.arrivesAt - trip.departedAt).toBe(STEP_MS);
+    expect(trip.arrivesAt - trip.departedAt).toBe(Math.round(STEP_MS * Math.SQRT2));
   }, 30_000);
 });
 
