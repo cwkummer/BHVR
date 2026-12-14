@@ -541,3 +541,9 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** a test of where a player waits should not depend on how a duel's dice fall. The assertion is unchanged.
 - **Not confirmed:** seeds 1 to 8 all passed, so the exact roll that fails was not reproduced; the cause above is the likeliest, not proved. A fixed source makes the run repeatable either way.
 - **Where:** `apps/server/do-tests/game-room-trips.do.test.ts`, `apps/server/do-tests/game-room-items.do.test.ts`, `apps/server/do-tests/room-support.ts`.
+
+### Migrations review: `db:generate` runs from the repository root
+
+- **Decision:** the schemas, the D1 migration (0000) and the Durable Object migrations (0000 to 0005) agree: `drizzle-kit generate` reports no schema changes for either database, and the journal lists every file. One fault was fixed: `bun run db:generate` failed from the repository root ("No schema files found"), because the config files' paths are relative to `apps/server`. The script now changes into `apps/server` first, as the other `db:*` scripts do.
+- **Why:** the README tells people to run it after changing a schema, and it could not run as written, so a schema change would have been hand-edited or skipped. The `WITHOUT ROWID` risk is still guarded by the migrations test in `config.test.ts`.
+- **Where:** `package.json`.

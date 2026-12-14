@@ -24,7 +24,7 @@
     "lint:fix": "biome check --write .",
     "typecheck": "(cd shared && bun run typecheck) && (cd apps/server && bun run typecheck) && (cd apps/client && bun run typecheck)",
     "preview:prod": "bun run typecheck && bun --filter client build && cd apps/server && bunx wrangler dev --env prod",
-    "db:generate": "bunx drizzle-kit generate --config=apps/server/drizzle.d1.config.ts && bunx drizzle-kit generate --config=apps/server/drizzle.do.config.ts",
+    "db:generate": "cd apps/server && bunx drizzle-kit generate --config=drizzle.d1.config.ts && bunx drizzle-kit generate --config=drizzle.do.config.ts",
     "db:migrate:local": "cd apps/server && bunx wrangler d1 migrations apply rpg-global-db-dev --local",
     "db:migrate:dev": "cd apps/server && bunx wrangler d1 migrations apply rpg-global-db-dev --remote",
     "db:migrate:prod": "cd apps/server && bunx wrangler d1 migrations apply rpg-global-db-prod --env prod --remote",
