@@ -644,3 +644,14 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Fixed (no behaviour change):** the exact script now uses `damageHalf` from the rules instead of its own copy of the damage formula, so a change to the rule cannot leave it measuring something else. Its output is identical. The simulation's time was documented as "under 10 seconds" but takes 10 to 15 s (11.9 s here), so the README, `package.json` and the script header say that; the exact script's header said "seconds" and now says under a second; the longest pairing in the `duel-targets.ts` header is 8.39, not 8.40.
 - **Not changed:** `--seed` takes numbers above 2^32 and wraps them (harmless). The exact script's stopping point of 1e-13 left cannot change any printed figure.
 - **Where:** `apps/server/scripts/duel-exact.ts`, `apps/server/scripts/duel-targets.ts`, `apps/server/scripts/duel-balance.ts`, `README.md`, `package.json`, `docs/code-review.md`.
+
+### Code review chunk 4: items
+
+- **Read:** `room/items.ts`, `room/item-store.ts`, `shared/item-config.ts`, the item parts of `game-room.ts` (`pickUpLoot`, `shareOutItemsInTx`, `useItem`, the loot laid out at match creation) and the three test files. 26 unit tests and the 86 Durable Object tests passed.
+- **Checked and fine:** the item copy is safe to hand out because every write replaces the item object; the one-use-per-round limit; a heal at full health is refused and the item kept; the copy is read again from the table after a restart; a drawn item the winner cannot carry is left in the building and not replaced.
+- **Fixed (behaviour change, agreed):**
+  - `shareOutItemsInTx` drew the loser's items twice when there was a winner and threw the first draw away. It now draws once. The odds are the same; the random source is used less. The seeded tests passed unchanged.
+  - The item copy could keep a change that the table had rolled back, if a later statement in the same transaction threw. All room transactions now go through `GameRoom.transact`, which forgets the copy when a transaction fails, so the next read comes from the table.
+- **Fixed (no behaviour change):** a comment above `shareOutItemsInTx` had two sentences run together on one long line.
+- **Not changed:** the player list copy (`rosterCache`) works the same way and has the same rollback question; it belongs to the game-room chunk.
+- **Where:** `apps/server/src/game-room.ts`, `docs/code-review.md`.

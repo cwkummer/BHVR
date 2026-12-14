@@ -81,6 +81,7 @@ import { ItemStore } from "./room/item-store";
 import {
   drawLoot,
   gained,
+  type ItemRow,
   inventoryOf,
   layOutLoot,
   pickUpFromBuilding,
@@ -220,7 +221,7 @@ export class GameRoom extends DurableObject<Env> {
     const map = buildingMapFor(spec.players.length, this.config.buildingsPerPlayer);
     this.cachedMap = map;
     const starts = startingBuildings(map, spec.players.length, this.rng, this.config.orderedStart);
-    this.ctx.storage.transactionSync(() => {
+    this.transact(() => {
       this.db
         .insert(matchState)
         .values({
@@ -450,7 +451,7 @@ export class GameRoom extends DurableObject<Env> {
     const due = dueForfeits(rows, (id) => inDuel.has(id), now, times);
     for (const id of due) {
       if (this.getMatch()?.status !== "ACTIVE") return;
-      const elimination = this.ctx.storage.transactionSync(() => this.eliminateInTx(id, now));
+      const elimination = this.transact(() => this.eliminateInTx(id, now));
       this.announceElimination(id, elimination);
     }
   }
@@ -648,6 +649,19 @@ export class GameRoom extends DurableObject<Env> {
   // Items
   // ---------------------------------------------------------------------------------------------
 
+  /**
+   * Runs `fn` as one storage transaction. The item copy is updated as the statements run, so when the transaction fails
+   * (and the table is rolled back) the copy is forgotten and read again from the table.
+   */
+  private transact<T>(fn: () => T): T {
+    try {
+      return this.ctx.storage.transactionSync(fn);
+    } catch (e) {
+      this.items.clear();
+      throw e;
+    }
+  }
+
   /** What a player can carry now: their gear bonuses and consumables. */
   private carryOf(entry: RosterRow) {
     return {
@@ -669,7 +683,7 @@ export class GameRoom extends DurableObject<Env> {
     if (here.length === 0) return false;
     const { taken, carry } = pickUpFromBuilding(here, this.carryOf(entry));
     if (taken.length === 0) return false;
-    this.ctx.storage.transactionSync(() => {
+    this.transact(() => {
       for (const item of taken) this.items.give(item.id, playerId);
       if (carry.weaponBonus !== entry.weaponBonus || carry.armorBonus !== entry.armorBonus) {
         setGear(this.sql, this.rosterCache, playerId, carry);
@@ -683,7 +697,8 @@ export class GameRoom extends DurableObject<Env> {
   /**
    * A player leaves the match (call inside `transactionSync`, before they are eliminated, and not when their elimination
    * ends the match): items are drawn from what they carry (see `drawLoot`): the winner takes the ones they can
-   * carry and the others are left in `buildingId`, and with no winner (a forfeit) all of them are. The items not drawn are lost. A winner who arrived in that building to start this duel first takes what was already lying there. Returns
+   * carry and the others are left in `buildingId`, and with no winner (a forfeit) all of them are. The items not drawn
+   * are lost. A winner who arrived in that building to start this duel first takes what was already lying there. Returns
    * what the winner gained, to be sent after the transaction commits.
    */
   private shareOutItemsInTx(
@@ -704,13 +719,15 @@ export class GameRoom extends DurableObject<Env> {
     // Only what is drawn from the loser can go anywhere: to the winner, or into the building. The rest is lost (it stays
     // on the loser's rows, which nobody can reach; deleting it would only cost row writes).
     const loserItems = this.items.ownedBy(loserId);
-    let left = drawLoot(loserItems, this.rng);
+    let left: ItemRow[];
     if (winner && carry) {
       const looted = takeFromDefeated(loserItems, carry, this.rng);
       for (const item of looted.taken) this.items.give(item.id, winner.playerId);
       carry = looted.carry;
       left = looted.left;
       if (looted.taken.length > 0) gains.push({ source: "defeated", items: looted.taken.map(gained) });
+    } else {
+      left = drawLoot(loserItems, this.rng);
     }
     for (const item of left) this.items.drop(item.id, buildingId);
     if (winner && carry && (carry.weaponBonus !== winner.weaponBonus || carry.armorBonus !== winner.armorBonus)) {
@@ -746,7 +763,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     const use: DuelItemUse = { playerId: p.playerId, kind: msg.kind, healedHalf, hpHalf: hpHalf[mine] };
     uses.push(use);
-    this.ctx.storage.transactionSync(() => {
+    this.transact(() => {
       this.items.remove(item.id);
       setUses(this.sql, battle.id, hpHalf[0], hpHalf[1], JSON.stringify(uses));
     });
@@ -834,7 +851,7 @@ export class GameRoom extends DurableObject<Env> {
       arriverId: arrivingId === p1.id || arrivingId === p2.id ? arrivingId : null,
     };
 
-    this.ctx.storage.transactionSync(() => {
+    this.transact(() => {
       insertBattle(this.sql, battle);
       for (const id of [p1.id, p2.id]) setBattle(this.rosterCache, id, battle.id);
     });
@@ -921,7 +938,7 @@ export class GameRoom extends DurableObject<Env> {
     const outcomeKind: BattleOutcome = resolved.defeatedId ? "defeat" : "fled";
     this.dirtyBuildings.add(battle.buildingId); // whoever is still waiting there may fight now
     const winnerId = resolved.defeatedId ? participantIds.find((id) => id !== resolved.defeatedId)! : null;
-    const outcome = this.ctx.storage.transactionSync(() => {
+    const outcome = this.transact(() => {
       deleteBattle(this.sql, battle.id);
       participantIds.forEach((id, i) => {
         leaveDuel(this.sql, this.rosterCache, id, resolved.hpHalf[i]);
@@ -1071,7 +1088,7 @@ export class GameRoom extends DurableObject<Env> {
     const match = this.getMatch();
     if (match?.status !== "ACTIVE" || now < match.endsAt) return;
     if (this.db.select().from(battles).get()) return;
-    const results = this.ctx.storage.transactionSync(() => this.finishMatchInTx("time_limit", now));
+    const results = this.transact(() => this.finishMatchInTx("time_limit", now));
     this.announceMatchOver(results);
   }
 
