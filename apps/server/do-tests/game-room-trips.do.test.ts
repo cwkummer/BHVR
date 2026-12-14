@@ -274,6 +274,23 @@ describe("starting duels", () => {
     expect(after.players.find((p) => p.id === "c")).toMatchObject({ building: 5, travelTo: null, battleId: null });
   });
 
+  test("players who arrive together are paired in the order they set off, not by id", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "c", 7);
+    await travel(stub, "c", 5); // two steps: c sets off first and arrives with a and b
+    clock.advance(5_000);
+    await putIn(stub, "a", 4);
+    await putIn(stub, "b", 6);
+    await travel(stub, "a", 5);
+    await travel(stub, "b", 5);
+    clock.advance(5_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(1);
+    // c, who set off first, fights a (the lower id of the other two); b waits. By id alone, a and b would fight.
+    expect(after.players.filter((p) => p.battleId !== null).map((p) => p.id)).toEqual(["a", "c"]);
+  });
+
   test("players in different buildings do not fight", async () => {
     const { stub } = await parkedMatch(120);
     await putIn(stub, "a", 5);

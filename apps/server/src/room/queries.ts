@@ -93,11 +93,14 @@ export const travellers = (sql: SqlStorage, cache: RosterCache) =>
 /** Compares player ids as SQLite does (by code unit), so ties sort as they did when SQL ordered them. */
 const byId = (a: RosterRow, b: RosterRow) => (a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0);
 
-/** Trips that have reached their destination by `now`, in the order they arrived (ties by player id). */
+/**
+ * Trips that have reached their destination by `now`, in the order they arrived. Players who arrive together are ordered
+ * as `pairWaitingPlayers` orders them: the one who set off first, then by player id.
+ */
 export const dueArrivals = (sql: SqlStorage, cache: RosterCache, now: number) =>
   travellers(sql, cache)
     .filter((r) => r.arrivesAt <= now)
-    .sort((a, b) => a.arrivesAt - b.arrivesAt || byId(a, b));
+    .sort((a, b) => a.arrivesAt - b.arrivesAt || a.departedAt - b.departedAt || byId(a, b));
 
 /** When the next trip ends (null when nobody is travelling). */
 export const nextArrival = (sql: SqlStorage, cache: RosterCache): number | null => {

@@ -1,9 +1,8 @@
-import { storageDeleteAlarm, storageSetAlarm } from "../cf-async";
-
 /**
- * Durable Object alarm scheduling: pure helpers for choosing the next wake-up time and a small wrapper
+ * Durable Object alarm scheduling: a pure helper for choosing the next wake-up time and a small wrapper
  * that avoids redundant storage calls.
  */
+import { storageDeleteAlarm, storageSetAlarm } from "../cf-async";
 
 /**
  * Earliest of the given timestamps, ignoring null/undefined; null when there are none.

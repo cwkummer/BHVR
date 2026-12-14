@@ -665,3 +665,12 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Fixed (no behaviour change):** a comment above `shareOutItemsInTx` had two sentences run together on one long line.
 - **Not changed:** the player list copy (`rosterCache`) works the same way and has the same rollback question; it belongs to the game-room chunk.
 - **Where:** `apps/server/src/game-room.ts`, `docs/code-review.md`.
+
+### Code review chunk 5: travel, meetings and alarms
+
+- **Read:** `room/travel.ts`, `room/pairing.ts`, `room/alarm-schedule.ts`, how `game-room.ts` uses them (`requestTravel`, `completeArrivals`, `startDueDuels`, `syncNextAlarm`, `alarm`), `dueArrivals` and `nextArrival` in `room/queries.ts`, and the two test files. The pairing and room logic unit tests (51) and the trips Durable Object tests pass.
+- **Checked and fine:** an arrival where an unengaged player stands starts a duel at once, and one where a duel is going waits; a new trip only moves an alarm earlier, and the full recomputation runs when an alarm goes off or its time is unknown (after a restart); a paused duel is resumed at the time limit, so it cannot hold a match open; starting spots and flee destinations are fixed by the seed.
+- **Fixed (behaviour change, agreed):** players who arrived at the same moment were handled one at a time in player id order, and a duel was looked for after each, so with three arrivals the two lowest ids fought even when a third had set off first. `README.md` and `pairing.ts` say the one who set off first comes first. `dueArrivals` now orders by arrival time, then departure time, then id, as `pairWaitingPlayers` does. A Durable Object test covers it and fails without the change.
+- **Fixed (no behaviour change):** the file comment of `alarm-schedule.ts` sat below its import and still said "helpers"; it is at the top now.
+- **Not changed:** `fleeDestinations` on a one-building map has nothing to choose from; a match has two players at least, so the map never has fewer than 8 buildings. `setDuelPaused` does not wait for the alarm to be set (`void this.syncNextAlarm()`); that is for the game-room chunk.
+- **Where:** `apps/server/src/room/queries.ts`, `apps/server/src/room/alarm-schedule.ts`, `apps/server/do-tests/game-room-trips.do.test.ts`, `docs/code-review.md`.
