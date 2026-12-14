@@ -577,6 +577,9 @@ curl -X POST -H 'content-type: application/json' -d '{"idToken":"a.b.c"}' \
 Then sign in with two Google accounts in two browser profiles and play a match: this is the only check of
 the real Google sign-in.
 
+After CI on `main` is green and has deployed to dev, the two `curl` checks above are run and their result is reported
+with the CI result (see `docs/ci-scripts.md`); the sign-in check needs people and is not part of that run.
+
 ### Where it runs
 
 - **Worker:** in the Cloudflare data center nearest each request, so it differs per player. To see yours, open

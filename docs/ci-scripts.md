@@ -77,6 +77,7 @@ Run it right after pushing the branch. The script:
 4. Pushes the commit to `main` (never forced).
 5. Waits for the `main` run to register, then runs `ci-watch.sh` on it. That run includes the "Deploy to dev" job, so a green `main` run means dev is serving the commit.
 6. Fetches again and confirms `origin/main` equals the commit.
+7. Does not run the smoke test itself: after a green `main` run, the README's smoke test (the two `curl` checks) is run separately and its result reported with the CI result.
 
 A successful run looks like this:
 

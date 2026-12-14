@@ -829,6 +829,11 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Not changed:** the CI actions stay on major-version tags. SHA pinning is already listed in `docs/planned.md` (item 3), best done with automated dependency updates so the pins do not go stale.
 - **Where:** `apps/server/integration/load/load-env.ts`, `full-match.load.test.ts`, `lobby.load.test.ts`, `apps/server/src/__tests__/load-env.test.ts`, `docs/load-tests.md`, `docs/code-review.md`.
 
+### A smoke test on dev follows every green CI on `main`
+
+- **Decision:** once CI on `main` is green and "Deploy to dev" has passed, the README's smoke test (the `/api/health` and `/api/auth/google` curl checks against the dev Worker) is run and its result reported with the CI result. A failure stops the work, as a failed CI on `main` does. The manual two-account Google sign-in check stays a human step.
+- **Where:** `CLAUDE.md`, `README.md`, `docs/ci-scripts.md`.
+
 ### The code review plan has 18 chunks, not 22
 
 - **Decision:** the small, low-logic chunks are merged so each sitting is worth its setup: HTTP API and identity/accounts are one chunk (10), and DO test setup, load tests, workspace/lint and CI/scripts are one chunk (15). The chunks after them are renumbered: the client is 11 to 14, integration support and tests are 16 and 17, documentation is 18. Chunks 1 to 9 and their commits are unchanged. Merged chunks are reviewed part by part, and their section lists what each part checks.
