@@ -26,6 +26,7 @@ This README describes the system and how to run it. The detail lives in `docs/`:
 | [`docs/bots.md`](docs/bots.md)                           | The scripted bots used by the load tests and one integration test, and why they act the way they do.                                 |
 | [`docs/load-tests.md`](docs/load-tests.md)               | The load tests: scripts, settings, examples, the report and the usage log.                                                           |
 | [`docs/ci-scripts.md`](docs/ci-scripts.md)               | Watching CI from the command line and fast-forwarding `main` once the branch CI is green.                                            |
+| [`docs/code-review.md`](docs/code-review.md)             | The plan for reviewing the whole repository in 22 chunks, what each chunk is checked for, and the status of each.                    |
 | [`docs/planned.md`](docs/planned.md)                     | Features and changes agreed but not built yet.                                                                                       |
 | [`docs/decisions.md`](docs/decisions.md)                 | The log of decisions that shape the code, the tests and the workflow, with the reason for each. Add to it when you decide something. |
 

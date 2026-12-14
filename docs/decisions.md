@@ -579,3 +579,9 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Not covered:** a `delete(table)` or `insert(table)` with nothing after it, because `delete` is also a `Map` and `Set` method. No such query exists in the code; the README says so.
 - **Also:** the README's list of storage helpers now includes `storageList` and `storageGetAlarm`.
 - **Where:** `biome/no-bare-d1-query.grit`, `apps/server/src/__tests__/lint-rules.test.ts`, `README.md`.
+
+### A code review plan that covers the whole repository
+
+- **Decision:** reviews follow `docs/code-review.md`, which divides every tracked file of the product into 22 chunks, each reviewed in one sitting with the tests that cover it. A file belongs to exactly one chunk. A chunk does not need its own commit: fixes may be committed as they are made, and one commit may finish several small chunks. The commit that finishes a chunk records what was read, fixed and left alone here and updates the plan's status table. Earlier reviews of single areas are not counted, so every chunk starts as not started.
+- **Where:** `docs/code-review.md`, `README.md`.
+- **Kept in step by a script:** `bun run check:review` (`scripts/check-review-coverage.ts`) checks the plan against `git ls-files` and fails when a tracked file is in no chunk or in two, or a listed path matches nothing. Files kept outside the plan on purpose are passed with `--exclude`. It is not part of CI.
