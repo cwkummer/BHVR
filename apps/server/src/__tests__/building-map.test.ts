@@ -18,12 +18,12 @@ import {
 } from "shared/building-map";
 
 describe("map size", () => {
-  test("at least four buildings for every player, rounded up to fill the grid", () => {
-    expect(BUILDINGS_PER_PLAYER).toBe(4);
-    expect(buildingMapFor(2).count).toBe(9); // 8, filled to 3 × 3
-    expect(buildingMapFor(10).count).toBe(42); // 40, filled to 7 × 6
-    expect(buildingMapFor(20).count).toBe(81); // 80, filled to 9 × 9
-    expect(buildingMapFor(100).count).toBe(400); // already 20 × 20
+  test("at least six buildings for every player, rounded up to fill the grid", () => {
+    expect(BUILDINGS_PER_PLAYER).toBe(6);
+    expect(buildingMapFor(2).count).toBe(12); // already 4 × 3
+    expect(buildingMapFor(10).count).toBe(64); // 60, filled to 8 × 8
+    expect(buildingMapFor(20).count).toBe(121); // 120, filled to 11 × 11
+    expect(buildingMapFor(100).count).toBe(600); // already 25 × 24
     for (let players = 1; players <= 100; players++) {
       expect(buildingMapFor(players).count).toBeGreaterThanOrEqual(players * BUILDINGS_PER_PLAYER);
     }
@@ -37,8 +37,9 @@ describe("map size", () => {
   });
 
   test("the grid is as square as it can be, and holds every building", () => {
-    expect(buildingMapFor(2)).toEqual({ count: 9, cols: 3, rows: 3 });
-    expect(buildingMapFor(20)).toEqual({ count: 81, cols: 9, rows: 9 });
+    expect(buildingMapFor(2, 4)).toEqual({ count: 9, cols: 3, rows: 3 });
+    expect(buildingMapFor(10)).toEqual({ count: 64, cols: 8, rows: 8 });
+    expect(buildingMapFor(20)).toEqual({ count: 121, cols: 11, rows: 11 });
     expect(buildingMapOfSize(8)).toEqual({ count: 8, cols: 3, rows: 3 });
     expect(buildingMapOfSize(16)).toEqual({ count: 16, cols: 4, rows: 4 });
     for (let players = 1; players <= 100; players++) {
@@ -49,7 +50,7 @@ describe("map size", () => {
   });
 
   test("a map never has fewer than the buildings of one player", () => {
-    expect(buildingMapFor(0).count).toBe(4);
+    expect(buildingMapFor(0).count).toBe(6);
   });
 
   test("only whole numbers inside the map are buildings", () => {
@@ -66,7 +67,7 @@ describe("map size", () => {
 });
 
 describe("labels and cells", () => {
-  const m = buildingMapFor(20); // 9 × 9
+  const m = buildingMapFor(20, 4); // 9 × 9
   test("a building's cell and label", () => {
     expect(cellOf(m, 0)).toEqual({ col: 0, row: 0 });
     expect(cellOf(m, 10)).toEqual({ col: 1, row: 1 });
@@ -83,7 +84,7 @@ describe("labels and cells", () => {
 });
 
 describe("distance and trip time", () => {
-  const m = buildingMapFor(20); // 9 × 9
+  const m = buildingMapFor(20, 4); // 9 × 9
   test("steps are the larger of the column and row distances, so diagonals count once", () => {
     expect(stepsBetween(m, 0, 1)).toBe(1);
     expect(stepsBetween(m, 0, 10)).toBe(1); // diagonal neighbour
@@ -136,7 +137,7 @@ describe("neighbours", () => {
   test("a middle building has eight, a corner three", () => {
     expect(neighbours(m, 4)).toEqual([0, 1, 2, 3, 5, 6, 7]); // cell 8 does not exist
     expect(neighbours(m, 0)).toEqual([1, 3, 4]);
-    expect(neighbours(buildingMapFor(20), 40)).toEqual([30, 31, 32, 39, 41, 48, 49, 50]);
+    expect(neighbours(buildingMapFor(20, 4), 40)).toEqual([30, 31, 32, 39, 41, 48, 49, 50]);
   });
 
   test("never includes the building itself, one that does not exist or one that wraps around a row", () => {
@@ -160,7 +161,7 @@ describe("neighbours", () => {
 });
 
 describe("position along a trip", () => {
-  const m = buildingMapFor(20);
+  const m = buildingMapFor(20, 4);
   const trip = { from: 0, to: 2, departedAt: 1_000, arrivesAt: 11_000 };
   test("starts at the origin, ends at the destination and is linear between", () => {
     expect(positionAlong(m, trip, 1_000)).toEqual({ col: 0, row: 0 });

@@ -1,14 +1,23 @@
 import { BUILDINGS_PER_PLAYER, TRAVEL_STEP_MS } from "shared/building-map";
 import { LIVENESS_CHECK_MS, SOCKET_SILENCE_MS } from "./room/liveness";
 
+/** The game sizes a server can be launched with. */
+export const MATCH_SIZES = [10, 20] as const;
+export type MatchSize = (typeof MATCH_SIZES)[number];
+
 /**
  * Tunable numbers of a match, in one place. Defaults can be overridden per deployment with the optional
  * `MATCH_*` variables (see `matchConfigFromEnv`); anything missing or invalid falls back to the default.
  */
 export type MatchConfig = {
-  /** Most players in one match; a full queue starts a match at once. */
+  /**
+   * The game size a server is launched with: 10 or 20 players (`MATCH_SIZE`; 10 is the default). It sets the match's
+   * player limits below and so the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.
+   */
+  matchSize: MatchSize;
+  /** Most players in one match; a full queue starts a match at once. Equal to `matchSize` unless a test sets it. */
   maxPlayers: number;
-  /** Fewest players that may start a match. */
+  /** Fewest players that may start a match. Equal to `maxPlayers` unless a test sets it (then the wait below applies). */
   minPlayers: number;
   /** Seconds the lobby waits, once `minPlayers` are queued, before starting the match. */
   startWaitSeconds: number;
@@ -35,15 +44,16 @@ export type MatchConfig = {
    * of CPU with a 100 ms tick, and round and arrival messages came about 100 ms late.
    */
   alarmTickMs: number;
-  /** Buildings on the map for every player in the match (a test setting; the game uses 4). */
+  /** Buildings on the map for every player in the match (the game uses 6, which gives the 64 and 121 building maps). */
   buildingsPerPlayer: number;
   /** Test knob: players start in the buildings 0, 1, 2… in roster order, not spread evenly across the map. */
   orderedStart: boolean;
 };
 
 export const MATCH_CONFIG: MatchConfig = {
-  maxPlayers: 20,
-  minPlayers: 2,
+  matchSize: 10,
+  maxPlayers: 10,
+  minPlayers: 10,
   startWaitSeconds: 15,
   maxMinutes: 20,
   noShowSeconds: 30,
@@ -59,6 +69,7 @@ export const MATCH_CONFIG: MatchConfig = {
 };
 
 export type MatchConfigEnv = {
+  MATCH_SIZE?: string;
   MATCH_MAX_PLAYERS?: string;
   MATCH_MIN_PLAYERS?: string;
   MATCH_START_WAIT_SECONDS?: string;
@@ -82,13 +93,19 @@ function intOr(raw: string | undefined, fallback: number, min: number, max: numb
 }
 
 /**
- * The match config with environment overrides. The minimum is at least 2 (a match needs an opponent) and
- * never above the maximum.
+ * The match config with environment overrides. `MATCH_SIZE` (10 or 20) sets the size and, with it, the default
+ * maximum and minimum number of players. `MATCH_MAX_PLAYERS` and `MATCH_MIN_PLAYERS` are test settings that
+ * override those; the minimum is at least 2 (a match needs an opponent) and never above the maximum.
  */
 export function matchConfigFromEnv(env: MatchConfigEnv, base: MatchConfig = MATCH_CONFIG): MatchConfig {
-  const maxPlayers = intOr(env.MATCH_MAX_PLAYERS, base.maxPlayers, 2, 20);
-  const minPlayers = Math.min(intOr(env.MATCH_MIN_PLAYERS, base.minPlayers, 2, 20), maxPlayers);
+  const size = Number(env.MATCH_SIZE?.trim());
+  const matchSize = MATCH_SIZES.find((s) => s === size) ?? base.matchSize;
+  // A size set in the environment moves both limits with it; without one they stay as the base has them.
+  const sized = env.MATCH_SIZE !== undefined && matchSize !== base.matchSize;
+  const maxPlayers = intOr(env.MATCH_MAX_PLAYERS, sized ? matchSize : base.maxPlayers, 2, 20);
+  const minPlayers = Math.min(intOr(env.MATCH_MIN_PLAYERS, sized ? matchSize : base.minPlayers, 2, 20), maxPlayers);
   return {
+    matchSize,
     maxPlayers,
     minPlayers,
     startWaitSeconds: intOr(env.MATCH_START_WAIT_SECONDS, base.startWaitSeconds, 0, 3600),

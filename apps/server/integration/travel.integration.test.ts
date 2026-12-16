@@ -39,19 +39,19 @@ afterAll(async () => {
 const mapOf = (c: GameClient) => buildingMapOfSize(c.all("SYNC_STATE")[0].match.buildingCount);
 
 describe("where players start", () => {
-  test("each player starts in a building of their own, picked at random from four per player", async () => {
+  test("each player starts in a building of their own, picked at random from six per player", async () => {
     const seen: number[] = [];
     for (let n = 0; n < 4; n++) {
       const three = await joinTogether([`s${n * 3 + 1}`, `s${n * 3 + 2}`, `s${n * 3 + 3}`]);
       const map = mapOf(three[0]);
-      expect(map.count).toBe(12); // 3 players, 4 buildings each
+      expect(map.count).toBe(20); // 3 players, 6 buildings each (18), filled to 5 × 4
       const starts = three.map((c) => c.building!);
       expect(new Set(starts).size).toBe(3);
       for (const b of starts) expect(b >= 0 && b < map.count).toBe(true);
       seen.push(...starts);
       await Promise.all(three.map((c) => c.close()));
     }
-    // Twelve random starts out of 12 buildings are not always the first three buildings in order.
+    // Twelve random starts out of 20 buildings are not always the first three buildings in order.
     expect(seen.some((b) => b >= 3)).toBe(true);
   }, 90_000);
 });

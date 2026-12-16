@@ -47,9 +47,23 @@ describe("match ids", () => {
 });
 
 describe("matchConfigFromEnv", () => {
-  test("defaults: 20 players, start with 2 after 15 seconds", () => {
+  test("defaults: a 10-player game that starts when full, with a 15 second wait", () => {
     expect(matchConfigFromEnv({})).toEqual(MATCH_CONFIG);
-    expect(MATCH_CONFIG).toMatchObject({ maxPlayers: 20, minPlayers: 2, startWaitSeconds: 15 });
+    expect(MATCH_CONFIG).toMatchObject({ matchSize: 10, maxPlayers: 10, minPlayers: 10, startWaitSeconds: 15 });
+  });
+
+  test("MATCH_SIZE is 10 or 20 and moves both player limits; anything else keeps the default", () => {
+    expect(matchConfigFromEnv({ MATCH_SIZE: "20" })).toMatchObject({ matchSize: 20, maxPlayers: 20, minPlayers: 20 });
+    expect(matchConfigFromEnv({ MATCH_SIZE: "10" })).toMatchObject({ matchSize: 10, maxPlayers: 10, minPlayers: 10 });
+    for (const bad of ["15", "0", "abc", "", "20.5"]) {
+      expect(matchConfigFromEnv({ MATCH_SIZE: bad })).toEqual(MATCH_CONFIG);
+    }
+    // The player limits are test settings that win over the size.
+    expect(matchConfigFromEnv({ MATCH_SIZE: "20", MATCH_MAX_PLAYERS: "3", MATCH_MIN_PLAYERS: "2" })).toMatchObject({
+      matchSize: 20,
+      maxPlayers: 3,
+      minPlayers: 2,
+    });
   });
 
   test("applies valid overrides", () => {
@@ -71,6 +85,7 @@ describe("matchConfigFromEnv", () => {
         MATCH_ORDERED_START: "1",
       }),
     ).toEqual({
+      matchSize: 10,
       maxPlayers: 8,
       minPlayers: 3,
       startWaitSeconds: 1,
@@ -90,7 +105,7 @@ describe("matchConfigFromEnv", () => {
 
   test("ignores invalid values and never lets the minimum exceed the maximum or drop below 2", () => {
     expect(matchConfigFromEnv({ MATCH_MAX_PLAYERS: "abc", MATCH_START_WAIT_SECONDS: "-1" })).toEqual(MATCH_CONFIG);
-    expect(matchConfigFromEnv({ MATCH_BUILDINGS_PER_PLAYER: "0" }).buildingsPerPlayer).toBe(4);
+    expect(matchConfigFromEnv({ MATCH_BUILDINGS_PER_PLAYER: "0" }).buildingsPerPlayer).toBe(6);
     expect(matchConfigFromEnv({ MATCH_MIN_PLAYERS: "1" }).minPlayers).toBe(MATCH_CONFIG.minPlayers);
     expect(matchConfigFromEnv({ MATCH_MAX_PLAYERS: "4", MATCH_MIN_PLAYERS: "9" }).minPlayers).toBe(4);
     expect(matchConfigFromEnv({ MATCH_MAX_PLAYERS: "21" }).maxPlayers).toBe(MATCH_CONFIG.maxPlayers); // 20 is the most

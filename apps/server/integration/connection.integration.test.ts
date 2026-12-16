@@ -100,7 +100,7 @@ describe("a match's roster", () => {
         inventory: {},
       });
       expect(sync.trips).toEqual([]); // nobody has set off yet
-      expect(sync.match).toMatchObject({ playersAlive: 3, playersTotal: 3, buildingCount: 12 });
+      expect(sync.match).toMatchObject({ playersAlive: 3, playersTotal: 3, buildingCount: 20 });
       expect(Object.keys(sync.match).sort()).toEqual(["buildingCount", "endsAt", "playersAlive", "playersTotal"]);
       starts.add(sync.self.buildingId);
       // No name or id of anybody else appears in anything this player has been sent.

@@ -44,6 +44,12 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Where:** `shared/building-map.ts`, `apps/server/src/match-config.ts`; `LOAD_BUILDINGS_PER_PLAYER` in the load test.
 - **Changed by:** [The map is always a full grid](#the-map-is-always-a-full-grid) (4 per player is now the least).
 
+### A server runs 10 or 20 players, on 64 or 121 buildings
+
+- **Decision:** a server is launched with a game size of 10 or 20 players (`MATCH_SIZE`, default 10, stored in the match config like the 15 second lobby wait). The size is both the most and the fewest players of a match, so a match starts when it is full and the lobby countdown no longer applies; `MATCH_MAX_PLAYERS` and `MATCH_MIN_PLAYERS` stay as test settings (2 to 20) and win over the size. The game uses 6 buildings per player (was 4), which gives an 8 × 8 map (64 buildings) for 10 players and an 11 × 11 map (121) for 20. Start spots: 20 players use the equal lattice (rows 0, 3, 6, 9, columns 1, 3, 5, 7, 9); 10 players use a fixed staggered layout of rows of 2, 3, 2 and 3 (rows 1, 3, 5, 7; columns 1 and 5, 0, 3 and 6, 1 and 5, 0, 3 and 6), every player at least 2.2 cells from the next.
+- **Why:** two fixed sizes keep the balance and the map the same for every match of a server. Ten players do not divide into a grid, so their layout is written out.
+- **Where:** `apps/server/src/match-config.ts`, `shared/building-map.ts`, `apps/server/src/room/travel.ts` (`FIXED_LAYOUTS`), `docs/configuration.md`, `README.md`. The integration server still allows 2 to 20 players.
+
 ### Heals are named by their dice
 
 - **Decision:** the three heals are shown as "D6 Heal", "2D6 Heal" and "3D6 Heal" (were "Minor", "Medium" and "Large heal"). They are short enough that the narrow-screen "Med heal" name is gone.

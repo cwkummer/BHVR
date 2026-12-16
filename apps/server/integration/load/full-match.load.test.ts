@@ -22,7 +22,7 @@
  *                  limit, so 120 matches at 20 a time take about two hours); default is fast pacing: every timer at a tenth of its production length (500 ms per step, 275 ms rounds with a 25 ms grace period, 2-minute matches)
  *   LOAD_TRACE     "recent" (default) or "all", which makes the bots report their moves for the whole match, not only once four or fewer players
  *                  are left. The saved trace still covers the three games that spent longest at two players
- *   LOAD_BUILDINGS_PER_PLAYER  buildings on the map for every player (default 4, as in the game)
+ *   LOAD_BUILDINGS_PER_PLAYER  buildings on the map for every player (default 6, as in the game)
  *   LOAD_TICK_MS   MATCH_ALARM_TICK_MS for the run (default: the Worker's own default, 0 = no coalescing)
  *   LOAD_MAX_P95_MS  the 95th-percentile round lateness the test accepts (default 1000; with many matches on one local
  *                  core rounds run later, so raise it, e.g. 50 matches: 3000)

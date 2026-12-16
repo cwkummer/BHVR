@@ -2,7 +2,14 @@
  * Who fights whom inside a building, and where players start and flee to.
  */
 import { describe, expect, test } from "bun:test";
-import { buildingMapFor, buildingMapOfSize, cellOf, neighbours, stepsBetween } from "shared/building-map";
+import {
+  buildingMapFor,
+  buildingMapOfSize,
+  cellOf,
+  distanceBetween,
+  neighbours,
+  stepsBetween,
+} from "shared/building-map";
 import { seededRandom } from "../duel/random";
 import { type Occupant, pairWaitingPlayers } from "../room/pairing";
 import { fleeDestinations, spreadBuildings, startingBuildings } from "../room/travel";
@@ -75,7 +82,7 @@ describe("pairing in a building", () => {
 });
 
 describe("starting buildings", () => {
-  const map = buildingMapFor(20);
+  const map = buildingMapFor(20, 4);
 
   test("every player gets a different building", () => {
     for (let seed = 1; seed <= 20; seed++) {
@@ -106,11 +113,30 @@ describe("starting buildings", () => {
   });
 
   test("20 players on the 121-building map (6 per player) stand on an equal lattice: rows 3 apart, columns 2 apart", () => {
-    const big = buildingMapFor(20, 6);
+    const big = buildingMapFor(20);
     expect([big.cols, big.rows]).toEqual([11, 11]);
     const rows = [0, 3, 6, 9];
     const cols = [1, 3, 5, 7, 9];
     expect(spreadBuildings(big, 20)).toEqual(rows.flatMap((r) => cols.map((c) => r * big.cols + c)));
+  });
+
+  test("10 players on the 64-building map (6 per player) stand staggered in rows of 2, 3, 2 and 3, at least 2 cells apart", () => {
+    const m = buildingMapFor(10);
+    expect([m.cols, m.rows]).toEqual([8, 8]);
+    const spots = spreadBuildings(m, 10);
+    expect(spots).toHaveLength(10);
+    expect(new Set(spots).size).toBe(10);
+    const cells = spots.map((b) => cellOf(m, b));
+    const perRow = new Map<number, number[]>();
+    for (const c of cells) perRow.set(c.row, [...(perRow.get(c.row) ?? []), c.col]);
+    expect([...perRow.entries()]).toEqual([
+      [1, [1, 5]],
+      [3, [0, 3, 6]],
+      [5, [1, 5]],
+      [7, [0, 3, 6]],
+    ]);
+    for (const a of spots)
+      for (const b of spots) if (a !== b) expect(distanceBetween(m, a, b)).toBeGreaterThanOrEqual(2);
   });
 
   test("the spots of a full grid of players are equally spaced along rows and down columns, with margins within one cell", () => {
@@ -154,7 +180,7 @@ describe("starting buildings", () => {
   });
 
   test("two players start far apart", () => {
-    const small = buildingMapFor(2); // 8 buildings in a 3 by 3 grid
+    const small = buildingMapFor(2, 4); // 8 buildings in a 3 by 3 grid
     const [a, b] = spreadBuildings(small, 2);
     expect(stepsBetween(small, a, b)).toBeGreaterThanOrEqual(2);
   });
@@ -173,7 +199,7 @@ describe("starting buildings", () => {
 });
 
 describe("where a fleeing fighter runs", () => {
-  const map = buildingMapFor(2);
+  const map = buildingMapFor(2, 4);
 
   test("to a building next to the one they fled from", () => {
     for (let seed = 1; seed <= 50; seed++) {

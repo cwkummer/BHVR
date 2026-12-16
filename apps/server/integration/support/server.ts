@@ -128,8 +128,11 @@ export async function startServer(
       // tenth of production's (see `support/pace.ts`): rounds, the grace period for late choices, trip steps, the
       // trip announcement batch, the forfeit times for a player who never connects or stays away, and the liveness check
       // (ping, silence limit, check interval) and the finalize retry. Players start in the buildings 0, 1, 2… in roster order (production: random ones).
+      // The player limits are 2 to 20 here (production launches 10 or 20 players, `MATCH_SIZE`), so tests can start small matches.
       // A test can override any of them.
       ...Object.entries({
+        MATCH_MIN_PLAYERS: "2",
+        MATCH_MAX_PLAYERS: "20",
         MATCH_START_WAIT_SECONDS: "1",
         DUEL_ROUND_MS: String(pace.roundMs),
         DUEL_ACTION_GRACE_MS: String(pace.graceMs),

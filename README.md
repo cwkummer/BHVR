@@ -67,8 +67,10 @@ Cloudflare Worker  ─ apps/server/src/index.ts (Hono)
      by sending them with `/api/join`, which queues them in their continent's lobby (`na`, `eu`, `as`, `oc`, `sa`, `af`). While
      queued they can pick a different build (send new stats with `/api/join`) or leave the queue (`/api/lobby/leave`);
    - **the lobby** while they are queued (polls carry no stats).
-3. **Lobby.** Once `minPlayers` (2) are queued, a countdown of `startWaitSeconds` (15) starts; when it ends, or
-   `maxPlayers` (20) are queued, the first `maxPlayers` queued players become a match. The lobby creates the match's
+3. **Lobby.** A server is launched with a game size of 10 or 20 players (`MATCH_SIZE`, 10 by default), which is both
+   `maxPlayers` and `minPlayers`, so a match starts as soon as that many are queued. (If a test sets a lower
+   `minPlayers`, a countdown of `startWaitSeconds` (15) starts once that many are queued and the match starts when it
+   ends.) The first `maxPlayers` queued players become a match. The lobby creates the match's
    room with that **fixed roster**, records the match in D1 and sets each player's `users.match_id`. A player
    who stops polling for 3 seconds leaves the queue (the client polls every second, and at once when a hidden tab becomes
    visible again). All of these numbers are configurable (`apps/server/src/match-config.ts`, `MATCH_*` variables).
@@ -94,12 +96,12 @@ The room is the authoritative game server for one match. It is created by the lo
 
 - **Real time.** It uses hibernatable WebSockets. There is no game loop: everything is driven by the room alarm
   (trip arrivals, duel rounds, forfeits).
-- **The map.** There are at least 4 buildings per player in the match, on a square-ish grid that is always full: the
-  count is rounded up to fill the last row (40 → 42 as 7 × 6, 80 → 81 as 9 × 9; `shared/building-map.ts`);
+- **The map.** There are at least 6 buildings per player in the match, on a square-ish grid that is always full: the
+  count is rounded up to fill the last row (60 → 64 as 8 × 8 for a 10-player game, 120 → 121 as 11 × 11 for 20 players; `shared/building-map.ts`);
   labels are a row letter and a column number (A1, B3, …). Each player starts in a different building, spread evenly across the map (a random player on each spot). A
   player in a building (not in a duel or on a trip) sends `TRAVEL {to}` to go to any other building. A trip takes
   5 seconds per cell of straight-line distance between the two buildings, so a building next door in a row or column is 5 seconds
-  away, one diagonally next door about 7.1 (5 × √2), and the far corner of a 9 × 9 map about 56.6; the client shows the time to a
+  away, one diagonally next door about 7.1 (5 × √2), and the far corner of an 8 × 8 map about 49.5 (11 × 11: 70.7); the client shows the time to a
   tenth of a second (`MATCH_TRAVEL_STEP_MS` shortens the 5 seconds and
   `MATCH_ORDERED_START=1` puts players in buildings 0, 1, 2… instead of the even spread; both are for tests). There is no fighting in transit and no changing course. Everyone sees the travellers (name, route,
   departure and arrival time); players inside buildings are invisible, and each client only knows its own building,

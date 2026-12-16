@@ -12,7 +12,7 @@
  * straight-line distance between the two buildings (`distanceBetween`).
  */
 
-export const BUILDINGS_PER_PLAYER = 4;
+export const BUILDINGS_PER_PLAYER = 6;
 /** How long a trip takes per cell of straight-line distance (milliseconds): 5 seconds to a building next door in a row or column, about 7.07 to one diagonally next door. */
 export const TRAVEL_STEP_MS = 5_000;
 

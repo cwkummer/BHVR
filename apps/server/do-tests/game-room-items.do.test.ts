@@ -85,7 +85,7 @@ describe("items", () => {
   test("every building starts with one piece of gear and one consumable, in a table that is WITHOUT ROWID and has no index", async () => {
     const { stub } = await newMatch(120);
     const rows = await itemRows(stub);
-    const map = buildingMapFor(3);
+    const map = buildingMapFor(3, 4);
     expect(rows).toHaveLength(2 * map.count);
     expect(rows.map((r) => r.id)).toEqual(Array.from({ length: rows.length }, (_, i) => i + 1));
     for (let b = 0; b < map.count; b++) {

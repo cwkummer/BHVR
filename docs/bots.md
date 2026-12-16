@@ -27,7 +27,7 @@ So the bots have to do what real players do, in the same proportions, and a matc
 
 A bot is easier to understand with these rules of the game in mind:
 
-- Players stand in buildings on a map. There are at least four buildings per player by default, rounded up to fill the grid (81 buildings for 20 players).
+- Players stand in buildings on a map. There are at least six buildings per player by default, rounded up to fill the grid (64 buildings for 10 players, 121 for 20).
 - A player in a building travels to another one. A step is the move between neighbouring buildings (bots choose moves by steps). A trip takes the time of its straight-line distance: 5 s per cell in production, so a diagonal step takes 5 × √2 ≈ 7.1 s and a straight one 5 s.
 - **Players inside buildings are invisible.** The room only announces _trips_ (`TRIPS_STARTED`, and the trips in `SYNC_STATE`). A bot can never see where a standing player is.
 - **A duel starts at once when a player arrives in a building where another player who is not already in a duel stands.** Nothing else starts a duel.
@@ -163,7 +163,7 @@ The server's own timers (steps, rounds, forfeits) are scaled in `pace.ts` the sa
 - **Keeping games running:** `matches` games run at once. When one ends, a new batch is launched until `total` have been played. `lead` lets a replacement batch be joining before the game it replaces ends, so the number of running games does not dip.
 - **Noticing the end:** every 100 ms a watcher checks whether anyone in a room has seen `GAME_OVER`.
 - **Leaving:** when `leaveWhenOut` is on, a bot that is out calls `/api/match/leave` straight away, as a real player does, which also frees the user for the next batch.
-- **Starting buildings are spread evenly across the map** (`MATCH_ORDERED_START=0`), as in production: with 20 players, four rows of five, two cells apart, with a random player on each spot. The ordered start used by most integration tests is switched off here.
+- **Starting buildings are spread evenly across the map** (`MATCH_ORDERED_START=0`), as in production: with 20 players on the 11 × 11 map, four rows of five (rows 3 apart, columns 2 apart), with a random player on each spot. The ordered start used by most integration tests is switched off here.
 
 ## What the tests check afterwards
 

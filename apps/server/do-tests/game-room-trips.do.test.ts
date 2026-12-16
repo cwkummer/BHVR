@@ -29,7 +29,7 @@ describe("where players start", () => {
   test("each player starts in a building of their own, at full hit points", async () => {
     const { stub } = await newMatch(120);
     const { players } = await whereabouts(stub);
-    const map = buildingMapFor(3);
+    const map = buildingMapFor(3, 4);
     expect(map.count).toBe(12);
     expect(new Set(players.map((p) => p.building)).size).toBe(3);
     for (const p of players) {
@@ -87,7 +87,7 @@ describe("recovery of duel references", () => {
 });
 
 describe("trips", () => {
-  const map = buildingMapFor(3);
+  const map = buildingMapFor(3, 4);
   const stepMs = 5_000;
 
   test("a trip takes 5 seconds a step, and the alarm is set for the arrival", async () => {

@@ -34,14 +34,32 @@ function evenPositions(length: number, n: number): number[] {
 }
 
 /**
+ * Hand-made layouts for the sizes a server is launched with, as [row, columns...] lists, used instead of the general
+ * rule below. Ten players on the 8 by 8 map (the 10-player game) do not divide into a grid, so they stand staggered in
+ * rows of 2, 3, 2 and 3: every player is at least 2.2 cells from the nearest other one. Keyed `"<cols>x<rows>/<players>"`.
+ */
+const FIXED_LAYOUTS: Readonly<Record<string, ReadonlyArray<readonly [number, ...number[]]>>> = {
+  "8x8/10": [
+    [1, 1, 5],
+    [3, 0, 3, 6],
+    [5, 1, 5],
+    [7, 0, 3, 6],
+  ],
+};
+
+/**
  * `players` distinct buildings spread evenly over the map: the players are split into rows, as evenly as the grid
  * allows, the rows are spaced evenly down the map (`evenPositions`: one whole-cell gap between every two rows), and
- * the players of a row are spaced evenly along it the same way. For 20 players on the 9 by 9 map that is four rows of
- * five, two cells apart; on the 11 by 11 map of 6 buildings per player, rows 3 apart and columns 2 apart. A spot that
+ * the players of a row are spaced evenly along it the same way. For 20 players on the 9 by 9 map (4 buildings per player) that is
+ * four rows of five, two cells apart; on the 11 by 11 map of the 20-player game, rows 3 apart and columns 2 apart. A spot that
  * does not exist (the last row of the grid may be short) or is taken goes to the nearest building that is free, the
- * lowest number first. The same map and number of players always give the same spots.
+ * lowest number first. Layouts in `FIXED_LAYOUTS` win over all this. The same map and number of players always give the same spots.
  */
 export function spreadBuildings(map: BuildingMap, players: number): number[] {
+  const fixed = FIXED_LAYOUTS[`${map.cols}x${map.rows}/${players}`];
+  if (fixed && map.count === map.cols * map.rows) {
+    return fixed.flatMap(([row, ...cols]) => cols.map((col) => row * map.cols + col));
+  }
   const count = Math.min(players, map.count);
   const rowsOfPlayers = Math.max(1, Math.min(map.rows, count, Math.round(Math.sqrt((count * map.rows) / map.cols))));
   const taken = new Set<number>();
