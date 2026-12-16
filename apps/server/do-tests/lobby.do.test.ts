@@ -527,6 +527,19 @@ describe("admin bots", () => {
     expect(matchId).toMatch(/^na-[0-9a-f]{12}$/);
   });
 
+  test("bots stay queued past the stale time while the admin keeps polling, and the countdown runs", async () => {
+    const [admin] = await newPlayers(1);
+    const stub = freshLobby();
+    await stub.join("na", { ...admin, admin: true }, STATS);
+    await stub.addBots("na", admin.userId);
+    for (let i = 0; i < 4; i++) {
+      advance(LOBBY_STALE_MS / 2); // 6 s in all, twice the stale time; the admin polls every 1.5 s, bots never do
+      await stub.join("na", { ...admin, admin: true }, STATS);
+    }
+    expect(await botsInQueue(stub)).toHaveLength(2);
+    expect((await inspect(stub)).saved?.startsAt).not.toBeNull();
+  });
+
   test("bots are never written to the users table, and a lobby with no human left drops them", async () => {
     const [admin] = await newPlayers(1);
     const stub = freshLobby();

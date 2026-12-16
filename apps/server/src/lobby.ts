@@ -232,7 +232,8 @@ export class Lobby extends DurableObject<Env> {
     if (state.pending && !(await this.commit(state))) retry = true;
 
     while (!retry) {
-      state.queue = state.queue.filter((e) => now - this.seenAt(e, now) <= LOBBY_STALE_MS);
+      // A bot never polls, so it is never stale; it goes when no real player is left (next line).
+      state.queue = state.queue.filter((e) => e.bot || now - this.seenAt(e, now) <= LOBBY_STALE_MS);
       // Bots are only there for the real player who added them: with none left, they go too.
       if (!state.queue.some((e) => !e.bot)) state.queue = [];
       if (state.queue.length < this.config.minPlayers) {
@@ -268,7 +269,8 @@ export class Lobby extends DurableObject<Env> {
     if (retry) next = now + START_RETRY_MS;
     else if (state.startsAt !== null) next = state.startsAt;
     else if (state.queue.length > 0) {
-      next = Math.min(...state.queue.map((e) => this.seenAt(e, now))) + LOBBY_STALE_MS + 50;
+      const real = state.queue.filter((e) => !e.bot); // a bot is never stale, so it sets no alarm
+      next = Math.min(...real.map((e) => this.seenAt(e, now))) + LOBBY_STALE_MS + 50;
     }
     await this.arm(next, now);
   }
