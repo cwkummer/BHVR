@@ -2,7 +2,7 @@
  * Who fights whom inside a building, and where players start and flee to.
  */
 import { describe, expect, test } from "bun:test";
-import { buildingMapFor, buildingMapOfSize, neighbours, stepsBetween } from "shared/building-map";
+import { buildingMapFor, buildingMapOfSize, cellOf, neighbours, stepsBetween } from "shared/building-map";
 import { seededRandom } from "../duel/random";
 import { type Occupant, pairWaitingPlayers } from "../room/pairing";
 import { fleeDestinations, spreadBuildings, startingBuildings } from "../room/travel";
@@ -103,6 +103,31 @@ describe("starting buildings", () => {
     const cols = [0, 2, 4, 6, 8];
     const expected = rows.flatMap((r) => cols.map((c) => r * map.cols + c));
     expect(spreadBuildings(map, 20)).toEqual(expected);
+  });
+
+  test("20 players on the 121-building map (6 per player) stand on an equal lattice: rows 3 apart, columns 2 apart", () => {
+    const big = buildingMapFor(20, 6);
+    expect([big.cols, big.rows]).toEqual([11, 11]);
+    const rows = [0, 3, 6, 9];
+    const cols = [1, 3, 5, 7, 9];
+    expect(spreadBuildings(big, 20)).toEqual(rows.flatMap((r) => cols.map((c) => r * big.cols + c)));
+  });
+
+  test("the spots of a full grid of players are equally spaced along rows and down columns, with margins within one cell", () => {
+    for (let perPlayer = 3; perPlayer <= 8; perPlayer++) {
+      const m = buildingMapFor(20, perPlayer);
+      const cells = spreadBuildings(m, 20).map((b) => cellOf(m, b));
+      const rowIds = [...new Set(cells.map((c) => c.row))].sort((a, b) => a - b);
+      expect(rowIds).toHaveLength(4);
+      const gaps = (xs: number[]) => xs.slice(1).map((x, i) => x - xs[i]);
+      expect(new Set(gaps(rowIds)).size).toBe(1);
+      expect(Math.abs(rowIds[0] - (m.rows - 1 - rowIds[3]))).toBeLessThanOrEqual(1);
+      for (const r of rowIds) {
+        const colIds = cells.filter((c) => c.row === r).map((c) => c.col);
+        expect(new Set(gaps(colIds)).size).toBe(1);
+        expect(Math.abs(colIds[0] - (m.cols - 1 - colIds[colIds.length - 1]))).toBeLessThanOrEqual(1);
+      }
+    }
   });
 
   test("every building is within two steps of a start, and no two starts are next to each other", () => {

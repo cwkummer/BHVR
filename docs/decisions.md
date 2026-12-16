@@ -215,6 +215,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** asked for, so that a match starts with the players spread over the map rather than possibly clumped. This is a server rule, so it applies to real matches too. Its effect on how long matches last has not been measured yet.
 - **Alternative not taken:** an even spread with a random building inside each region would keep the layout different from match to match. It was not chosen; the spots are the same every match.
 - **Where:** `apps/server/src/room/travel.ts` (`startingBuildings`, `spreadBuildings`), `apps/server/src/__tests__/pairing.test.ts`.
+- **Update (2026-12-16): equal whole-cell gaps.** Rows and columns were placed at fractions of the map size, so on the 11 × 11 map of 6 buildings per player the row gaps were uneven (3, 2, 3). Spots are now an equal lattice: one whole-cell gap between every two rows and between every two players of a row (`evenPositions`), as close to map size ÷ count as fits, centred so the margins at the two ends differ by at most one cell. The 9 × 9 layout is unchanged (four rows of five, two apart); on 11 × 11 the rows are 3 apart (rows 0, 3, 6, 9) and the columns 2 apart (columns 1, 3, 5, 7, 9). Map sizes where the old fractions rounded differently may move a spot by a cell.
 
 ### Every bot hunts once three or fewer players are left
 

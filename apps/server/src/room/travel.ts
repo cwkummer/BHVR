@@ -23,23 +23,35 @@ export function startingBuildings(map: BuildingMap, players: number, rng: Random
 }
 
 /**
+ * `n` positions along a line of `length` cells, a whole number of cells apart (the same gap between every two),
+ * as close to `length / n` apart as fits, and centred: the margins at the two ends differ by at most one cell.
+ */
+function evenPositions(length: number, n: number): number[] {
+  if (n === 1) return [Math.floor((length - 1) / 2)];
+  const gap = Math.max(1, Math.min(Math.round(length / n), Math.floor((length - 1) / (n - 1))));
+  const first = Math.floor((length - 1 - (n - 1) * gap) / 2);
+  return Array.from({ length: n }, (_, i) => first + i * gap);
+}
+
+/**
  * `players` distinct buildings spread evenly over the map: the players are split into rows, as evenly as the grid
- * allows, the rows are spaced evenly down the map, and the players of a row are spaced evenly along it. For 20
- * players on the 9 by 9 map that is four rows of five, two cells apart. A spot that does not exist (the last row of the
- * grid may be short) or is taken goes to the nearest building that is free, the lowest number first. The same
- * map and number of players always give the same spots.
+ * allows, the rows are spaced evenly down the map (`evenPositions`: one whole-cell gap between every two rows), and
+ * the players of a row are spaced evenly along it the same way. For 20 players on the 9 by 9 map that is four rows of
+ * five, two cells apart; on the 11 by 11 map of 6 buildings per player, rows 3 apart and columns 2 apart. A spot that
+ * does not exist (the last row of the grid may be short) or is taken goes to the nearest building that is free, the
+ * lowest number first. The same map and number of players always give the same spots.
  */
 export function spreadBuildings(map: BuildingMap, players: number): number[] {
   const count = Math.min(players, map.count);
   const rowsOfPlayers = Math.max(1, Math.min(map.rows, count, Math.round(Math.sqrt((count * map.rows) / map.cols))));
   const taken = new Set<number>();
   const spots: number[] = [];
+  const rowCells = evenPositions(map.rows, rowsOfPlayers);
   for (let r = 0; r < rowsOfPlayers; r++) {
     const inRow = Math.floor((count * (r + 1)) / rowsOfPlayers) - Math.floor((count * r) / rowsOfPlayers);
-    const row = Math.floor(((r + 0.5) * map.rows) / rowsOfPlayers);
+    const colCells = evenPositions(map.cols, inRow);
     for (let j = 0; j < inRow; j++) {
-      const col = Math.floor(((j + 0.5) * map.cols) / inRow);
-      const spot = nearestFree(map, row, col, taken);
+      const spot = nearestFree(map, rowCells[r], colCells[j], taken);
       taken.add(spot);
       spots.push(spot);
     }
