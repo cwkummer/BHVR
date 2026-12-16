@@ -1,7 +1,7 @@
 /**
  * The regional lobby Durable Object (`Lobby`, one per region). Players waiting for a game queue here. Once
- * `minPlayers` are queued a countdown of `startWaitSeconds` begins; when it ends (or the queue holds
- * `maxPlayers`) the first `maxPlayers` queued players become the fixed roster of a new match: the lobby
+ * `minPlayers` are queued a countdown of `startWaitSeconds` begins (the players see "about to start"); when it ends
+ * the first `maxPlayers` queued players become the fixed roster of a new match: the lobby
  * creates the match's `GameRoom`, records the match in D1 and assigns each player to it (`users.match_id`).
  * From then on the player's `/api/join` leads to that match, never back here.
  *
@@ -207,7 +207,7 @@ export class Lobby extends DurableObject<Env> {
         break;
       }
       state.startsAt ??= now + this.config.startWaitSeconds * 1000;
-      if (state.queue.length < this.config.maxPlayers && now < state.startsAt) break;
+      if (now < state.startsAt) break;
 
       const chosen = state.queue.slice(0, this.config.maxPlayers);
       state.queue = state.queue.slice(this.config.maxPlayers);

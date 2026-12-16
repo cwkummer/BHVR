@@ -26,6 +26,17 @@ beforeEach(() => {
 
 /** A lobby no other test has touched. */
 const freshLobby = () => env.LOBBY.get(env.LOBBY.idFromName(`lobby-${++lobbyNumber}`));
+/** A lobby with no countdown that waits for a full queue, for the tests of how a match is made: it starts as soon as the queue is full. */
+const lobbyThatStartsWhenFull = async () => {
+  const stub = freshLobby();
+  await runInDurableObject(stub, (lobby) => {
+    const holder = lobby as unknown as {
+      config: { maxPlayers: number; minPlayers?: number; startWaitSeconds?: number };
+    };
+    holder.config = { ...holder.config, minPlayers: holder.config.maxPlayers, startWaitSeconds: 0 };
+  });
+  return stub;
+};
 const advance = clock.advance;
 
 /** Creates `n` players in D1 (a match start assigns them) and returns their ids. */
@@ -198,7 +209,7 @@ describe("Lobby.poll (a queued player's poll, without reading their account)", (
 
   test("a name changed while queued is the name the match is made with", async () => {
     const players = await newPlayers(3);
-    const stub = freshLobby();
+    const stub = await lobbyThatStartsWhenFull();
     await stub.join("na", players[0], STATS);
     await stub.join("na", players[1], STATS);
     await d1Run(env.DB, { sql: "UPDATE users SET username = ? WHERE id = ?", params: ["NewName", players[0].userId] });
@@ -334,7 +345,7 @@ describe("storage writes", () => {
 describe("starting a match", () => {
   test("a full queue starts a match at once and assigns every player to it", async () => {
     const players = await newPlayers(3);
-    const stub = freshLobby();
+    const stub = await lobbyThatStartsWhenFull();
     await stub.join("na", players[0], STATS);
     await stub.join("na", players[1], STATS);
     expect((await stub.join("na", players[1], STATS))?.matched).toBeUndefined(); // still queued: not matched
@@ -380,7 +391,7 @@ describe("starting a match", () => {
 
   test("a start that fails keeps the roster, retries after 2 seconds, and completes once it can", async () => {
     const players = await newPlayers(3);
-    const stub = freshLobby();
+    const stub = await lobbyThatStartsWhenFull();
     await runInDurableObject(stub, (lobby) => {
       // Make the room unreachable, as if the Durable Object platform were failing.
       const holder = lobby as unknown as { env: object };
@@ -444,7 +455,7 @@ describe("players whose match is being made", () => {
 
   test("keep waiting while the start is retried: poll and join answer, nobody is queued again or may leave", async () => {
     const players = await newPlayers(3);
-    const stub = freshLobby();
+    const stub = await lobbyThatStartsWhenFull();
     await breakRoom(stub);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     for (const p of players) await stub.join("na", p, STATS);
@@ -471,7 +482,7 @@ describe("players whose match is being made", () => {
 
   test("a player who already has a match is not put in a second one; the others return to the queue", async () => {
     const players = await newPlayers(3);
-    const stub = freshLobby();
+    const stub = await lobbyThatStartsWhenFull();
     await d1Run(env.DB, {
       sql: "INSERT INTO matches (id, region, status, created_at) VALUES ('old', 'na', 'ACTIVE', 0)",
       params: [],

@@ -68,9 +68,9 @@ Cloudflare Worker  ─ apps/server/src/index.ts (Hono)
      queued they can pick a different build (send new stats with `/api/join`) or leave the queue (`/api/lobby/leave`);
    - **the lobby** while they are queued (polls carry no stats).
 3. **Lobby.** A server is launched with a game size of 10 or 20 players (`MATCH_SIZE`, 10 by default), which is both
-   `maxPlayers` and `minPlayers`, so a match starts as soon as that many are queued. (If a test sets a lower
-   `minPlayers`, a countdown of `startWaitSeconds` (15) starts once that many are queued and the match starts when it
-   ends.) The first `maxPlayers` queued players become a match. The lobby creates the match's
+   `maxPlayers` and `minPlayers`. When that many are queued, a countdown of `startWaitSeconds` (10) begins, shown to the
+   players as "Game starts in Ns", and when it ends the match starts. (A test can set a lower `minPlayers`: the countdown
+   then begins as soon as that many are queued, and the match starts with whoever is queued.) The first `maxPlayers` queued players become a match. The lobby creates the match's
    room with that **fixed roster**, records the match in D1 and sets each player's `users.match_id`. A player
    who stops polling for 3 seconds leaves the queue (the client polls every second, and at once when a hidden tab becomes
    visible again). All of these numbers are configurable (`apps/server/src/match-config.ts`, `MATCH_*` variables).

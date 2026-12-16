@@ -50,6 +50,12 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Why:** two fixed sizes keep the balance and the map the same for every match of a server. Ten players do not divide into a grid, so their layout is written out.
 - **Where:** `apps/server/src/match-config.ts`, `shared/building-map.ts`, `apps/server/src/room/travel.ts` (`FIXED_LAYOUTS`), `docs/configuration.md`, `README.md`. The integration server still allows 2 to 20 players.
 
+### The lobby has one countdown: 10 seconds, from when the minimum is queued
+
+- **Decision:** the lobby has a single countdown, `startWaitSeconds` (`MATCH_START_WAIT_SECONDS`, default 10, was 15), which begins when `minPlayers` are queued and ends in the match starting; a full queue no longer starts a match at once. With the game size as the minimum (the production setting) that means 10 seconds after the queue is full, shown on the lobby screen as "Game starts in Ns". `MATCH_MIN_PLAYERS` stays as a test setting. Tests that need an instant start set the wait to 0 (bot matches, one DO test helper); the integration server keeps 1 second.
+- **Why:** with the minimum equal to the maximum, the old 15 second wait could never run, so there were two settings for one wait.
+- **Where:** `apps/server/src/lobby.ts`, `apps/server/src/match-config.ts`, `docs/configuration.md`, `README.md`, the lobby tests.
+
 ### Heals are named by their dice
 
 - **Decision:** the three heals are shown as "D6 Heal", "2D6 Heal" and "3D6 Heal" (were "Minor", "Medium" and "Large heal"). They are short enough that the narrow-screen "Med heal" name is gone.

@@ -19,7 +19,7 @@ export type MatchConfig = {
   maxPlayers: number;
   /** Fewest players that may start a match. Equal to `maxPlayers` unless a test sets it (then the wait below applies). */
   minPlayers: number;
-  /** Seconds the lobby waits, once `minPlayers` are queued, before starting the match. */
+  /** Seconds the lobby waits, once `minPlayers` are queued, before starting the match: the "about to start" countdown. */
   startWaitSeconds: number;
   /** Longest a match may run, in minutes; when it runs out the survivors share first place. */
   maxMinutes: number;
@@ -54,7 +54,7 @@ export const MATCH_CONFIG: MatchConfig = {
   matchSize: 10,
   maxPlayers: 10,
   minPlayers: 10,
-  startWaitSeconds: 15,
+  startWaitSeconds: 10,
   maxMinutes: 20,
   noShowSeconds: 30,
   absentSeconds: 60,

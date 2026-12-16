@@ -16,6 +16,7 @@ export default defineConfig({
           // A small match, so a full queue is three players.
           MATCH_MAX_PLAYERS: "3",
           MATCH_MIN_PLAYERS: "2",
+          MATCH_START_WAIT_SECONDS: "15",
           MATCH_BUILDINGS_PER_PLAYER: "4",
           // Players who never connect (the room tests have no sockets) forfeit after an hour, not 30 seconds.
           MATCH_NO_SHOW_SECONDS: "3600",

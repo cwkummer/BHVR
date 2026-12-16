@@ -92,7 +92,7 @@ bun run test:load:match:production
 | `LOAD_QUEUE`      | 300                                      | Players queueing, 2 to 1000.                                              |
 | `LOAD_ARRIVAL`    | 10                                       | Seconds over which they arrive. 0 means all at once.                      |
 | `LOAD_SEED`       | 1                                        | Seed for arrival times.                                                   |
-| `LOAD_START_WAIT` | 3                                        | Seconds the lobby waits before starting a match that is not full.         |
+| `LOAD_START_WAIT` | 3                                        | Seconds the lobby waits, once two are queued, before starting the match.  |
 | `LOAD_MAX_P95_MS` | 2000                                     | The 95th-percentile request time the test accepts.                        |
 | `LOAD_LOG`        | `apps/server/load-logs/lobby-<time>.log` | The usage log file, which the saved report follows. `off` turns both off. |
 

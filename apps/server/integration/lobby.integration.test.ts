@@ -1,5 +1,5 @@
 /**
- * The regional lobby: queueing, the countdown, a full queue starting at once, fixed rosters and players who
+ * The regional lobby: queueing, the countdown, a full queue counting down before it starts, fixed rosters and players who
  * stop waiting. The test server uses a 4 second wait and at most 3 players per match.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -79,25 +79,24 @@ describe("the lobby", () => {
     expect((await post(server, "/api/lobby/leave", a)).status).toBe(409);
   }, 30_000);
 
-  test("a full queue starts at once instead of waiting out the countdown", async () => {
+  test("a full queue counts down before the match starts, and every player gets the same match", async () => {
     const trio = fresh(3);
     const t0 = Date.now();
     const matches = await Promise.all(trio.map((id) => waitForMatch(server, id, 10_000)));
     expect(new Set(matches.map((m) => m.roomId)).size).toBe(1);
-    expect(Date.now() - t0).toBeLessThan(3_500); // the wait is 4 seconds
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(3_000); // the wait is 4 seconds
   }, 30_000);
 
-  test("the player whose join fills the queue is sent straight to the match, not shown an empty queue", async () => {
+  test("a full queue is told the countdown, and the player whose poll ends it is sent straight to the match", async () => {
     const [a, b, c] = fresh(3);
     await lobbyOf(a);
     await lobbyOf(b);
     const third = await post(server, "/api/join", c, DEFAULT_STATS);
     expect(third.status).toBe(200);
-    expect(third.json).toMatchObject({ status: "match", roomId: expect.stringMatching(/^na-/) });
-    expect(third.json.wsTicket).toBeString();
-    // The others hear of the match at their next poll, and it is the same match.
-    const [ma, mb] = await Promise.all([waitForMatch(server, a), waitForMatch(server, b)]);
-    expect([ma.roomId, mb.roomId]).toEqual([third.json.roomId, third.json.roomId]);
+    expect(third.json).toMatchObject({ status: "lobby", lobby: { queued: 3, startsAt: expect.any(Number) } });
+    // They keep polling, as the client does; everyone gets the same match when the countdown ends.
+    const [ma, mb, mc] = await Promise.all([waitForMatch(server, a), waitForMatch(server, b), waitForMatch(server, c)]);
+    expect(new Set([ma.roomId, mb.roomId, mc.roomId]).size).toBe(1);
   }, 30_000);
 
   test("the roster is fixed: players beyond the maximum wait for the next match", async () => {
@@ -121,7 +120,7 @@ describe("the lobby", () => {
     const byRoom = new Map<string, string[]>();
     for (const f of found) byRoom.set(f.roomId, [...(byRoom.get(f.roomId) ?? []), f.id]);
     expect([...byRoom.values()].map((v) => v.length).sort()).toEqual([2, 3]);
-    // The three who fit started at once; the other two waited for the countdown.
+    // The three who fit started when the first countdown ended; the other two waited for the next one.
     expect(Date.now() - t0).toBeGreaterThanOrEqual(3_000);
 
     // The rooms really have those rosters.

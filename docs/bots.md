@@ -159,7 +159,7 @@ The server's own timers (steps, rounds, forfeits) are scaled in `pace.ts` the sa
 
 `bot-matches.ts` is what both tests call:
 
-- **Batches:** a batch is one match's worth of players. All of a batch's bots queue in the lobby at once, and the lobby starts the match when the roster is full (`MATCH_MIN_PLAYERS` = `MATCH_MAX_PLAYERS` = the players per match, with a 30-second start wait that is never reached).
+- **Batches:** a batch is one match's worth of players. All of a batch's bots queue in the lobby at once, and the lobby starts the match when the roster is full (`MATCH_MIN_PLAYERS` = `MATCH_MAX_PLAYERS` = the players per match, with a start wait of 0, so the match starts as soon as the roster is full).
 - **Keeping games running:** `matches` games run at once. When one ends, a new batch is launched until `total` have been played. `lead` lets a replacement batch be joining before the game it replaces ends, so the number of running games does not dip.
 - **Noticing the end:** every 100 ms a watcher checks whether anyone in a room has seen `GAME_OVER`.
 - **Leaving:** when `leaveWhenOut` is on, a bot that is out calls `/api/match/leave` straight away, as a real player does, which also frees the user for the next batch.

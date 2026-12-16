@@ -38,7 +38,7 @@ export function botServerVars(options: {
     MATCH_ORDERED_START: "0",
     MATCH_MIN_PLAYERS: String(players),
     MATCH_MAX_PLAYERS: String(players),
-    MATCH_START_WAIT_SECONDS: "30",
+    MATCH_START_WAIT_SECONDS: "0",
     MATCH_MAX_MINUTES: String(options.matchMinutes ?? pace.matchMinutes),
     ...(options.buildingsPerPlayer === undefined
       ? {}

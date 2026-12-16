@@ -47,9 +47,14 @@ describe("match ids", () => {
 });
 
 describe("matchConfigFromEnv", () => {
-  test("defaults: a 10-player game that starts when full, with a 15 second wait", () => {
+  test("defaults: a 10-player game that starts 10 seconds after it is full", () => {
     expect(matchConfigFromEnv({})).toEqual(MATCH_CONFIG);
-    expect(MATCH_CONFIG).toMatchObject({ matchSize: 10, maxPlayers: 10, minPlayers: 10, startWaitSeconds: 15 });
+    expect(MATCH_CONFIG).toMatchObject({
+      matchSize: 10,
+      maxPlayers: 10,
+      minPlayers: 10,
+      startWaitSeconds: 10,
+    });
   });
 
   test("MATCH_SIZE is 10 or 20 and moves both player limits; anything else keeps the default", () => {
