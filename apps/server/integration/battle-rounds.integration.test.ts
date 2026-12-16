@@ -4,7 +4,7 @@
  * Part of the duel suites; see `support/battle-suite.ts` for the shared setup. A round is `ROUND` ms here.
  */
 import { describe, expect, test } from "bun:test";
-import { expectConsistentRounds, ROUND, useBattleServer } from "./support/battle-suite";
+import { expectConsistentRounds, GRACE, ROUND, useBattleServer } from "./support/battle-suite";
 import { sleep } from "./support/client";
 
 const battle = useBattleServer();
@@ -136,13 +136,13 @@ describe("the grace period", () => {
     const { a, b } = await meet("gracea", "graceb");
     const started = await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    // 80 ms after the round's end (the grace period is 250 ms): late for the timer, but in time for the room.
-    await sleep(Math.max(0, started.battle.roundEndsAt - Date.now()) + 80);
+    // A third of the grace period after the round's end: late for the timer, but in time for the room.
+    await sleep(Math.max(0, started.battle.roundEndsAt - Date.now()) + GRACE / 3);
     a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: 1, action: "FLEE" });
     const first = await a.waitFor("ROUND_RESOLVED");
     expect(first.round.actions.gracea).toBe("FLEE");
     // The next round starts when this one was resolved (after the grace period), not when the timer ran out.
     const resolvedAfterEnd = first.serverNow - started.battle.roundEndsAt;
-    expect(resolvedAfterEnd).toBeGreaterThanOrEqual(240);
+    expect(resolvedAfterEnd).toBeGreaterThanOrEqual(GRACE - 10);
   }, 60_000);
 });

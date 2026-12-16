@@ -66,7 +66,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 14  | Client page, build and test setup                | 586   | Done        | (this commit) |
 | 15  | Test setup, load tests, workspace and CI         | 2,882 | Done        | (this commit) |
 | 16  | Integration support and bots                     | 2,519 | Done        | (this commit) |
-| 17  | Integration test files                           | 1,757 | Not started |               |
+| 17  | Integration test files                           | 1,883 | Done        | (this commit) |
 | 18  | Documentation                                    | 3,022 | Not started |               |
 
 ## The order

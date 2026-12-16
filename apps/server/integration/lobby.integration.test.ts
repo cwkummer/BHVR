@@ -8,6 +8,9 @@ import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { DEFAULT_STATS, GameClient, post, sleep, waitForMatch } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
+/** The wait before a match starts, in seconds, as this file's server is set up. */
+const START_WAIT_S = 4;
+
 let server: TestServer;
 const clients: GameClient[] = [];
 
@@ -19,7 +22,7 @@ beforeAll(async () => {
   server = await startServer(
     USERS.map((id) => ({ id, username: id.toUpperCase() })),
     {
-      vars: { MATCH_MAX_PLAYERS: "3", MATCH_MIN_PLAYERS: "2", MATCH_START_WAIT_SECONDS: "4" },
+      vars: { MATCH_MAX_PLAYERS: "3", MATCH_MIN_PLAYERS: "2", MATCH_START_WAIT_SECONDS: String(START_WAIT_S) },
     },
   );
 }, 120_000);
@@ -59,9 +62,9 @@ describe("the lobby", () => {
     const second = await lobbyOf(b);
     expect(second.queued).toBe(2);
     expect(second.startsAt).not.toBeNull();
-    // The countdown is about 4 seconds from when the second player queued.
-    expect(second.startsAt! - second.serverNow).toBeGreaterThan(2_500);
-    expect(second.startsAt! - second.serverNow).toBeLessThanOrEqual(4_000);
+    // The countdown is about the start wait from when the second player queued.
+    expect(second.startsAt! - second.serverNow).toBeGreaterThan(START_WAIT_S * 1_000 - 1_500);
+    expect(second.startsAt! - second.serverNow).toBeLessThanOrEqual(START_WAIT_S * 1_000);
     expect(assigned(a)).toBeNull();
 
     const [ma, mb] = await Promise.all([waitForMatch(server, a), waitForMatch(server, b)]);
@@ -84,7 +87,7 @@ describe("the lobby", () => {
     const t0 = Date.now();
     const matches = await Promise.all(trio.map((id) => waitForMatch(server, id, 10_000)));
     expect(new Set(matches.map((m) => m.roomId)).size).toBe(1);
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(3_000); // the wait is 4 seconds
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(START_WAIT_S * 1_000 - 1_000);
   }, 30_000);
 
   test("a full queue is told the countdown, and the player whose poll ends it is sent straight to the match", async () => {
@@ -121,7 +124,7 @@ describe("the lobby", () => {
     for (const f of found) byRoom.set(f.roomId, [...(byRoom.get(f.roomId) ?? []), f.id]);
     expect([...byRoom.values()].map((v) => v.length).sort()).toEqual([2, 3]);
     // The three who fit started when the first countdown ended; the other two waited for the next one.
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(3_000);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(START_WAIT_S * 1_000 - 1_000);
 
     // The rooms really have those rosters.
     for (const [room, members] of byRoom) {

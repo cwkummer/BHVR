@@ -28,10 +28,10 @@ describe("the time limit", () => {
     const joined = await GameClient.joinMatch(server, ["p1", "p2", "p3"]);
     clients.push(...joined);
     const room = joined[0].roomId;
-    const started = Date.now();
+    const endsAt = joined[0].all("SYNC_STATE")[0].match.endsAt; // the limit the room announced
 
     const over = await joined[0].waitFor("GAME_OVER", undefined, 90_000);
-    expect(Date.now() - started).toBeGreaterThan(50_000);
+    expect(Date.now()).toBeGreaterThanOrEqual(endsAt - 1_000); // not before the limit
     expect(over.results).toMatchObject({ matchId: room, winnerId: null, endedBy: "time_limit" });
     expect(over.results.placements.map((p) => p.place)).toEqual([1, 1, 1]);
     for (const c of joined.slice(1)) expect((await c.waitFor("GAME_OVER")).results).toEqual(over.results);

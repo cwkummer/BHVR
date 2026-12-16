@@ -2,11 +2,15 @@
  * The forfeit rule against a real Worker and room: a player who never connects, or who drops and stays away, is
  * eliminated, so the match ends instead of waiting for them; a player who comes back in time is not, and is still
  * in the building they were in. A connection that goes silent is treated as dropped. The test
- * server shortens the limits to 4 s (no-show) and 6 s (dropped).
+ * server shortens the limits to 4 s (no-show) and 6 s (dropped); the silence limit is the pace's (3 s).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { GameClient, post, sleep, waitForMatch } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
+
+/** The forfeit limits this file's server runs with, in seconds. */
+const NO_SHOW_S = 4;
+const ABSENT_S = 6;
 
 let server: TestServer;
 const clients: GameClient[] = [];
@@ -14,7 +18,13 @@ const clients: GameClient[] = [];
 beforeAll(async () => {
   server = await startServer(
     ["f1", "f2", "f3", "f4", "f5", "f6", "f8", "f9", "f10", "f11"].map((id) => ({ id, username: id.toUpperCase() })),
-    { vars: { MATCH_NO_SHOW_SECONDS: "4", MATCH_ABSENT_SECONDS: "6", MATCH_MAX_PLAYERS: "2" } },
+    {
+      vars: {
+        MATCH_NO_SHOW_SECONDS: String(NO_SHOW_S),
+        MATCH_ABSENT_SECONDS: String(ABSENT_S),
+        MATCH_MAX_PLAYERS: "2",
+      },
+    },
   );
 }, 120_000);
 
@@ -52,11 +62,11 @@ describe("forfeiting", () => {
     const [a, b] = await GameClient.joinMatch(server, ["f5", "f6"]);
     clients.push(a, b);
     await b.close();
-    await sleep(2_000);
-    await b.reconnect(); // well within the 6 s allowed
+    await sleep((ABSENT_S * 1_000) / 3);
+    await b.reconnect(); // well within the time allowed
 
     // Wait past where the forfeit would have fallen: nobody is eliminated.
-    await sleep(9_000);
+    await sleep(ABSENT_S * 1_500);
     expect(a.all("GAME_OVER")).toHaveLength(0);
     expect(a.all("ELIMINATED")).toHaveLength(0);
     expect(b.isOpen).toBe(true);
@@ -77,7 +87,7 @@ describe("forfeiting", () => {
     expect(a.self?.trip).toBeNull();
   }, 60_000);
 
-  test("a connection that goes silent is dropped after about 15 seconds, and its player then forfeits like any other who left", async () => {
+  test("a connection that goes silent is dropped after the silence limit, and its player then forfeits like any other who left", async () => {
     const [a, b] = await GameClient.joinMatch(server, ["f10", "f11"]);
     clients.push(a, b);
     a.stopPinging();

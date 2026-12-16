@@ -46,7 +46,7 @@ describe("authentication", () => {
 
   test("there is no separate ticket route any more", async () => {
     const res = await post(server, "/api/ws-ticket", "u00", { roomId: "na-0123456789ab" });
-    expect(res.status).not.toBe(200);
+    expect(res.status).toBe(404);
   });
 });
 
@@ -129,7 +129,7 @@ describe("a match's roster", () => {
     expect(back.all("SYNC_STATE")[0].match).toMatchObject({ playersAlive: 2, playersTotal: 2 });
   });
 
-  test("a second tab supersedes the first, which is closed with code 4001", async () => {
+  test("a second tab supersedes the first, which stops being open", async () => {
     const [a, b] = fresh(2);
     const [first] = await joinTogether([a, b]);
     const second = track(new GameClient(server, a));

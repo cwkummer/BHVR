@@ -99,7 +99,7 @@ describe("fleeing", () => {
     // The second duel starts from the hit points the first one left them with.
     const second = a.all("BATTLE_STARTED")[1].battle;
     const me = second.fighters.find((f) => f.id === "fleea")!;
-    expect(me.startHpHalf).toBeLessThanOrEqual(me.maxHpHalf);
+    expect(me.startHpHalf).toBe(a.all("ROUND_RESOLVED").at(0)!.hpHalf.fleea);
   }, 60_000);
 });
 

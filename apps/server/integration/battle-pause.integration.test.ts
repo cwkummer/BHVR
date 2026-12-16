@@ -4,11 +4,10 @@
  * Only accounts with a real email are real players; the other test users have `@example.test` addresses, like the bots.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { GRACE, ROUND } from "./support/battle-suite";
 import { GameClient, sleep } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
-const ROUND = 800;
-const GRACE = 250;
 const real = (id: string) => ({ id, username: id, email: `${id}@gmail.test` });
 const bot = (id: string) => ({ id, username: id });
 

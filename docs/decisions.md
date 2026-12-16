@@ -881,6 +881,19 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Not changed:** the usage-log test expects a busy child to show more than 50% CPU, which a starved runner could miss (it has not failed); `travelTo` and the bot's 3-second wait after a trip request are fixed bounds on waits, not timings the tests depend on.
 - **Where:** `shared/bot-moves.ts`, `apps/server/integration/support/{bot,bot-moves,client,server}.ts`, `apps/server/src/game-room.ts`, `apps/server/src/__tests__/bot-rules.test.ts`, `apps/server/integration/bot-moves.integration.test.ts`, `docs/bots.md`, `docs/admin.md`, `docs/integration-tests.md`, `docs/code-review.md`, `CLAUDE.md`.
 
+### Code review chunk 17: integration test files
+
+- **Read:** the 15 test files that drive a real local Worker, `support/battle-suite.ts` and the server settings they rely on, and the file table in `docs/integration-tests.md`. The full suite passed (18 files, the slowest 67 s).
+- **Checked and fine:** each file has its own server and its own users; titles say what the test checks (apart from the points below); the cross-test sleeps of `LOBBY_STALE_MS + 500` in `lobby` and `match` are commented with their reason.
+- **Fixed (tests and docs only; no test was skipped, loosened or deleted):**
+  - **Isolation:** the "leaving a match has its own limit" test in `rate-limit` relied on the joins an earlier test had used up, so it failed on its own for the wrong reason. Each rate-limit test now has its own user and uses up what it needs.
+  - **Weak assertions:** the "fleer can be fought again" test only checked that the hit points were at most the maximum, which is always true; it now checks that the second duel starts from the hit points the first one ended with. The "no separate ticket route" test accepted any status but 200 (a 500 would pass); it now expects 404.
+  - **Titles:** `travel` said 0.3 s a step (it is 1 s); `forfeit` said 15 s of silence (the test pace uses 3 s); `connection` promised close code 4001, which the test deliberately does not assert (Bun reports it late).
+  - **Bare numbers:** the lobby wait (`START_WAIT_S`), the forfeit limits (`NO_SHOW_S`, `ABSENT_S`) and the grace period (`GRACE`, shared by `battle-rounds`, `battle-pause` and the suite) are named once and the waits are derived from them. The time-limit test now compares with the `endsAt` the room announced, and the rematch test picks an empty building from the map instead of `11`.
+  - **Docs:** the `battle-rematch` and `trip-announcements` rows in `docs/integration-tests.md` described other files; they and the times are corrected.
+- **Not changed:** the two tests that wait for the lobby to forget earlier players (splitting the files would cost a server start each); default Attack for a disconnected player is tested in three files, each with a different focus.
+- **Where:** `apps/server/integration/*.integration.test.ts` (ten files), `apps/server/integration/support/battle-suite.ts`, `docs/integration-tests.md`, `docs/code-review.md`.
+
 ### A smoke test on dev follows every green CI on `main`
 
 - **Decision:** once CI on `main` is green and "Deploy to dev" has passed, the README's smoke test (the `/api/health` and `/api/auth/google` curl checks against the dev Worker) is run and its result reported with the CI result. A failure stops the work, as a failed CI on `main` does. The manual two-account Google sign-in check stays a human step.

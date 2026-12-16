@@ -57,7 +57,7 @@ describe("where players start", () => {
 });
 
 describe("trips", () => {
-  test("a trip takes the same time for everyone to see, five seconds (here 0.3) for every cell of straight-line distance", async () => {
+  test("a trip takes the same time for everyone to see, five seconds (here 1) for every cell of straight-line distance", async () => {
     const pair = await joinTogether(["t1", "t2"]);
     const map = mapOf(pair[0]);
     const farthest = (from: number) =>

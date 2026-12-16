@@ -4,6 +4,7 @@
  * their turn. Part of the duel suites; see `support/battle-suite.ts` for the shared setup. A round is `ROUND` ms here.
  */
 import { describe, expect, test } from "bun:test";
+import { buildingMapFor } from "shared/building-map";
 import { useBattleServer } from "./support/battle-suite";
 import { waitUntil } from "./support/client";
 
@@ -59,8 +60,9 @@ describe("after a duel", () => {
     await a.waitFor("BATTLE_STARTED");
     // B is alone in their building: nothing holds them there.
     const mark = b.mark();
-    await b.travelTo(11);
+    const empty = buildingMapFor(3).count - 1; // players start in the first buildings, so the last is empty
+    await b.travelTo(empty);
     expect(b.tripAnnouncements(mark).map((t) => t.playerId)).toEqual(["bob3"]);
-    await waitUntil(() => b.building === 11, 5_000, "B to arrive");
+    await waitUntil(() => b.building === empty, 5_000, "B to arrive");
   }, 60_000);
 });

@@ -11,6 +11,8 @@ import { startServer, type TestServer } from "./server";
 
 /** A round long enough for a scripted client to act within it. */
 export const ROUND = 800;
+/** The grace period for late choices: production's, which the late-choice tests rely on. */
+export const GRACE = 250;
 
 /** Every user any duel test needs; each test uses its own, because a player stays in their match until it is over. */
 const IDS = [
@@ -36,7 +38,7 @@ export function useBattleServer() {
     server = await startServer(
       IDS.map((id) => ({ id, username: id[0].toUpperCase() + id.slice(1) })),
       {
-        vars: { DUEL_ROUND_MS: String(ROUND), DUEL_ACTION_GRACE_MS: "250" }, // production's grace period, which the late-choice tests rely on
+        vars: { DUEL_ROUND_MS: String(ROUND), DUEL_ACTION_GRACE_MS: String(GRACE) },
       },
     );
   }, 120_000);

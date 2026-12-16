@@ -9,7 +9,7 @@ import { startServer, type TestServer } from "./support/server";
 let server: TestServer;
 
 beforeAll(async () => {
-  server = await startServer(["a", "b"].map((id) => ({ id, username: id.toUpperCase() })));
+  server = await startServer(["a", "b", "c", "d", "e"].map((id) => ({ id, username: id.toUpperCase() })));
 }, 120_000);
 
 afterAll(async () => {
@@ -64,11 +64,12 @@ describe("rate limits", () => {
   });
 
   test("leaving a match has its own limit, separate from joins", async () => {
-    // User "a" is out of joins, but its leave allowance is untouched.
-    expect((await post(server, "/api/join", "a")).status).toBe(429);
-    expect((await post(server, "/api/match/leave", "a")).status).toBe(200);
+    // User "c" uses up its joins here, so this test does not depend on the one before it; its leave allowance is untouched.
+    await sendUntilRefused(120, async () => (await post(server, "/api/join", "c")).status);
+    expect((await post(server, "/api/join", "c")).status).toBe(429);
+    expect((await post(server, "/api/match/leave", "c")).status).toBe(200);
 
-    const statuses = await sendUntilRefused(120, async () => (await post(server, "/api/match/leave", "b")).status);
+    const statuses = await sendUntilRefused(120, async () => (await post(server, "/api/match/leave", "d")).status);
     const refusedAt = statuses.indexOf(429);
     expect(refusedAt).toBeGreaterThanOrEqual(120);
     expect(refusedAt).toBeLessThanOrEqual(240);
@@ -76,8 +77,8 @@ describe("rate limits", () => {
   });
 
   test("leaving the queue has its own limit too", async () => {
-    // Users "a" and "b" have used up other routes; this one is counted separately.
-    const statuses = await sendUntilRefused(120, async () => (await post(server, "/api/lobby/leave", "a")).status);
+    // Its own user, so nothing another test used up can matter.
+    const statuses = await sendUntilRefused(120, async () => (await post(server, "/api/lobby/leave", "e")).status);
     const refusedAt = statuses.indexOf(429);
     expect(refusedAt).toBeGreaterThanOrEqual(120);
     expect(refusedAt).toBeLessThanOrEqual(240);
