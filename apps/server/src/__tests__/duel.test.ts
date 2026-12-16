@@ -87,7 +87,7 @@ describe("duel config", () => {
         [5, 4, 3],
         [4, 4, 4],
       ],
-      HP_BASE: 10,
+      HP_BASE: 30,
       HP_PER_STAMINA: 3,
       DR_STAMINA_DIVISOR: 2,
       DR_OFFSET: 1,
@@ -133,19 +133,19 @@ describe("stat arrays", () => {
 
 describe("hit points", () => {
   test.each([
-    [3, 19],
-    [4, 22],
-    [5, 25],
+    [3, 39],
+    [4, 42],
+    [5, 45],
   ])("stamina %i has %i HP", (stamina, hp) => {
     expect(maxHp(stamina)).toBe(hp);
   });
 
   test("a new fighter starts at full HP, stored in half-points, whatever the gear", () => {
     const f = createFighter("a", stats(4, 5, 3, { weaponBonus: 7, armorBonus: 5 }));
-    expect(f.maxHpHalf).toBe(38);
-    expect(f.hpHalf).toBe(38);
-    expect(f.hpHalf / 2).toBe(19);
-    expect(createFighter("b", stats(4, 4, 4)).maxHpHalf).toBe(44);
+    expect(f.maxHpHalf).toBe(78);
+    expect(f.hpHalf).toBe(78);
+    expect(f.hpHalf / 2).toBe(39);
+    expect(createFighter("b", stats(4, 4, 4)).maxHpHalf).toBe(84);
   });
 });
 
@@ -275,18 +275,25 @@ describe("equipment", () => {
     const withLevel = { ...stats(5, 4, 3), level: 10 } as DuelStats;
     const f = createFighter("a", withLevel);
     expect(Object.keys(f.stats).sort()).toEqual(["armorBonus", "attack", "defense", "stamina", "weaponBonus"]);
-    expect(f.maxHpHalf).toBe(38);
+    expect(f.maxHpHalf).toBe(78);
   });
 });
 
+/** The duel with one fighter's hit points set to `hpHalf` (a duel starts both at full health). */
+function hurt(duel: ReturnType<typeof startDuel>, id: string, hpHalf: number): ReturnType<typeof startDuel> {
+  const [x, y] = duel.fighters;
+  return { ...duel, fighters: [x.id === id ? { ...x, hpHalf } : x, y.id === id ? { ...y, hpHalf } : y] };
+}
+
 describe("combat rounds", () => {
   test("a defender defeated by the first attack does not strike back", () => {
-    // a goes first and hits for far more than b's 38 half-points; b's attack would need more draws.
+    // a goes first and hits for far more than b's 38 half-points left (a full-health fighter has 78, more than any
+    // single hit can do); b's attack would need more draws.
     const a = createFighter("a", stats(5, 4, 3, { weaponBonus: 7 }));
     const b = createFighter("b", stats(4, 5, 3));
     const rng = scripted([COIN_FIRST, ...diceFor(36), ...diceFor(6)]);
 
-    const { state, result } = resolveRound(startDuel(a, b), rng);
+    const { state, result } = resolveRound(hurt(startDuel(a, b), "b", 38), rng);
     expect(result.firstAttackerId).toBe("a");
     expect(result.attacks).toHaveLength(1);
     expect(result.defeatedId).toBe("b");
@@ -301,7 +308,8 @@ describe("combat rounds", () => {
     const b = createFighter("b", stats(4, 5, 3));
     const rng = scripted([COIN_SECOND, ...diceFor(6), ...diceFor(36), ...diceFor(36), ...diceFor(6)]);
 
-    const { state, result } = resolveRound(startDuel(a, b), rng);
+    // b is already hurt (38 half-points left): one hit cannot defeat a fighter at full health, which has 78 or more.
+    const { state, result } = resolveRound(hurt(startDuel(a, b), "b", 38), rng);
     expect(result.firstAttackerId).toBe("b");
     expect(result.attacks.map((x) => x.attackerId)).toEqual(["b", "a"]);
     expect(result.attacks[0].damageHalf).toBe(0);
@@ -313,7 +321,8 @@ describe("combat rounds", () => {
     const a = createFighter("a", stats(5, 4, 3));
     const b = createFighter("b", stats(4, 4, 4, { weaponBonus: 7 }));
     const rng = scripted([COIN_SECOND, ...diceFor(36), ...diceFor(6)]);
-    const { state, result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, { a: "FLEE" });
+    // a is already hurt (38 half-points left), so one hit defeats it.
+    const { state, result } = resolveRound(hurt(startDuel(a, b), "a", 38), rng, DUEL_CONFIG, { a: "FLEE" });
     expect(result.attacks.map((x) => x.attackerId)).toEqual(["b"]);
     expect(result.defeatedId).toBe("a");
     expect(result.fledIds).toEqual([]);

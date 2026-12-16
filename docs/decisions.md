@@ -44,6 +44,12 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Where:** `shared/building-map.ts`, `apps/server/src/match-config.ts`; `LOAD_BUILDINGS_PER_PLAYER` in the load test.
 - **Changed by:** [The map is always a full grid](#the-map-is-always-a-full-grid) (4 per player is now the least).
 
+### Fighters have 30 + 3 × Stamina hit points
+
+- **Decision:** `HP_BASE` is 30 (was 10), so a Stamina 3, 4 or 5 fighter has 39, 42 or 45 hit points. Duels last about twice as long: 10.99 rounds on average (was 5.78). Field win rates run from 47.98% (A3/D4/S5) to 51.91% (A4/D5/S3) (were 47.26% to 52.74%), so the Stamina 5 builds lose their edge. The balance targets in `apps/server/scripts/duel-targets.ts` were re-baselined to the new exact values.
+- **Why:** longer duels give healing and item choices more room.
+- **Where:** `shared/duel-config.ts`, `apps/server/scripts/duel-targets.ts`, the duel, room, DO and integration tests (hit points in half-points: 78, 84, 90).
+
 ### A late duel choice still counts for a grace period
 
 - **Date:** recorded 2026-12-11 (setting `DUEL_ACTION_GRACE_MS`, commit `2132534`).

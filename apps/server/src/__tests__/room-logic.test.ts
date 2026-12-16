@@ -28,28 +28,28 @@ describe("duels for the room", () => {
     id: "a",
     username: "Alice",
     stats: { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 },
-    hpHalf: 38,
+    hpHalf: 78,
   };
   const second = {
     id: "b",
     username: "Bob",
     stats: { attack: 3, defense: 4, stamina: 5, weaponBonus: 7, armorBonus: 5 },
-    hpHalf: 50,
+    hpHalf: 90,
   };
   const fighters = createDuelFighters(first, second);
   const full: [number, number] = [fighters[0].maxHpHalf, fighters[1].maxHpHalf];
 
   test("fighters start at full health with their derived values", () => {
     expect(fighters.map((f) => f.id)).toEqual(["a", "b"]);
-    expect(fighters[0]).toMatchObject({ maxHpHalf: 38, drHalf: 1 });
-    expect(fighters[1]).toMatchObject({ maxHpHalf: 50, drHalf: 3, weaponBonus: 7, armorBonus: 5 });
+    expect(fighters[0]).toMatchObject({ maxHpHalf: 78, drHalf: 1 });
+    expect(fighters[1]).toMatchObject({ maxHpHalf: 90, drHalf: 3, weaponBonus: 7, armorBonus: 5 });
   });
 
   test("a fighter brings the hit points they have left, not their maximum", () => {
     const hurt = createDuelFighters({ ...first, hpHalf: 11 }, second);
-    expect(hurt[0]).toMatchObject({ maxHpHalf: 38, startHpHalf: 11 });
-    expect(hurt[1]).toMatchObject({ maxHpHalf: 50, startHpHalf: 50 });
-    expect(fighters.map((f) => f.startHpHalf)).toEqual([38, 50]);
+    expect(hurt[0]).toMatchObject({ maxHpHalf: 78, startHpHalf: 11 });
+    expect(hurt[1]).toMatchObject({ maxHpHalf: 90, startHpHalf: 90 });
+    expect(fighters.map((f) => f.startHpHalf)).toEqual([78, 90]);
   });
 
   test("a resolved round tells the players the damage only: no dice, totals or gear", () => {
@@ -62,7 +62,7 @@ describe("duels for the room", () => {
   });
 
   test("the consumables used in the round are recorded with it, and haste and chicken change how it resolves", () => {
-    const use = { playerId: "b", kind: "haste" as const, healedHalf: 0, hpHalf: 50 };
+    const use = { playerId: "b", kind: "haste" as const, healedHalf: 0, hpHalf: 90 };
     for (let seed = 1; seed <= 20; seed++) {
       const hasted = resolveDuelRound(fighters, full, 1, {}, seededRandom(seed), undefined, { b: { haste: true } }, [
         use,
@@ -77,8 +77,8 @@ describe("duels for the room", () => {
   });
 
   test("maxHpHalfFor is the starting hit points for the chosen stats", () => {
-    expect(maxHpHalfFor(first.stats)).toBe(38);
-    expect(maxHpHalfFor(second.stats)).toBe(50);
+    expect(maxHpHalfFor(first.stats)).toBe(78);
+    expect(maxHpHalfFor(second.stats)).toBe(90);
   });
 
   test("with no choices both attack, and the same seed gives the same round", () => {

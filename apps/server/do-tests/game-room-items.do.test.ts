@@ -227,7 +227,7 @@ describe("items", () => {
     await putIn(stub, "b", 5, Date.now() - 1_000);
     await runInDurableObject(stub, (room, state) => {
       forgetRosterRows(room);
-      state.storage.sql.exec("UPDATE roster SET hp_half = 20 WHERE player_id = 'a'"); // a is hurt: 10 of 19 hit points
+      state.storage.sql.exec("UPDATE roster SET hp_half = 20 WHERE player_id = 'a'"); // a is hurt: 10 of 39 hit points
     });
     await seedItems(stub, [
       [1, "heal_minor", 0, "a", null],

@@ -37,7 +37,7 @@ describe("where players start", () => {
       expect(p.building).toBeLessThan(map.count);
       expect(p.travelTo).toBeNull();
       expect(p.battleId).toBeNull();
-      expect(p.hp).toBe(38); // attack 5, defense 4, stamina 3: 19 hit points
+      expect(p.hp).toBe(78); // attack 5, defense 4, stamina 3: 39 hit points
       expect(p.arrivedAt).toBe(clock.start());
     }
   });

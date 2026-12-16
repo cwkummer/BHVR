@@ -19,8 +19,8 @@ export const DUEL_CONFIG = {
     [5, 4, 3],
     [4, 4, 4],
   ],
-  /** maxHP = HP_BASE + HP_PER_STAMINA × Stamina (19, 22 and 25 for Stamina 3, 4 and 5). */
-  HP_BASE: 10,
+  /** maxHP = HP_BASE + HP_PER_STAMINA × Stamina (39, 42 and 45 for Stamina 3, 4 and 5). */
+  HP_BASE: 30,
   HP_PER_STAMINA: 3,
   /**
    * Damage reduction: DR = Stamina / DR_STAMINA_DIVISOR − DR_OFFSET, not rounded. HP and damage are kept in

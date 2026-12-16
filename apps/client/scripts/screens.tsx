@@ -109,7 +109,7 @@ function matchScreen(
 const fighter = (id: string, username: string, stamina: number, startHpHalf: number) => ({
   id,
   username,
-  maxHpHalf: 2 * (10 + 3 * stamina),
+  maxHpHalf: 2 * (30 + 3 * stamina),
   startHpHalf,
 });
 const duel = (): BattleState =>
