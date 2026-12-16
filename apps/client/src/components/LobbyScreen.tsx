@@ -113,23 +113,25 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
             {leaving ? "Leaving..." : "Leave queue"}
           </button>
         </div>
-        {lobby.canAddBots && lobby.queued < lobby.maxPlayers && (
+        <div className="mt-3 flex items-center justify-center gap-3">
+          {lobby.canAddBots && lobby.queued < lobby.maxPlayers && (
+            <button
+              type="button"
+              onClick={() => void addBots()}
+              disabled={addingBots || leaving}
+              className="px-5 py-3 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 text-base border border-amber-400/60 cursor-pointer"
+            >
+              {addingBots ? "Adding bots..." : "Fill with bots"}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => void addBots()}
-            disabled={addingBots || leaving}
-            className="mt-4 px-5 py-3 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 text-base border border-amber-400/60 cursor-pointer"
+            onClick={onSignOut}
+            className="px-5 py-3 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-base border border-rose-400/60 cursor-pointer"
           >
-            {addingBots ? "Adding bots..." : "Fill with bots"}
+            Sign out
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="mt-6 text-base text-slate-400 hover:text-slate-200 cursor-pointer"
-        >
-          Sign out
-        </button>
+        </div>
       </div>
     </main>
   );
