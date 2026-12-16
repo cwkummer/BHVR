@@ -69,8 +69,8 @@ export const ITEM_CONFIG = {
     ["heal_medium", 35],
     ["heal_large", 15],
   ] as Weighted<ConsumableKind>,
-  /** Hit points a heal restores: this many six-sided dice (d6, 2d6, 3d6). Whole hit points. */
-  HEAL_DICE: { heal_minor: 1, heal_medium: 2, heal_large: 3 } as Readonly<Partial<Record<ConsumableKind, number>>>,
+  /** Hit points a heal restores: this many six-sided dice (2d6, 4d6, 6d6). Whole hit points. */
+  HEAL_DICE: { heal_minor: 2, heal_medium: 4, heal_large: 6 } as Readonly<Partial<Record<ConsumableKind, number>>>,
   HEAL_DIE_SIDES: 6,
 
   /** A player carries at most this many of each consumable kind. */
@@ -89,9 +89,9 @@ export const ITEM_CONFIG = {
 
 /** Names and one-line descriptions for the screens. */
 export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: string }>> = {
-  heal_minor: { name: "D6 Heal", text: "Restores 1d6 hit points now." },
-  heal_medium: { name: "2D6 Heal", text: "Restores 2d6 hit points now." },
-  heal_large: { name: "3D6 Heal", text: "Restores 3d6 hit points now." },
+  heal_minor: { name: "2D6 Heal", text: "Restores 2d6 hit points now." },
+  heal_medium: { name: "4D6 Heal", text: "Restores 4d6 hit points now." },
+  heal_large: { name: "6D6 Heal", text: "Restores 6d6 hit points now." },
   haste: { name: "Haste", text: "You attack first this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
 };

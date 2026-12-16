@@ -28,7 +28,7 @@ export function itemText(item: GainedItem): string {
 /** Half-points as points, with a decimal only for an odd number: 5 gives "2.5", 6 gives "3". */
 export const halfText = (n: number): string => (n % 2 === 0 ? String(n / 2) : (n / 2).toFixed(1));
 
-/** What a consumable used in a duel did, for the duel log: "Ann used D6 Heal (+2.5 HP)". */
+/** What a consumable used in a duel did, for the duel log: "Ann used 2D6 Heal (+2.5 HP)". */
 export function itemUseText(name: string, use: { kind: keyof typeof ITEM_LABELS; healedHalf: number }): string {
   const label = ITEM_LABELS[use.kind].name;
   return use.healedHalf > 0 ? `${name} used ${label} (+${halfText(use.healedHalf)} HP)` : `${name} used ${label}`;

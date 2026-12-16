@@ -279,7 +279,7 @@ describe("BattleModal", () => {
       expect(html).toContain("Haste, Weapon +1");
       expect(html).toContain(">Exit<");
       // No item buttons any more, whatever the player carries.
-      expect(html).not.toContain("D6 Heal");
+      expect(html).not.toContain("2D6 Heal");
       expect(html).not.toContain(">Items<");
       expect(html).not.toContain("×1");
     });
@@ -336,11 +336,11 @@ describe("BattleModal", () => {
 
     test("all five kinds are always listed as buttons, with a count and what they do; the ones the player has none of are greyed out", () => {
       const html = render(battle(), { inventory: { heal_minor: 2, haste: 1 } });
-      for (const name of ["D6 Heal", "2D6 Heal", "3D6 Heal", "Haste", "Chicken"]) expect(html).toContain(name);
+      for (const name of ["2D6 Heal", "4D6 Heal", "6D6 Heal", "Haste", "Chicken"]) expect(html).toContain(name);
       expect(html).toContain("×2");
-      expect(html).toContain("Restores 1d6 hit points now.");
+      expect(html).toContain("Restores 2d6 hit points now.");
       expect(isDisabled(itemButton(html, "Haste"))).toBe(false);
-      expect(isDisabled(itemButton(html, "2D6 Heal"))).toBe(true);
+      expect(isDisabled(itemButton(html, "4D6 Heal"))).toBe(true);
       expect(isDisabled(itemButton(html, "Chicken"))).toBe(true);
       // With nothing carried the section is still there.
       const none = render(battle());
@@ -369,7 +369,7 @@ describe("BattleModal", () => {
         inventory: { heal_minor: 1, chicken: 1 },
       });
       expect(isDisabled(itemButton(html, "Chicken"))).toBe(true);
-      expect(isDisabled(itemButton(html, "D6 Heal"))).toBe(true);
+      expect(isDisabled(itemButton(html, "2D6 Heal"))).toBe(true);
       expect(isDisabled(itemButton(html, "Haste"))).toBe(true);
       expect(html).toContain("You will strike first this round.");
     });
@@ -383,11 +383,11 @@ describe("BattleModal", () => {
 
     test("a heal cannot be used at full health, and a heal changes the hit points at once", () => {
       const full = render(battle(), { inventory: { heal_minor: 1 } });
-      expect(isDisabled(itemButton(full, "D6 Heal"))).toBe(true);
+      expect(isDisabled(itemButton(full, "2D6 Heal"))).toBe(true);
       const hurt = render(battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")] }), {
         inventory: { heal_minor: 1 },
       });
-      expect(isDisabled(itemButton(hurt, "D6 Heal"))).toBe(false);
+      expect(isDisabled(itemButton(hurt, "2D6 Heal"))).toBe(false);
       const after = render(
         battle({ fighters: [fighter("me", "Me", { startHpHalf: 10 }), fighter("bob", "Bob")], uses: [heal] }),
       );
@@ -406,7 +406,7 @@ describe("BattleModal", () => {
       const html = render(
         battle({ rounds: [past], round: 2, uses: [{ playerId: "bob", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }),
       );
-      expect(html).toContain("R1: Me used D6 Heal (+2 HP)"); // the real amount, not a rounded one
+      expect(html).toContain("R1: Me used 2D6 Heal (+2 HP)"); // the real amount, not a rounded one
       expect(html).toContain("R2: Bob used Chicken");
       expect(html).not.toContain("Choose Attack or Flee...");
     });
@@ -435,7 +435,7 @@ describe("pausing (dev only)", () => {
     });
     expect(pauseButton(html)).toContain("Resume");
     expect(disabledActionButtons(html)).toBe(2);
-    expect(isDisabled(itemButton(html, "D6 Heal"))).toBe(true);
+    expect(isDisabled(itemButton(html, "2D6 Heal"))).toBe(true);
     expect(html).toContain("The duel is paused");
     expect(html).toMatch(/data-testid="round-timer"[^>]*aria-valuenow="64"/); // 1.75s of 2.75s is left
   });

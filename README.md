@@ -135,7 +135,7 @@ The room is the authoritative game server for one match. It is created by the lo
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
   (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**
   (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**
-  (a heal 60%, haste 20% or chicken 20%; a heal is minor 1d6, medium 2d6 or large 3d6 hit points at 50/35/15%). The
+  (a heal 60%, haste 20% or chicken 20%; a heal is 2d6, 4d6 or 6d6 hit points at 50/35/15%). The
   number of items per building is a function (`lootSlots`), so it can become a random formula.
   - **Picking up.** A player who arrives in a building takes everything there that they can carry, and is told what
     they found (`ITEMS_GAINED`; what a winning duel gives comes with its result, `BATTLE_ENDED.loot`, to the winner only). Nobody takes the loot of the building they start in until they come back to it.

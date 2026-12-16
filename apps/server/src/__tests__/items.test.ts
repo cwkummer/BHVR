@@ -58,7 +58,7 @@ describe("the loot tables", () => {
       "heal_large:15",
     ]);
     expect(ITEM_CONFIG.CONSUMABLE_STACK_MAX).toBe(3);
-    expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 1, heal_medium: 2, heal_large: 3 });
+    expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 2, heal_medium: 4, heal_large: 6 });
   });
 
   test("pickWeighted walks the table by the draw", () => {
@@ -356,19 +356,19 @@ describe("haste and chicken in a round", () => {
 
 describe("rollHealHalf", () => {
   test("rolls the heal's dice and gives back twice the points, never more than is missing", () => {
-    // A large heal is 3d6: draws 5, 5 and 5 are sixes, 18 points, 36 half-points.
-    expect(rollHealHalf("heal_large", 100, scripted(5, 5, 5))).toBe(36);
-    // A minor heal is 1d6: draw 0 is a one, 2 half-points.
-    expect(rollHealHalf("heal_minor", 100, scripted(0))).toBe(2);
+    // A large heal is 6d6: six sixes are 36 points, 72 half-points.
+    expect(rollHealHalf("heal_large", 100, scripted(5, 5, 5, 5, 5, 5))).toBe(72);
+    // A minor heal is 2d6: two ones are 2 points, 4 half-points.
+    expect(rollHealHalf("heal_minor", 100, scripted(0, 0))).toBe(4);
     // Capped at what is missing.
-    expect(rollHealHalf("heal_medium", 3, scripted(5, 5))).toBe(3);
+    expect(rollHealHalf("heal_medium", 3, scripted(5, 5, 5, 5))).toBe(3);
   });
 
   test("draws one die per point of the heal's size, and none for a kind without dice", () => {
     const draws: number[] = [];
     const counting: ItemRandom = { nextInt: (n) => (draws.push(n), 0) };
     rollHealHalf("heal_medium", 100, counting);
-    expect(draws).toEqual([ITEM_CONFIG.HEAL_DIE_SIDES, ITEM_CONFIG.HEAL_DIE_SIDES]);
+    expect(draws).toEqual(Array(4).fill(ITEM_CONFIG.HEAL_DIE_SIDES));
     expect(rollHealHalf("haste", 100, scripted())).toBe(0);
   });
 });

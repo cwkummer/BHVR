@@ -245,14 +245,14 @@ describe("items", () => {
       });
     };
 
-    // Round 1: a heals. Dice of 1 and 6 hit points make 12 half-points: 20 + 12 = 32.
+    // Round 1: a heals. Two sixes make 12 hit points, 24 half-points: 20 + 24 = 44.
     await useRng(stub, { nextInt: () => 5 });
     await use("heal_minor", 2); // a round that is not the current one is ignored
     expect(await ownedBy(stub, "a")).toEqual([1, 2, 3]);
     await use("heal_minor");
-    expect((await battleRow(stub))!.hp2_half).toBe(32); // a arrived last, so a is the second fighter
+    expect((await battleRow(stub))!.hp2_half).toBe(44); // a arrived last, so a is the second fighter
     expect(JSON.parse((await battleRow(stub))!.uses_json as string)).toEqual([
-      { playerId: "a", kind: "heal_minor", healedHalf: 12, hpHalf: 32 },
+      { playerId: "a", kind: "heal_minor", healedHalf: 24, hpHalf: 44 },
     ]);
     expect(await ownedBy(stub, "a")).toEqual([2, 3]);
     await use("haste"); // a second item in the same round is refused and kept
@@ -261,9 +261,9 @@ describe("items", () => {
     vi.setSystemTime(Date.now() + 3_100);
     await runDurableObjectAlarm(stub);
     let battle = (await battleRow(stub))!;
-    expect(battle).toMatchObject({ round: 2, uses_json: "[]", hp2_half: 31 }); // the heal, then one half-point of damage
+    expect(battle).toMatchObject({ round: 2, uses_json: "[]", hp2_half: 43 }); // the heal, then one half-point of damage
     const rounds = JSON.parse(battle.rounds_json as string);
-    expect(rounds[0].uses).toEqual([{ playerId: "a", kind: "heal_minor", healedHalf: 12, hpHalf: 32 }]);
+    expect(rounds[0].uses).toEqual([{ playerId: "a", kind: "heal_minor", healedHalf: 24, hpHalf: 44 }]);
     expect(rounds[0].attacks.every((x: object) => !("attackRoll" in x))).toBe(true);
 
     // Round 2: haste makes a strike first (b is the first fighter, so the coin would have given b the first attack).
@@ -283,7 +283,7 @@ describe("items", () => {
     expect(await battleRow(stub)).toBeUndefined();
     const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
     expect(a.travelTo).not.toBeNull();
-    expect(a.hp).toBe(30); // 32 after the heal, 1 lost in each of rounds 1 and 2, nothing in the chicken round
+    expect(a.hp).toBe(42); // 44 after the heal, 1 lost in each of rounds 1 and 2, nothing in the chicken round
     expect(await ownedBy(stub, "a")).toEqual([]);
   });
 

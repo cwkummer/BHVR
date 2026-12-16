@@ -45,14 +45,14 @@ describe("items", () => {
   test("what the player picked up is named", () => {
     expect(itemText({ kind: "weapon", bonus: 2 })).toBe("Weapon +2");
     expect(itemText({ kind: "armor", bonus: 1 })).toBe("Armor +1");
-    expect(itemText({ kind: "heal_medium", bonus: 0 })).toBe("2D6 Heal");
+    expect(itemText({ kind: "heal_medium", bonus: 0 })).toBe("4D6 Heal");
   });
 
   test("a use is worded with what it restored, in whole and half hit points", () => {
-    expect(itemUseText("Ann", { kind: "heal_minor", healedHalf: 5 })).toBe("Ann used D6 Heal (+2.5 HP)");
-    expect(itemUseText("Ann", { kind: "heal_large", healedHalf: 12 })).toBe("Ann used 3D6 Heal (+6 HP)");
+    expect(itemUseText("Ann", { kind: "heal_minor", healedHalf: 5 })).toBe("Ann used 2D6 Heal (+2.5 HP)");
+    expect(itemUseText("Ann", { kind: "heal_large", healedHalf: 12 })).toBe("Ann used 6D6 Heal (+6 HP)");
     expect(itemUseText("Bob", { kind: "haste", healedHalf: 0 })).toBe("Bob used Haste");
-    expect(itemUseText("Bob", { kind: "heal_minor", healedHalf: 0 })).toBe("Bob used D6 Heal");
+    expect(itemUseText("Bob", { kind: "heal_minor", healedHalf: 0 })).toBe("Bob used 2D6 Heal");
   });
 });
 
