@@ -99,6 +99,8 @@ When a bot hunts it heads for another player instead of wandering:
 
 `isHunting` in `shared/bot-moves.ts` holds these rules.
 
+The rules are tested in two places. `bot-moves.integration.test.ts` checks `isHunting` alone. `apps/server/do-tests/game-room.do.test.ts` ("hunting") checks that a real room acts on them: with a fake clock it makes bots set off just before and at the 4- and 8-minute marks and with three players left, and checks that a hunter heads for a player it has heard of while a wanderer keeps out of that building. A bot only decides when it leaves a building, so it switches at its next departure, not at the exact mark.
+
 ### What a hunter knows
 
 A bot can only know what the room announces, which is trips. `World` (one per match, shared by all that match's bots; it keeps a `TripMemory` and the names of the players killed) records each player's newest announced trip. So a bot believes:

@@ -7,6 +7,7 @@
 
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { HUNT_ALL_AFTER_MS, HUNT_HALF_AFTER_MS } from "shared/bot-moves";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm } from "../src/cf-async";
 import type { GameRoom } from "../src/game-room";
@@ -295,7 +296,7 @@ describe("looking for silent sockets", () => {
 
 describe("bots an admin added", () => {
   let botMatches = 0;
-  const botMatch = async () => {
+  const botMatch = async (bots = 2) => {
     const matchId = `na-0000000b0b${String(++botMatches).padStart(2, "0")}`;
     await d1Run(env.DB, {
       sql: "INSERT INTO matches (id, region, status, created_at) VALUES (?, 'na', 'ACTIVE', ?)",
@@ -305,7 +306,10 @@ describe("bots an admin added", () => {
     await stub.initMatch({
       matchId,
       region: "na",
-      players: [player("a"), { ...player("bot-1"), bot: true }, { ...player("bot-2"), bot: true }],
+      players: [
+        player("a"),
+        ...Array.from({ length: bots }, (_, i) => ({ ...player(`bot-${i + 1}`), bot: true as const })),
+      ],
       maxMinutes: 120,
     });
     return stub;
@@ -339,5 +343,70 @@ describe("bots an admin added", () => {
     const placed = (await inspect(stub)).roster;
     expect(placed.find((r) => r.id === "a")?.place).not.toBeNull();
     expect(placed.filter((r) => r.id.startsWith("bot-")).every((r) => r.place === null)).toBe(true);
+  });
+
+  describe("hunting", () => {
+    // The human is known to be heading for the building next to the one the two bots stand in (11 and 12 on the 5 x 5 map of six
+    // players, 5 and 6 on the 4 x 3 map of three; the tests build four buildings per player). A hunter goes straight there. A wanderer keeps out of a building
+    // somebody is heading for, so it never does.
+    const FROM = 11;
+    const TARGET = 12;
+    const SMALL = { from: 5, to: 6 };
+    type BotInternals = {
+      runBots(now: number): void;
+      botHunterHalf: Map<string, boolean>;
+      botNextMoveAt: Map<string, number>;
+      botMemory: { observe(trip: object): void; lastTrip: Map<string, unknown> };
+    };
+
+    /** Where bot-1 (drew the hunting half) and bot-2 (did not) set off for, `elapsedMs` into the match. */
+    const setOff = async (stub: DurableObjectStub<GameRoom>, elapsedMs: number, at = { from: FROM, to: TARGET }) => {
+      vi.setSystemTime(clock.start() + elapsedMs);
+      const now = Date.now();
+      for (const id of ["bot-1", "bot-2"]) await putIn(stub, id, at.from, now - 60_000);
+      return runInDurableObject(stub, (room, state) => {
+        const r = room as unknown as BotInternals;
+        r.botHunterHalf.set("bot-1", true);
+        r.botHunterHalf.set("bot-2", false);
+        for (const id of ["bot-1", "bot-2"]) r.botNextMoveAt.set(id, now - 1);
+        r.botMemory.lastTrip.clear(); // the bots' own earlier trips are heard of too, and would draw a hunter elsewhere
+        r.botMemory.observe({
+          playerId: "a",
+          username: "Name-a",
+          from: 0,
+          to: at.to,
+          departedAt: now,
+          arrivesAt: now + 5_000,
+        });
+        r.runBots(now);
+        const to = (id: string) =>
+          (
+            state.storage.sql.exec("SELECT travel_to AS t FROM roster WHERE player_id = ?", id).toArray()[0] as {
+              t: number | null;
+            }
+          ).t;
+        return { half: to("bot-1"), rest: to("bot-2") };
+      });
+    };
+
+    test("none hunt before 4 minutes, half from 4 minutes, all from 8 minutes", async () => {
+      const stub = await botMatch(5);
+      const before4 = await setOff(stub, HUNT_HALF_AFTER_MS - 1_000);
+      expect(before4.half).not.toBeNull();
+      expect(before4.half).not.toBe(TARGET);
+      expect(before4.rest).not.toBeNull();
+      expect(before4.rest).not.toBe(TARGET);
+
+      expect(await setOff(stub, HUNT_HALF_AFTER_MS)).toMatchObject({ half: TARGET });
+      expect((await setOff(stub, HUNT_HALF_AFTER_MS)).rest).not.toBe(TARGET);
+
+      expect((await setOff(stub, HUNT_ALL_AFTER_MS - 1_000)).rest).not.toBe(TARGET);
+      expect(await setOff(stub, HUNT_ALL_AFTER_MS)).toEqual({ half: TARGET, rest: TARGET });
+    });
+
+    test("all hunt at any time once three players or fewer are left", async () => {
+      const stub = await botMatch(2); // a, bot-1 and bot-2: three alive
+      expect(await setOff(stub, 1_000, SMALL)).toEqual({ half: SMALL.to, rest: SMALL.to });
+    });
   });
 });
