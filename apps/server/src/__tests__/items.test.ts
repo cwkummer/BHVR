@@ -94,11 +94,11 @@ describe("the loot tables", () => {
     near("weapon+3", 0.15, weapons);
     near("armor+1", 0.6, armor);
     near("armor+2", 0.4, armor);
-    // A third each of heal, haste and chicken; a heal is minor 50%, medium 35%, large 15%.
+    // Heal 60%, haste 20% and chicken 20%; a heal is minor 50%, medium 35%, large 15%.
     const heals = (count.heal_minor ?? 0) + (count.heal_medium ?? 0) + (count.heal_large ?? 0);
-    expect(Math.abs(heals / n - 1 / 3)).toBeLessThan(0.02);
-    expect(Math.abs((count.haste ?? 0) / n - 1 / 3)).toBeLessThan(0.02);
-    expect(Math.abs((count.chicken ?? 0) / n - 1 / 3)).toBeLessThan(0.02);
+    expect(Math.abs(heals / n - 0.6)).toBeLessThan(0.02);
+    expect(Math.abs((count.haste ?? 0) / n - 0.2)).toBeLessThan(0.02);
+    expect(Math.abs((count.chicken ?? 0) / n - 0.2)).toBeLessThan(0.02);
     near("heal_minor", 0.5, heals);
     near("heal_medium", 0.35, heals);
     near("heal_large", 0.15, heals);
@@ -108,10 +108,10 @@ describe("the loot tables", () => {
     // gear: kind draw 1 = armor, bonus draw 60 = +2 (60 is past the 60 weight of +1)
     expect(rollItem(scripted(1, 60), "gear")).toEqual({ kind: "armor", value: 2 });
     expect(rollItem(scripted(0, 99), "gear")).toEqual({ kind: "weapon", value: 3 });
-    // consumable: family draw 0 = heal, size draw 85 = large; family 1 = haste, family 2 = chicken
+    // consumable: family draw 0 = heal (0 to 5), size draw 85 = large; family 6 or 7 = haste, 8 or 9 = chicken
     expect(rollItem(scripted(0, 85), "consumable")).toEqual({ kind: "heal_large", value: 0 });
-    expect(rollItem(scripted(1), "consumable")).toEqual({ kind: "haste", value: 0 });
-    expect(rollItem(scripted(2), "consumable")).toEqual({ kind: "chicken", value: 0 });
+    expect(rollItem(scripted(6), "consumable")).toEqual({ kind: "haste", value: 0 });
+    expect(rollItem(scripted(8), "consumable")).toEqual({ kind: "chicken", value: 0 });
   });
 });
 

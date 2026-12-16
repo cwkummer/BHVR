@@ -57,11 +57,11 @@ export const ITEM_CONFIG = {
     [2, 40],
   ] as Weighted<number>,
 
-  /** A consumable slot is a heal, haste or chicken, one in three each. */
+  /** A consumable slot is a heal 60% of the time, haste 20% and chicken 20%. */
   CONSUMABLE_FAMILY_WEIGHTS: [
-    ["heal", 1],
-    ["haste", 1],
-    ["chicken", 1],
+    ["heal", 6],
+    ["haste", 2],
+    ["chicken", 2],
   ] as Weighted<"heal" | "haste" | "chicken">,
   /** A heal is minor 50%, medium 35% or large 15% of the time. */
   HEAL_SIZE_WEIGHTS: [
