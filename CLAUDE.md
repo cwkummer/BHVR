@@ -77,7 +77,7 @@ One workflow, `.github/workflows/ci.yml`, runs on every push. Jobs: "Typecheck a
 
 ## Server settings
 
-Worker variables with code defaults (none of these is set in `wrangler.jsonc`): `MATCH_ALARM_TICK_MS` (default 0, off), `MATCH_SIZE` (10 or 20, default 10), `MATCH_BUILDINGS_PER_PLAYER` (6), `MATCH_TRAVEL_STEP_MS` (5000), `DUEL_ROUND_MS` (2750), `DUEL_ACTION_GRACE_MS` (250), `MATCH_TRIP_ANNOUNCE_MS` (1000), `MATCH_MAX_MINUTES` (20), `MATCH_NO_SHOW_SECONDS` (30), `MATCH_ABSENT_SECONDS` (60), `MATCH_SOCKET_SILENCE_MS` (15000), `MATCH_LIVENESS_CHECK_MS` (5000), `MATCH_FINALIZE_RETRY_MS` (5000). Ranges are validated in code. The one variable set in `wrangler.jsonc` is `DUEL_PAUSE_ENABLED` (`1` in the top-level dev `vars`, absent from prod, off by default in code): it gives real players, never bots, a Pause button on the duel screen.
+Worker variables with code defaults (none of these is set in `wrangler.jsonc`): `MATCH_ALARM_TICK_MS` (default 0, off), `MATCH_SIZE` (10 or 20, default 20), `MATCH_BUILDINGS_PER_PLAYER` (6), `MATCH_TRAVEL_STEP_MS` (5000), `DUEL_ROUND_MS` (2750), `DUEL_ACTION_GRACE_MS` (250), `MATCH_TRIP_ANNOUNCE_MS` (1000), `MATCH_MAX_MINUTES` (20), `MATCH_NO_SHOW_SECONDS` (30), `MATCH_ABSENT_SECONDS` (60), `MATCH_SOCKET_SILENCE_MS` (15000), `MATCH_LIVENESS_CHECK_MS` (5000), `MATCH_FINALIZE_RETRY_MS` (5000). Ranges are validated in code. The one variable set in `wrangler.jsonc` is `DUEL_PAUSE_ENABLED` (`1` in the top-level dev `vars`, absent from prod, off by default in code): it gives real players, never bots, a Pause button on the duel screen.
 
 ## Tests and pace
 

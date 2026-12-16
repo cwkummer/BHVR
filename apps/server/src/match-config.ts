@@ -11,7 +11,7 @@ export type MatchSize = (typeof MATCH_SIZES)[number];
  */
 export type MatchConfig = {
   /**
-   * The game size a server is launched with: 10 or 20 players (`MATCH_SIZE`; 10 is the default). It sets the match's
+   * The game size a server is launched with: 10 or 20 players (`MATCH_SIZE`; 20 is the default). It sets the match's
    * player limits below and so the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.
    */
   matchSize: MatchSize;
@@ -51,9 +51,9 @@ export type MatchConfig = {
 };
 
 export const MATCH_CONFIG: MatchConfig = {
-  matchSize: 10,
-  maxPlayers: 10,
-  minPlayers: 10,
+  matchSize: 20,
+  maxPlayers: 20,
+  minPlayers: 20,
   startWaitSeconds: 10,
   maxMinutes: 20,
   noShowSeconds: 30,

@@ -47,12 +47,12 @@ describe("match ids", () => {
 });
 
 describe("matchConfigFromEnv", () => {
-  test("defaults: a 10-player game that starts 10 seconds after it is full", () => {
+  test("defaults: a 20-player game that starts 10 seconds after it is full", () => {
     expect(matchConfigFromEnv({})).toEqual(MATCH_CONFIG);
     expect(MATCH_CONFIG).toMatchObject({
-      matchSize: 10,
-      maxPlayers: 10,
-      minPlayers: 10,
+      matchSize: 20,
+      maxPlayers: 20,
+      minPlayers: 20,
       startWaitSeconds: 10,
     });
   });
@@ -90,7 +90,7 @@ describe("matchConfigFromEnv", () => {
         MATCH_ORDERED_START: "1",
       }),
     ).toEqual({
-      matchSize: 10,
+      matchSize: 20,
       maxPlayers: 8,
       minPlayers: 3,
       startWaitSeconds: 1,

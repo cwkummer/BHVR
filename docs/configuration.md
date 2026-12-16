@@ -24,7 +24,7 @@ Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be 
 
 | Variable                     | Default | Range           | What                                                                                                                                                               |
 | ---------------------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MATCH_SIZE`                 | 10      | 10 or 20        | The game size the server is launched with. It sets the player limits below and the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.                 |
+| `MATCH_SIZE`                 | 20      | 10 or 20        | The game size the server is launched with. It sets the player limits below and the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.                 |
 | `MATCH_MAX_PLAYERS`          | size    | 2 to 20         | Test setting. Most players in a match; a full queue starts a match at once. Defaults to `MATCH_SIZE`.                                                              |
 | `MATCH_MIN_PLAYERS`          | size    | 2 to 20         | Test setting. Fewest players that may start a match; never above the maximum. Defaults to `MATCH_SIZE`. A test setting that lets a match start with fewer players. |
 | `MATCH_START_WAIT_SECONDS`   | 10      | 0 to 3600       | The "game is about to start" countdown, from the moment the minimum is queued (the game size, so a full queue). Tests set it lower, or 0.                          |

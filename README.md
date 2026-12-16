@@ -68,7 +68,7 @@ Cloudflare Worker  ─ apps/server/src/index.ts (Hono)
      by sending them with `/api/join`, which queues them in their continent's lobby (`na`, `eu`, `as`, `oc`, `sa`, `af`). While
      queued they can pick a different build (send new stats with `/api/join`) or leave the queue (`/api/lobby/leave`);
    - **the lobby** while they are queued (polls carry no stats).
-3. **Lobby.** A server is launched with a game size of 10 or 20 players (`MATCH_SIZE`, 10 by default), which is both
+3. **Lobby.** A server is launched with a game size of 10 or 20 players (`MATCH_SIZE`, 20 by default), which is both
    `maxPlayers` and `minPlayers`. When that many are queued, a countdown of `startWaitSeconds` (10) begins, shown to the
    players as "Game starts in Ns", and when it ends the match starts. (A test can set a lower `minPlayers`: the countdown
    then begins as soon as that many are queued, and the match starts with whoever is queued.) The first `maxPlayers` queued players become a match. The lobby creates the match's
