@@ -1,12 +1,14 @@
 /**
- * How the load test's bots choose where to go, and what they can know about other players. Pure, so it is unit tested.
+ * What the load test's bots know about other players. The move rules are in `shared/bot-moves.ts`, which the room's own
+ * bots use too (re-exported here for the tests).
  *
- * A bot moves one or two steps at a time. Players inside buildings are not visible to anyone (the room only
- * announces trips), so a hunting bot works out where others probably are from the trips it has heard of, as a real
- * client could: whoever finished a trip to a building is taken to be in it until a later trip says otherwise.
+ * Players inside buildings are not visible to anyone (the room only announces trips), so a hunting bot works out where
+ * others probably are from the trips it has heard of, as a real client could: whoever finished a trip to a building is
+ * taken to be in it until a later trip says otherwise.
  */
 
 import {
+  chooseDestination,
   HUNT_ALL_AFTER_MS,
   HUNT_ALL_WHEN_ALIVE,
   HUNT_HALF_AFTER_MS,
@@ -15,9 +17,10 @@ import {
   pickMove,
   ring,
   stepsToMove,
+  TripMemory,
 } from "shared/bot-moves";
-import { type BuildingMap, stepsBetween } from "shared/building-map";
-import type { ServerMessage, Trip } from "shared/protocol";
+import type { BuildingMap } from "shared/building-map";
+import type { ServerMessage } from "shared/protocol";
 import type { RandomSource } from "../../src/duel/random";
 
 export {
@@ -33,8 +36,7 @@ export {
 
 /** What a match's bots have heard about everybody's trips (shared by the bots of one match). */
 export class World {
-  /** Each player's newest announced trip, by player id. */
-  private readonly lastTrip = new Map<string, Trip>();
+  private readonly memory = new TripMemory();
   private readonly out = new Set<string>(); // usernames of players killed
   readonly map: BuildingMap;
 
@@ -42,64 +44,37 @@ export class World {
     this.map = map;
   }
 
+  private readonly isIn = (trip: { username: string }) => !this.out.has(trip.username);
+
   /** Takes in one message a bot received; the trips of a message heard by several bots are taken in once. */
   observe(m: ServerMessage): void {
-    if (m.type === "SYNC_STATE" || m.type === "TRIPS_STARTED") this.learn(m.trips);
-    else if (m.type === "SELF_UPDATE" && m.self.trip) this.learn([m.self.trip]);
+    if (m.type === "SYNC_STATE" || m.type === "TRIPS_STARTED") for (const t of m.trips) this.memory.observe(t);
+    else if (m.type === "SELF_UPDATE" && m.self.trip) this.memory.observe(m.self.trip);
     else if (m.type === "PLAYER_KILLED") this.out.add(m.loserName);
   }
 
-  private learn(trips: Trip[]) {
-    for (const t of trips) {
-      const seen = this.lastTrip.get(t.playerId);
-      if (!seen || t.departedAt > seen.departedAt) this.lastTrip.set(t.playerId, t);
-    }
-  }
-
-  /**
-   * Where each other living player probably is or is heading: the destination of their newest trip. A player
-   * who has not been heard of travelling has not moved from where the match put them, which a bot cannot see.
-   */
-  destinations(selfId: string): { playerId: string; building: number; arrivesAt: number }[] {
-    const out: { playerId: string; building: number; arrivesAt: number }[] = [];
-    for (const [playerId, t] of this.lastTrip) {
-      if (playerId !== selfId && !this.out.has(t.username))
-        out.push({ playerId, building: t.to, arrivesAt: t.arrivesAt });
-    }
-    return out;
+  /** Where each other living player probably is or is heading: the destination of their newest trip. */
+  destinations(selfId: string) {
+    return this.memory.destinations(selfId, this.isIn);
   }
 
   /** The buildings other players are on their way to, so a bot that wants no duel can keep out of them. */
   headedTo(selfId: string, now: number): Set<number> {
-    return new Set(
-      this.destinations(selfId)
-        .filter((d) => d.arrivesAt > now)
-        .map((d) => d.building),
-    );
+    return this.memory.headedTo(selfId, this.isIn, now);
   }
 
-  /**
-   * The building of the nearest other player (fewest steps from `from`, ties broken at random), for a bot that wants a
-   * duel: where that player is, or, for one on a trip, where it is heading, since that is where it will be. Null when
-   * nobody is known to be anywhere but `from` itself.
-   */
+  /** The building of the nearest other player (see `TripMemory.nearestOpponent`). */
   nearestOpponent(selfId: string, from: number, rng: RandomSource): number | null {
-    const found = this.destinations(selfId).filter((d) => d.building !== from);
-    if (found.length === 0) return null;
-    const best = Math.min(...found.map((d) => stepsBetween(this.map, from, d.building)));
-    const nearest = found.filter((d) => stepsBetween(this.map, from, d.building) === best);
-    return nearest[rng.nextInt(nearest.length)].building;
+    return this.memory.nearestOpponent(this.map, selfId, from, this.isIn, rng);
   }
 
-  /**
-   * When the first of the players heading for `building` arrives (epoch ms), or null if nobody is on the way there. A
-   * hunter in that building waits for them instead of leaving: an arrival where somebody stands starts a duel at once,
-   * so it need not wait for any others.
-   */
+  /** When the first of the players heading for `building` arrives (epoch ms), or null (see `TripMemory.incomingTo`). */
   incomingTo(selfId: string, building: number, now: number): number | null {
-    const arrivals = this.destinations(selfId)
-      .filter((d) => d.building === building && d.arrivesAt > now)
-      .map((d) => d.arrivesAt);
-    return arrivals.length === 0 ? null : Math.min(...arrivals);
+    return this.memory.incomingTo(selfId, this.isIn, building, now);
+  }
+
+  /** Where a bot in `from` sets off for, and whom it is chasing (see `chooseDestination`). */
+  destinationFor(selfId: string, from: number, hunting: boolean, now: number, rng: RandomSource) {
+    return chooseDestination(this.map, this.memory, selfId, from, this.isIn, hunting, now, rng);
   }
 }

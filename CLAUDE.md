@@ -81,6 +81,6 @@ Worker variables with code defaults (none of these is set in `wrangler.jsonc`): 
 
 ## Tests and pace
 
-- Integration and load tests share bots and a runner in `apps/server/integration/support/`. Bot movement rules are in `bot-moves.ts`, behaviour in `bot.ts`.
+- Integration and load tests share bots and a runner in `apps/server/integration/support/`. Bot choices are in `shared/bot-moves.ts` (the room's admin bots use them too), behaviour in `bot.ts`.
 - Test timings come from `support/pace.ts`. The fast pace is the production values times 0.1, with floors on timers that would break below them. When you add a timer, scale it in `paceAt` and pass it to the server through `startServer`.
 - Match rules worth knowing: a player arriving where another unengaged player stands starts a duel at once. Players inside buildings are not visible; only trips are announced.

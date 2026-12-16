@@ -1,9 +1,9 @@
-/** Unit tests for the choices the room makes for the bots an admin adds (`room/bots.ts`). */
+/** Unit tests for the choices every bot makes, the test bots and the ones the room plays for an admin (`shared/bot-moves.ts`). */
 import { describe, expect, test } from "bun:test";
+import { botPace, chooseAction, chooseDestination, chooseItem, dwellMs, TripMemory } from "shared/bot-moves";
 import { buildingMapFor } from "shared/building-map";
 import type { Trip } from "shared/protocol";
 import { seededRandom } from "../duel/random";
-import { BotMemory, botPace, chooseAction, chooseDestination, chooseItem, dwellMs } from "../room/bots";
 
 const trip = (playerId: string, to: number, departedAt = 0, arrivesAt = 5_000): Trip =>
   ({ playerId, from: 0, to, departedAt, arrivesAt }) as Trip;
@@ -54,34 +54,44 @@ describe("chooseItem", () => {
   });
 });
 
-describe("BotMemory and chooseDestination", () => {
+describe("TripMemory and chooseDestination", () => {
   const map = buildingMapFor(10, 6);
   const alive = new Set(["bot", "a", "b"]);
+  const isIn = (t: { playerId: string }) => alive.has(t.playerId);
 
   test("remembers only each player's newest trip, and headedTo lists trips still under way", () => {
-    const m = new BotMemory();
+    const m = new TripMemory();
     m.observe(trip("a", 3, 100, 900));
     m.observe(trip("a", 5, 50, 800)); // older: ignored
     m.observe(trip("b", 7, 0, 100)); // already arrived by now = 500
     m.observe(trip("bot", 9, 0, 9_000)); // itself: ignored
-    expect(m.headedTo("bot", alive, 500)).toEqual(new Set([3]));
+    expect(m.headedTo("bot", isIn, 500)).toEqual(new Set([3]));
   });
 
   test("the nearest opponent is somebody not already in the building it leaves", () => {
-    const m = new BotMemory();
+    const m = new TripMemory();
     m.observe(trip("a", 0));
-    expect(m.nearestOpponent(map, "bot", 0, alive, seededRandom(1))).toBeNull();
+    expect(m.nearestOpponent(map, "bot", 0, isIn, seededRandom(1))).toBeNull();
     m.observe(trip("b", 4));
-    expect(m.nearestOpponent(map, "bot", 0, alive, seededRandom(1))).toBe(4);
+    expect(m.nearestOpponent(map, "bot", 0, isIn, seededRandom(1))).toBe(4);
   });
 
   test("a bot never stays where it is, whether wandering or hunting", () => {
-    const m = new BotMemory();
+    const m = new TripMemory();
     m.observe(trip("a", 10));
     for (let seed = 1; seed < 100; seed++) {
       for (const hunting of [false, true]) {
-        expect(chooseDestination(map, m, "bot", 0, alive, hunting, 0, seededRandom(seed))).not.toBe(0);
+        expect(chooseDestination(map, m, "bot", 0, isIn, hunting, 0, seededRandom(seed)).to).not.toBe(0);
       }
     }
+  });
+
+  test("a hunter reports the building it chases, and players who are out are not chased", () => {
+    const m = new TripMemory();
+    m.observe(trip("a", 4));
+    m.observe(trip("out", 2));
+    const chase = chooseDestination(map, m, "bot", 0, isIn, true, 0, seededRandom(1));
+    expect(chase.target).toBe(4);
+    expect(chooseDestination(map, m, "bot", 0, isIn, false, 0, seededRandom(1)).target).toBeNull();
   });
 });

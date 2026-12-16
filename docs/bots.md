@@ -4,16 +4,16 @@ The load tests and one integration test (`bots-match`) play whole matches with s
 
 The code is in `apps/server/integration/support/`:
 
-| File             | What is in it                                                                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bot.ts`         | `playBot`: the loop one bot runs. Also the bots' timers and `Worlds`, which shares what bots have heard.                                                            |
-| `bot-moves.ts`   | `World` (what test bots know about other players), and a re-export of the pure move rules in `shared/bot-moves.ts`. Unit tested in `bot-moves.integration.test.ts`. |
-| `bot-matches.ts` | `startBotMatches`: joins batches of bots, keeps matches running, notices when a match ends. Also `expectMatchesFinished` and `unexpectedCloseCodes`.                |
-| `pace.ts`        | The timers, in production and fast versions. Every bot time is multiplied by the pace.                                                                              |
-| `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                                 |
-| `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                                       |
+| File             | What is in it                                                                                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `bot.ts`         | `playBot`: the loop one bot runs. Also the bots' timers and `Worlds`, which shares what bots have heard.                                                                                   |
+| `bot-moves.ts`   | `World` (what test bots know about other players, built on `TripMemory`), and a re-export of the pure move rules in `shared/bot-moves.ts`. Unit tested in `bot-moves.integration.test.ts`. |
+| `bot-matches.ts` | `startBotMatches`: joins batches of bots, keeps matches running, notices when a match ends. Also `expectMatchesFinished` and `unexpectedCloseCodes`.                                       |
+| `pace.ts`        | The timers, in production and fast versions. Every bot time is multiplied by the pace.                                                                                                     |
+| `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                                                        |
+| `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                                                              |
 
-The pure move rules (`ring`, `stepsToMove`, `pickMove`, `moveToward`, `isHunting` and the hunt constants) live in `shared/bot-moves.ts`, because the server uses them too: an admin can add **server-side bots** to the queue, which the `GameRoom` plays itself with no socket (`apps/server/src/room/bots.ts`, see [`admin.md`](admin.md)). They follow the same movement rules, 10% Flee and item rules as the test bots, with times scaled by `MATCH_TRAVEL_STEP_MS / 5000`. The rest of this document is about the test bots.
+The pure rules (`ring`, `stepsToMove`, `pickMove`, `moveToward`, `isHunting` and the hunt constants, plus `dwellMs`, `chooseAction`, `chooseItem`, `chooseDestination` and `TripMemory`) live in `shared/bot-moves.ts`, because the server uses them too: an admin can add **server-side bots** to the queue, which the `GameRoom` plays itself with no socket (see [`admin.md`](admin.md)). They follow exactly the same rules as the test bots, with times scaled by `MATCH_TRAVEL_STEP_MS / 5000` (`botPace`). Unit tests: `apps/server/src/__tests__/bot-rules.test.ts` and `bot-moves.integration.test.ts`. The rest of this document is about the test bots.
 
 ## Why bots exist
 
@@ -54,7 +54,7 @@ The loop is event-driven. It sleeps until the client hears something (a message 
 
 From a building a bot goes **one step 80% of the time and two steps 20% of the time** (`stepsToMove`). Among the buildings that far away it picks one at random (`pickMove`). If the map is too small for two steps it takes one.
 
-A **wanderer** (a bot that is not hunting) keeps out of buildings that another player is known to be heading for (`World.headedTo`: the destinations of trips whose announced arrival has not yet passed). It leaves those out of its choice. If every building at the drawn distance is one of them, it draws from the other distance, and only when every building within two steps is one of them does it pick one of them anyway. A hunter, or a hunter falling back to a random move, does not avoid anything.
+A **wanderer** (a bot that is not hunting) keeps out of buildings that another player is known to be heading for (`TripMemory.headedTo`, reached through `World`: the destinations of trips whose announced arrival has not yet passed). It leaves those out of its choice. If every building at the drawn distance is one of them, it draws from the other distance, and only when every building within two steps is one of them does it pick one of them anyway. A hunter, or a hunter falling back to a random move, does not avoid anything.
 
 _Why:_ it is a rough picture of real play. Most trips are short hops, and some skip ahead. The proportions only need to be plausible and repeatable, not exact.
 
@@ -73,7 +73,7 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 In a duel a bot chooses once per round: **Attack nine times in ten, Flee one time in ten.**
 
-Each round a bot also uses **at most one consumable** (`chooseItem` in `integration/support/bot.ts`), so the item paths run under load: **chicken** in place of a Flee it was going to make, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter. The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
+Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load: **chicken** in place of a Flee it was going to make, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter. The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
 
 _Why:_ Flee is a real option with its own server rules (a fled round still takes the hit, nobody is eliminated, a fled player can be fought again). A little of it in every match keeps those paths exercised under load without making matches endless.
 
@@ -83,7 +83,7 @@ A few bots per match drop their connection once and reconnect. The load test use
 
 - A dropper closes its socket **5 minutes into the match** (30 seconds at the fast pace).
 - It stays away **20 seconds** (2 seconds at the fast pace), then reconnects with a fresh ticket.
-- It does this once. If it was eliminated while away, the reconnect fails and the bot stops.
+- It does this once. If it was eliminated while away, the reconnect fails and the bot stops at once.
 
 _Why:_ real players lose connections. This exercises the absent timer, the liveness checks, reconnecting during a duel or a trip, and a duel going on with a dropped player (default Attack). The drop time is after the early game but well before the 60-second absent limit would forfeit anyone, so the bot normally returns in time.
 
@@ -97,11 +97,11 @@ When a bot hunts it heads for another player instead of wandering:
 - **From the 8-minute mark** (48 seconds at the fast pace), **every bot hunts.**
 - **Once three or fewer players are left in the match, every bot hunts**, at any time (`HUNT_ALL_WHEN_ALIVE`). A bot knows how many are left from the match updates it receives; until it has heard, it uses the times above.
 
-`isHunting` in `bot-moves.ts` holds these rules.
+`isHunting` in `shared/bot-moves.ts` holds these rules.
 
 ### What a hunter knows
 
-A bot can only know what the room announces, which is trips. `World` (one per match, shared by all that match's bots) records each player's newest announced trip. So a bot believes:
+A bot can only know what the room announces, which is trips. `World` (one per match, shared by all that match's bots; it keeps a `TripMemory` and the names of the players killed) records each player's newest announced trip. So a bot believes:
 
 - a player who finished a trip is **in the destination building** until a later trip says otherwise,
 - a player who is on a trip **is heading for its destination**,

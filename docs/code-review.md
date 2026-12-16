@@ -65,7 +65,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 13  | Client match and duel screens                    | 1,776 | Done        | (this commit) |
 | 14  | Client page, build and test setup                | 586   | Done        | (this commit) |
 | 15  | Test setup, load tests, workspace and CI         | 2,882 | Done        | (this commit) |
-| 16  | Integration support and bots                     | 2,265 | Not started |               |
+| 16  | Integration support and bots                     | 2,519 | Done        | (this commit) |
 | 17  | Integration test files                           | 1,757 | Not started |               |
 | 18  | Documentation                                    | 3,022 | Not started |               |
 
@@ -555,6 +555,10 @@ The code the integration and load tests share: starting a local Worker, the test
 - `apps/server/integration/bot-trace.integration.test.ts`
 - `apps/server/integration/usage-log.integration.test.ts`
 - `apps/server/src/__tests__/bot-matches.test.ts`
+- `shared/bot-moves.ts`
+- `apps/server/src/__tests__/bot-rules.test.ts`
+
+**Also read:** `game-room.ts` (`runBots`, `botsPlayRound`, chunk 8): the bots the room plays for an admin use `shared/bot-moves.ts`.
 
 **Look for**
 

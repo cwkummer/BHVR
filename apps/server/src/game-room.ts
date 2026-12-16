@@ -35,7 +35,7 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
-import { isHunting } from "shared/bot-moves";
+import { botPace, chooseAction, chooseDestination, chooseItem, dwellMs, isHunting, TripMemory } from "shared/bot-moves";
 import { type BuildingMap, buildingMapFor, distanceBetween, isBuildingId, travelDurationMs } from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
@@ -64,7 +64,6 @@ import { type MatchConfig, matchConfigFromEnv } from "./match-config";
 import { logD1, RoomStats, statsEnabled } from "./match-stats";
 import { CAN_PAUSE_HEADER, parsePlayerIdHeader, type RosterPlayer } from "./player-identity";
 import { AlarmScheduler, earliestTime } from "./room/alarm-schedule";
-import { BotMemory, botPace, chooseAction, chooseDestination, chooseItem, dwellMs } from "./room/bots";
 import {
   createDuelFighters,
   type Duelist,
@@ -171,13 +170,13 @@ export class GameRoom extends DurableObject<Env> {
   // The buildings where a duel may now start because someone arrived or a duel ended there; and whether to look in every
   // building (once after the room starts, since it may have been stopped between an event and its duels).
   private readonly dirtyBuildings = new Set<number>();
-  // The bots an admin added (see `room/bots.ts`). Whether any alive player may be one (false once a look found none), when
+  // The bots an admin added (see `shared/bot-moves.ts`). Whether any alive player may be one (false once a look found none), when
   // each bot idle in a building next sets off (in memory: after a restart they wait a fresh while), which of them start
   // hunting at the half-way mark, and what they have heard of everybody's trips.
   private mayHaveBots = true;
   private readonly botNextMoveAt = new Map<string, number>();
   private readonly botHunterHalf = new Map<string, boolean>();
-  private readonly botMemory = new BotMemory();
+  private readonly botMemory = new TripMemory();
   private checkAllBuildings = true;
   // Whether a player who is alive may be away from the match. The forfeit and alarm code look for them, and when nobody can
   // be away (everyone has connected and stayed) that question is not asked. It is true after a restart, when
@@ -1170,12 +1169,12 @@ export class GameRoom extends DurableObject<Env> {
         this.botHunterHalf.set(bot.playerId, inHalf);
       }
       const hunting = isHunting(now - match.startedAt, inHalf, pace, aliveIds.size);
-      const to = chooseDestination(
+      const { to } = chooseDestination(
         this.map(),
         this.botMemory,
         bot.playerId,
         bot.buildingId,
-        aliveIds,
+        (trip) => aliveIds.has(trip.playerId),
         hunting,
         now,
         this.rng,

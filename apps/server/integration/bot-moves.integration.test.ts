@@ -1,4 +1,4 @@
-/** The load test's bot moves and what bots can know of others (pure: no server needed). */
+/** How bots choose where to go and what they can know of others (`shared/bot-moves.ts` and the test bots' `World`; pure: no server needed). */
 import { describe, expect, test } from "bun:test";
 import { buildingMapOfSize, stepsBetween } from "shared/building-map";
 import type { Trip } from "shared/protocol";
@@ -67,6 +67,7 @@ describe("bot moves", () => {
 
   test("a map of one or two buildings still gives a move", () => {
     expect(pickMove(buildingMapOfSize(2), 0, seededRandom(1))).toBe(1);
+    expect(pickMove(buildingMapOfSize(1), 0, seededRandom(1))).toBe(0); // nowhere else to go: it stays
   });
 
   test("moving toward a target goes straight there within two steps, and otherwise always two steps closer", () => {

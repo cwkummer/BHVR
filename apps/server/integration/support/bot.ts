@@ -7,12 +7,13 @@
  * Every time here is for the real pace and is multiplied by `pace.scale`, so a server running at a tenth of production
  * (see `pace.ts`) gets bots that are a tenth as patient.
  */
+import { chooseAction, chooseItem as chooseItemFor, dwellMs, isHunting } from "shared/bot-moves";
 import { buildingMapOfSize, stepsBetween } from "shared/building-map";
 import { hpNow } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
 import type { BattleState } from "shared/protocol";
 import { seededRandom } from "../../src/duel/random";
-import { isHunting, moveToward, pickMove, World } from "./bot-moves";
+import { World } from "./bot-moves";
 import { type BotTraceDetail, type BotTraceEvent, TRACE_ALIVE } from "./bot-trace";
 import { type GameClient, sleep } from "./client";
 import type { Pace } from "./pace";
@@ -56,27 +57,20 @@ export type BotOptions = {
   traceAlive?: number;
 };
 
-const HEALS: readonly ConsumableKind[] = ["heal_large", "heal_medium", "heal_minor"];
-
 /**
- * The consumable a bot uses this round of a duel, if any (the room allows one a round): chicken in place of a flee it was
- * going to make, a heal when it is below half its hit points, haste when it has fewer hit points than the other fighter.
- * It takes no random draws, so what a bot does with its items does not change anything else it chooses.
+ * The consumable a bot uses this round of a duel, if any (the choice itself is `chooseItem` in `shared/bot-moves.ts`,
+ * which the room's own bots use too; this works out the hit points from what the client knows).
  */
 export function chooseItem(c: GameClient, battle: BattleState, action: "ATTACK" | "FLEE"): ConsumableKind | null {
-  const have = (kind: ConsumableKind) => (c.self?.inventory[kind] ?? 0) > 0;
-  if (action === "FLEE" && have("chicken")) return "chicken";
   const hp = hpNow(battle.fighters, battle.rounds, battle.uses);
   const me = battle.fighters.find((f) => f.id === c.selfId);
   const other = battle.fighters.find((f) => f.id !== c.selfId);
   if (!me || !other) return null;
-  const mine = hp[me.id] ?? 0;
-  if (mine * 2 < me.maxHpHalf) {
-    const heal = HEALS.find(have);
-    if (heal) return heal;
-  }
-  if (mine < (hp[other.id] ?? 0) && have("haste")) return "haste";
-  return null;
+  return chooseItemFor(c.self?.inventory ?? {}, action, {
+    mine: hp[me.id] ?? 0,
+    theirs: hp[other.id] ?? 0,
+    max: me.maxHpHalf,
+  });
 }
 
 /** One bot: travels, fights, and drops once if it is a dropper. Runs until the player is out or the match is over. */
@@ -110,7 +104,7 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
   const inHunterHalf = seededRandom(seed ^ 0x5bd1e995).nextInt(2) === 0;
   const hunting = () => isHunting(Date.now() - matchStart, inHunterHalf, scale, c.playersAlive);
   /** How long to stay in a building: 1 to 2 s one time in five and 3 to 8 s the rest, for hunters too. */
-  const dwell = () => scale * (rng.nextInt(10) < 2 ? 1_000 + rng.nextInt(1_001) : 3_000 + rng.nextInt(5_001));
+  const dwell = () => dwellMs(rng, scale);
   const dropDue = () => !dropped && Date.now() > dropAt;
   /** Waits for `done()` (or the match to end, or the bot's drop to be due) for at most `ms`. */
   const wait = (done: () => boolean, ms: number) =>
@@ -127,7 +121,12 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       dropped = true;
       await c.close();
       await sleep(reconnectDelayMs(pace));
-      await c.reconnect().catch(() => {}); // fails if the player was eliminated meanwhile
+      // The reconnect fails if the player was eliminated meanwhile: then there is nothing left to play.
+      const back = await c.reconnect().then(
+        () => true,
+        () => false,
+      );
+      if (!back) return;
       continue;
     }
     const battle = c.battle;
@@ -136,7 +135,7 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       const key = `${battle.id}:${battle.round}`;
       if (key !== lastRound) {
         lastRound = key;
-        const action = rng.nextInt(10) === 0 ? "FLEE" : "ATTACK";
+        const action = chooseAction(rng);
         c.chooseAction(action);
         const item = chooseItem(c, battle, action);
         if (item) c.useItem(item);
@@ -174,12 +173,9 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       continue;
     }
     forgetBuilding();
-    const target = hunts ? world.nearestOpponent(c.selfId, here, rng) : null;
     // A wanderer keeps out of buildings somebody is heading for (a duel there would not be of its choosing), unless
     // every building within two steps is one of them; a hunter does not mind.
-    const avoid = hunts ? undefined : world.headedTo(c.selfId, Date.now());
-    let to = target === null ? pickMove(world.map, here, rng, avoid) : moveToward(world.map, here, target, rng);
-    if (to === here) to = pickMove(world.map, here, rng, avoid);
+    const { to, target } = world.destinationFor(c.selfId, here, hunts, Date.now(), rng);
     emit({
       kind: "leave",
       building: here,

@@ -64,22 +64,37 @@ function run(cmd: string[]): void {
   }
 }
 
+type StartOptions = {
+  vars?: Record<string, string>;
+  keepAllLogs?: boolean;
+  /** The timers the Worker runs at (and the test clients with it); default a tenth of production, see `pace.ts`. */
+  pace?: Pace;
+};
+
+/** What a start-up has made so far, so that a failed one can be cleaned up. */
+type Started = { stateDir: string; db?: Database; proc?: Bun.Subprocess };
+
 /**
  * Boots a Worker with a fresh, migrated and seeded local database and resolves once it answers
- * `/api/health`. Call `stop()` in `afterAll`.
+ * `/api/health`. Call `stop()` in `afterAll`. A start-up that fails (a migration, wrangler exiting, no answer in time)
+ * leaves no process, database handle or state directory behind.
  */
-export async function startServer(
-  users: SeedUser[],
-  options: {
-    vars?: Record<string, string>;
-    keepAllLogs?: boolean;
-    /** The timers the Worker runs at (and the test clients with it); default a tenth of production, see `pace.ts`. */
-    pace?: Pace;
-  } = {},
-): Promise<TestServer> {
+export async function startServer(users: SeedUser[], options: StartOptions = {}): Promise<TestServer> {
+  const started: Started = { stateDir: mkdtempSync(join(tmpdir(), "bhvr-it-")) };
+  try {
+    return await boot(users, options, started);
+  } catch (e) {
+    started.proc?.kill("SIGKILL");
+    started.db?.close();
+    rmSync(started.stateDir, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function boot(users: SeedUser[], options: StartOptions, started: Started): Promise<TestServer> {
   const pace = options.pace ?? FAST_PACE;
   useClientPace(pace);
-  const stateDir = mkdtempSync(join(tmpdir(), "bhvr-it-"));
+  const { stateDir } = started;
   // wrangler refuses to start when the configured static-assets directory is missing, as on a fresh checkout
   // or in CI where the client has not been built. These tests never request a static file, so an empty one is fine.
   mkdirSync(join(SERVER_DIR, "../client/dist"), { recursive: true });
@@ -90,6 +105,7 @@ export async function startServer(
   const dbFile = readdirSync(d1Dir).find((f) => f.endsWith(".sqlite") && f !== "metadata.sqlite");
   if (!dbFile) throw new Error(`No D1 database file found in ${d1Dir}`);
   const db = new Database(join(d1Dir, dbFile));
+  started.db = db;
   db.run("PRAGMA busy_timeout = 5000");
 
   const insert = db.prepare(
@@ -126,7 +142,7 @@ export async function startServer(
       "GOOGLE_CLIENT_ID:integration-test",
       // A match starts one second after two players have queued (production: 15 seconds). The other timers are a
       // tenth of production's (see `support/pace.ts`): rounds, the grace period for late choices, trip steps, the
-      // trip announcement batch, the forfeit times for a player who never connects or stays away, and the liveness check
+      // trip announcement batch, the match time limit, the forfeit times for a player who never connects or stays away, and the liveness check
       // (ping, silence limit, check interval) and the finalize retry. Players start in the buildings 0, 1, 2… in roster order (production: random ones).
       // The player limits are 2 to 20 here (production launches 10 or 20 players, `MATCH_SIZE`), so tests can start small matches.
       // A test can override any of them.
@@ -143,6 +159,7 @@ export async function startServer(
         MATCH_SOCKET_SILENCE_MS: String(pace.socketSilenceMs),
         MATCH_LIVENESS_CHECK_MS: String(pace.livenessCheckMs),
         MATCH_FINALIZE_RETRY_MS: String(pace.finalizeRetryMs),
+        MATCH_MAX_MINUTES: String(pace.matchMinutes),
         MATCH_ORDERED_START: "1",
         ...options.vars,
       }).flatMap(([k, v]) => ["--var", `${k}:${v}`]),
@@ -157,6 +174,7 @@ export async function startServer(
       if (!options.keepAllLogs && output.length > 400) output.splice(0, output.length - 400);
     }
   };
+  started.proc = proc;
   void drain(proc.stdout as ReadableStream<Uint8Array>);
   void drain(proc.stderr as ReadableStream<Uint8Array>);
 

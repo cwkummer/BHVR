@@ -97,21 +97,21 @@ Options: `vars` overrides any Worker variable for that file, `pace` changes the 
 
 The real game is slow: a trip step takes 5 seconds, a duel round 2.75 seconds, and a match can last 20 minutes. The tests run every timer at a tenth of its production length (`support/pace.ts`, `FAST_PACE`). The load tests use the same timers, so a number measured in one means the same in the other.
 
-| Timer                                                   | Production | Tests                                                                       |
-| ------------------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
-| Trip time per cell of distance (`MATCH_TRAVEL_STEP_MS`) | 5 s        | 500 ms                                                                      |
-| Duel round (`DUEL_ROUND_MS`)                            | 2.75 s     | 275 ms                                                                      |
-| Grace for a late choice (`DUEL_ACTION_GRACE_MS`)        | 250 ms     | 25 ms                                                                       |
-| Trip announcement (`MATCH_TRIP_ANNOUNCE_MS`)            | 1 s        | 100 ms                                                                      |
-| Match limit (`MATCH_MAX_MINUTES`)                       | 20 min     | 20 min by default; `match-timeout` sets 1 min and the bot matches use 2 min |
-| No-show forfeit (`MATCH_NO_SHOW_SECONDS`)               | 30 s       | 3 s                                                                         |
-| Absent forfeit (`MATCH_ABSENT_SECONDS`)                 | 60 s       | 6 s                                                                         |
-| Client ping                                             | 5 s        | 1 s                                                                         |
-| Socket silence limit (`MATCH_SOCKET_SILENCE_MS`)        | 15 s       | 3 s                                                                         |
-| Silence check (`MATCH_LIVENESS_CHECK_MS`)               | 5 s        | 1 s                                                                         |
-| Finalize retry (`MATCH_FINALIZE_RETRY_MS`)              | 5 s        | 500 ms                                                                      |
-| Lobby poll (client)                                     | 1 s        | 1 s                                                                         |
-| Lobby countdown (`MATCH_START_WAIT_SECONDS`)            | 10 s       | 1 s                                                                         |
+| Timer                                                   | Production | Tests                                                                                                  |
+| ------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
+| Trip time per cell of distance (`MATCH_TRAVEL_STEP_MS`) | 5 s        | 500 ms                                                                                                 |
+| Duel round (`DUEL_ROUND_MS`)                            | 2.75 s     | 275 ms                                                                                                 |
+| Grace for a late choice (`DUEL_ACTION_GRACE_MS`)        | 250 ms     | 25 ms                                                                                                  |
+| Trip announcement (`MATCH_TRIP_ANNOUNCE_MS`)            | 1 s        | 100 ms                                                                                                 |
+| Match limit (`MATCH_MAX_MINUTES`)                       | 20 min     | 2 min (the pace's limit); `match-timeout` sets 1 min, and the bot matches set it again from their pace |
+| No-show forfeit (`MATCH_NO_SHOW_SECONDS`)               | 30 s       | 3 s                                                                                                    |
+| Absent forfeit (`MATCH_ABSENT_SECONDS`)                 | 60 s       | 6 s                                                                                                    |
+| Client ping                                             | 5 s        | 1 s                                                                                                    |
+| Socket silence limit (`MATCH_SOCKET_SILENCE_MS`)        | 15 s       | 3 s                                                                                                    |
+| Silence check (`MATCH_LIVENESS_CHECK_MS`)               | 5 s        | 1 s                                                                                                    |
+| Finalize retry (`MATCH_FINALIZE_RETRY_MS`)              | 5 s        | 500 ms                                                                                                 |
+| Lobby poll (client)                                     | 1 s        | 1 s                                                                                                    |
+| Lobby countdown (`MATCH_START_WAIT_SECONDS`)            | 10 s       | 1 s                                                                                                    |
 
 Some timers are not shrunk all the way, because a busy test process would otherwise get healthy sockets dropped or hit the rate limit:
 

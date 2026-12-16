@@ -364,6 +364,7 @@ export class GameClient {
 
   /** Closes the socket and waits for the close to be observed. */
   async close(code = 1000): Promise<void> {
+    this.stopPinging();
     if (this.ws && this.ws.readyState !== WebSocket.CLOSED) {
       this.ws.close(code);
       await waitUntil(() => this.closeCode !== null, 3_000, `${this.userId} socket to close`).catch(() => {});

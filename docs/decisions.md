@@ -864,6 +864,23 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Not changed:** the CI actions stay on major-version tags. SHA pinning is already listed in `docs/planned.md` (item 3), best done with automated dependency updates so the pins do not go stale.
 - **Where:** `apps/server/integration/load/load-env.ts`, `full-match.load.test.ts`, `lobby.load.test.ts`, `apps/server/src/__tests__/load-env.test.ts`, `docs/load-tests.md`, `docs/code-review.md`.
 
+### Code review chunk 16: integration support and bots
+
+- **Read:** everything in `integration/support/` (server start-up, test client, pace, bots, bot runner, trace, reports, usage log), the integration README, `run-integration.sh`, the three no-server test files and `bot-matches.test.ts`; also the bots the room plays for an admin (`room/bots.ts` and the bot driver in `game-room.ts`), which were in no chunk.
+- **Checked and fine:** the client ignores events of a socket it replaced and its waits name what they waited for; the local server gets every timer of the pace and its state is removed on `stop()`; the runner starts the slowest files first and fails if any file fails; bots behave as `docs/bots.md` says, apart from the points below.
+- **Fixed (behaviour change, agreed):**
+  - **Failed reconnect:** a test bot whose reconnect failed (eliminated while away) kept looping until its 24-minute limit, which held up the end of a load test. It now stops, as `docs/bots.md` says.
+  - **Match time limit:** `startServer` set every timer of the pace except `MATCH_MAX_MINUTES`, so integration matches ran with the 20-minute default. It now passes the pace's limit (2 minutes at the fast pace); tests can still override it.
+- **Fixed (no behaviour change):**
+  - **One copy of the bot rules:** the room's bots had their own copies of the dwell time, the 10% Flee, the item choice and the trip memory. These are now in `shared/bot-moves.ts` (`dwellMs`, `chooseAction`, `chooseItem`, `chooseDestination`, `TripMemory`, `botPace`), used by both. The test bots' `World` wraps `TripMemory`; `room/bots.ts` is gone. The random draws happen in the same order as before.
+  - **`pickMove`:** on a map of one building it threw (`nextInt(0)`); it now stays put. Not reachable in a real match (at least four buildings), but the rule says it works.
+  - **Start-up cleanup:** a failed `startServer` now kills `wrangler`, closes the database and removes its directory.
+  - **`GameClient.close()`** stops the pinger even when the close times out.
+  - **Wording:** the hunt comment said five and ten minutes (the constants are four and eight); two headers still called the shared rules the load test's.
+  - **Tests:** `room-bots.test.ts` became `bot-rules.test.ts`, covers the shared rules and the chased building; a one-building map is tested.
+- **Not changed:** the usage-log test expects a busy child to show more than 50% CPU, which a starved runner could miss (it has not failed); `travelTo` and the bot's 3-second wait after a trip request are fixed bounds on waits, not timings the tests depend on.
+- **Where:** `shared/bot-moves.ts`, `apps/server/integration/support/{bot,bot-moves,client,server}.ts`, `apps/server/src/game-room.ts`, `apps/server/src/__tests__/bot-rules.test.ts`, `apps/server/integration/bot-moves.integration.test.ts`, `docs/bots.md`, `docs/admin.md`, `docs/integration-tests.md`, `docs/code-review.md`, `CLAUDE.md`.
+
 ### A smoke test on dev follows every green CI on `main`
 
 - **Decision:** once CI on `main` is green and "Deploy to dev" has passed, the README's smoke test (the `/api/health` and `/api/auth/google` curl checks against the dev Worker) is run and its result reported with the CI result. A failure stops the work, as a failed CI on `main` does. The manual two-account Google sign-in check stays a human step.
@@ -881,7 +898,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 
 ### Admins can fill the queue with server-played bots
 
-- **Decision:** `users.is_admin` (D1, default false) marks an admin, set by hand with `wrangler d1 execute` (commands in `docs/admin.md`; no email is committed). A queued admin gets a **Fill with bots** button (`canAddBots` in the lobby status) that queues bots up to the match size. The `GameRoom` plays the bots itself (roster column `is_bot`, no socket, never absent so never forfeited): wandering, then hunting from 4 and 8 minutes, Attack or Flee in duels with items, using the move rules moved to `shared/bot-moves.ts` and shared with the test bots.
+- **Decision:** `users.is_admin` (D1, default false) marks an admin, set by hand with `wrangler d1 execute` (commands in `docs/admin.md`; no email is committed). A queued admin gets a **Fill with bots** button (`canAddBots` in the lobby status) that queues bots up to the match size. The `GameRoom` plays the bots itself (roster column `is_bot`, no socket, never absent so never forfeited): wandering, then hunting from 4 and 8 minutes, Attack or Flee in duels with items, using the rules in `shared/bot-moves.ts`, shared with the test bots (see "Code review chunk 16").
 - **Why server-side:** an admin's browser tab cannot play several bots, and the bots must keep playing if it closes.
 - **Limits accepted:** bots know only announced trips; a match with only bots left runs on until hunting ends it (within about 8 minutes); humans take priority over bots in a full queue, and bots are dropped when no human is queued; bots are not in D1 and appear in results as `Bot-xxxx`.
-- **Where:** `apps/server/src/lobby.ts`, `index.ts` (`POST /api/lobby/bots`), `room/bots.ts`, `game-room.ts`, `db/d1-schema.ts`, `db/do-schema.ts` (migrations `0001` D1, `0002` DO), `shared/bot-moves.ts`, `LobbyScreen.tsx`, `docs/admin.md`, `docs/bots.md`.
+- **Where:** `apps/server/src/lobby.ts`, `index.ts` (`POST /api/lobby/bots`), `game-room.ts`, `db/d1-schema.ts`, `db/do-schema.ts` (migrations `0001` D1, `0002` DO), `shared/bot-moves.ts`, `LobbyScreen.tsx`, `docs/admin.md`, `docs/bots.md`.
