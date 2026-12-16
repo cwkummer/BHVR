@@ -7,7 +7,7 @@
  * shows nothing.
  */
 import { useState } from "react";
-import { CONSUMABLE_KINDS, type ConsumableKind, ITEM_LABELS } from "shared/item-config";
+import { CONSUMABLE_KINDS, ITEM_LABELS } from "shared/item-config";
 import type { MatchInfo, SelfState } from "shared/protocol";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import type { Announcement } from "../hooks/useGameRoom";
@@ -23,9 +23,6 @@ type Props = {
   superseded: boolean;
   onReconnect: () => void;
 };
-
-/** Shorter names for a narrow panel (below the desktop layout, e.g. a phone), where the full name would wrap onto two lines. */
-const SHORT_NAMES: Partial<Record<ConsumableKind, string>> = { heal_medium: "Med heal" };
 
 /** What the "?" button shows. */
 export const RULES_TEXT =
@@ -131,14 +128,7 @@ export function MatchHeader({
               >
                 {/* The name centred in the left two thirds, the count centred in the right third */}
                 <div className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight text-slate-300">
-                  {SHORT_NAMES[kind] ? (
-                    <>
-                      <span className="lg:hidden">{SHORT_NAMES[kind]}</span>
-                      <span className="hidden lg:inline">{ITEM_LABELS[kind].name}</span>
-                    </>
-                  ) : (
-                    ITEM_LABELS[kind].name
-                  )}
+                  {ITEM_LABELS[kind].name}
                 </div>
                 <div
                   className={`flex items-center justify-center border-l font-mono text-xl font-bold ${count > 0 ? "border-emerald-500/40" : "border-slate-700"}`}

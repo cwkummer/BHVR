@@ -89,9 +89,9 @@ export const ITEM_CONFIG = {
 
 /** Names and one-line descriptions for the screens. */
 export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: string }>> = {
-  heal_minor: { name: "Minor heal", text: "Restores 1d6 hit points now." },
-  heal_medium: { name: "Medium heal", text: "Restores 2d6 hit points now." },
-  heal_large: { name: "Large heal", text: "Restores 3d6 hit points now." },
+  heal_minor: { name: "D6 Heal", text: "Restores 1d6 hit points now." },
+  heal_medium: { name: "2D6 Heal", text: "Restores 2d6 hit points now." },
+  heal_large: { name: "3D6 Heal", text: "Restores 3d6 hit points now." },
   haste: { name: "Haste", text: "You attack first this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
 };

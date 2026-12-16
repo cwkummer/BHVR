@@ -228,12 +228,11 @@ describe("MatchHeader", () => {
       "badge-haste",
       "badge-chicken",
     ]);
-    expect(text(host, "badge-heal_minor")).toBe("Minor heal2");
+    expect(text(host, "badge-heal_minor")).toBe("D6 Heal2");
     expect(badges[0].className).not.toContain("opacity-40");
     expect(text(host, "badge-chicken")).toBe("Chicken0");
     expect(badges[4].className).toContain("opacity-40");
-    // The medium heal has a short name for a narrow screen and the full one for a desktop.
-    expect(text(host, "badge-heal_medium")).toBe("Med healMedium heal0");
+    expect(text(host, "badge-heal_medium")).toBe("2D6 Heal0");
   });
 
   test("the kill feed shows each kill with its time, newest last in reading order", async () => {
