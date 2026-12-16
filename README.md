@@ -255,6 +255,7 @@ in `apps/server/src/cf-async.ts`, which return real `Promise`s so Biome's `noFlo
 | `POST /api/join`        | session JWT     | Where the player belongs: their match (with a ticket), the results of a finished one, the lobby, or `choose_stats` (with the player's current `username`). A body `{attack, defense, stamina}` joins the lobby with those stats (400 `INVALID_STATS` if they are not a valid build). Rate limited per user (120 a minute; the lobby is polled once a second). |
 | `POST /api/username`    | session JWT     | Change the player's name: `{username}`. 400 `INVALID_USERNAME` with the reason if it breaks the rules, 409 `USERNAME_TAKEN` if someone else has it, 409 if the player is in a match. Rate limited per user.                                                                                                                                                   |
 | `POST /api/lobby/leave` | session JWT     | "Leave queue": take the player out of the lobby queue (the countdown is cancelled if too few are left). 409 if a match has already been made for them or is being made. Rate limited per user.                                                                                                                                                                |
+| `POST /api/lobby/bots`  | session JWT     | Admin only (403 for anyone else; 409 if not queued): add bots to the queue up to a full match. See [docs/admin.md](docs/admin.md).                                                                                                                                                                                                                            |
 | `POST /api/match/leave` | session JWT     | "Back to lobby": release the player from a match they are out of or that has ended (409 while still playing)                                                                                                                                                                                                                                                  |
 | `GET /ws/:matchId`      | ticket          | WebSocket upgrade, forwarded to the match's room (roster members only)                                                                                                                                                                                                                                                                                        |
 
@@ -315,12 +316,16 @@ shared/
   duel-config.ts             duel rule numbers and stat arrays (used by server and client)
   duel-playback.ts           pure helpers for showing a duel: HP after rounds, the round timer
   username.ts                the naming rules (server enforces, client gives feedback)
+  item-config.ts             loot, consumable and heal numbers (see docs/configuration.md)
+  bot-moves.ts               the bots' choices (where to go, when to hunt, Attack or Flee, items), for the room's bots and the test bots
 biome/                       lint rules that ban direct Cloudflare storage and D1 calls
 scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forward main; see docs/ci-scripts.md),
                              check-authors.sh (commit identity check, see docs/contributing.md),
                              do-locations.sh (where deployed Durable Objects run),
                              remote-bots.sh (prepares dev for a load test against it, see docs/load-tests.md),
-                             cf-analytics.sh (what the deployed Worker, Durable Objects and D1 did)
+                             cf-analytics.sh (what the deployed Worker, Durable Objects and D1 did),
+                             deploy.sh and build-id.sh (the steps all deploys share, and the build id; see "Deploy" below),
+                             check-review-coverage.ts (`bun run check:review`, see docs/code-review.md)
 docs/                        the detailed documentation (see the table at the top)
 .github/workflows/ci.yml     lint, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
 ```
@@ -415,11 +420,10 @@ The Durable Object tests call the classes directly, so they reach states a clien
 that was never used, a match start that fails halfway and is retried, a room recovering after the runtime evicts it, a
 match ending by forfeit or by its time limit, and a result that waits in the room until D1 accepts it. They use
 `@cloudflare/vitest-plugin` (the renamed `vitest-pool-workers`), which needs Node 22.19 or newer. The fake clock in
-
-The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-trips`, `game-room-writes` and `game-room-items`, plus `item-store.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
-
 `do-tests/clock.ts` starts at the real time, because an alarm set for a time that has already passed would run at
 once. Duel rounds and socket traffic are covered by the integration tests instead.
+
+The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-connections`, `game-room-trips`, `game-room-writes` and `game-room-items`, plus `item-store.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
 
 CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, typecheck, unit tests, Durable Object tests, a client build, a Worker dry run
 for dev and for prod (`wrangler deploy --dry-run`), and the integration tests on every push. On `main`, a job that this commit
@@ -564,7 +568,7 @@ Deploy from a network that passes wrangler's own `Authorization` header through 
 |                     | Dev                                                                 | Prod                              |
 | ------------------- | ------------------------------------------------------------------- | --------------------------------- |
 | Worker              | `bhvr-rpg-game`, live at https://bhvr-rpg-game.cwkummer.workers.dev | not deployed                      |
-| D1                  | `rpg-global-db-dev`, WNAM, migration `0000` applied                 | not created (id is a placeholder) |
+| D1                  | `rpg-global-db-dev`, WNAM, all migrations applied                   | not created (id is a placeholder) |
 | Secrets             | `JWT_SECRET`, `GOOGLE_CLIENT_ID` set                                | none                              |
 | Google OAuth origin | listed                                                              | not listed                        |
 | Checked             | two Google accounts signed in and played a match                    |                                   |
@@ -645,9 +649,7 @@ What to know when reading it:
 - **Gameplay:** the only rewards are the items found in buildings and looted from defeated players, which last for one match; accounts earn nothing, and the weapon and armor bonuses stored on accounts are all 0. Any two players in a building
   battle automatically, without a consent step. Players start in buildings spread evenly across the map. While a player is away (up to the
   forfeit limit) their character stays on the map and can be fought.
-- **Client tests:** unit and render tests cover the screens, the duel screen, the room hook, the API client and the building map. The `App` shell itself (sign-in, session handling, and the wiring of the screens) has no automated
-  test, though its decisions live in tested pieces (`screen-text.ts`, `useLobbyPoll`, `JoinErrorScreen`, `MatchHeader`); it is
-  covered only by manual and Playwright smoke runs.
+- **Client tests:** unit and render tests cover the screens, the duel screen, the room hook, the API client, the building map and the `App` shell (against a fake server and fake timers). The shell's remaining wiring, such as the real Google sign-in, is covered only by manual and Playwright smoke runs.
 - **Lobby polling:** players in the lobby poll `/api/join` every second (the server forgets a player after 3
   seconds of silence). A push channel would make starts snappier, but polling needs no extra connection.
 - **Background tabs:** browsers slow timers in hidden tabs, so a player who leaves the lobby tab in the background

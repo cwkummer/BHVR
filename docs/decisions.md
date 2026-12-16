@@ -18,6 +18,8 @@ Add new entries at the end of their section, newest last. Use this shape:
 
 When a decision changes, add a new entry that says it replaces the old one, and mark the old one "Replaced by" instead of deleting it.
 
+A **Where** list names the files as they were when the entry was written. Later renames, squashed migrations and deleted files do not update it, so a path in an old entry may no longer exist (for example the early `drizzle-do/migrations/000N_*.sql` names, squashed into one `0000`, or `room/bots.ts`, moved into `shared/bot-moves.ts`).
+
 ## Contents
 
 - [Game server](#game-server)
@@ -893,6 +895,18 @@ When a decision changes, add a new entry that says it replaces the old one, and 
   - **Docs:** the `battle-rematch` and `trip-announcements` rows in `docs/integration-tests.md` described other files; they and the times are corrected.
 - **Not changed:** the two tests that wait for the lobby to forget earlier players (splitting the files would cost a server start each); default Attack for a disconnected player is tested in three files, each with a different focus.
 - **Where:** `apps/server/integration/*.integration.test.ts` (ten files), `apps/server/integration/support/battle-suite.ts`, `docs/integration-tests.md`, `docs/code-review.md`.
+
+### Code review chunk 18: documentation
+
+- **Read:** `README.md` and every file in `docs/`, against the code and scripts reviewed in chunks 1 to 17. Every path, `bun run` script, `LOAD_*` and `MATCH_*` setting, default, rate limit, body limit, timer and route they name was checked against the code, `package.json` and `wrangler.jsonc`.
+- **Checked and fine:** the settings, limits and numbers in `configuration.md`, `load-tests.md`, `bots.md`, `admin.md`, `ci-scripts.md`, `contributing.md` and `troubleshooting.md`; the setup, run, test, deploy and smoke-test steps in the README, which let a new developer get from a checkout to a running game and a shipped change with nothing but the docs.
+- **Fixed (docs only):**
+  - **Missing:** the README route table had no `POST /api/lobby/bots`; the layout tree lacked `shared/item-config.ts`, `shared/bot-moves.ts`, `deploy.sh`, `build-id.sh` and `check-review-coverage.ts`.
+  - **Wrong:** the README and `client.md` said the `App` shell has no automated test, but `app.test.tsx` covers it; `client.md` did not list `google-auth.test.ts` or `build.ts`; the environment table said dev had migration `0000` only (it has both D1 migrations).
+  - **Garbled:** a Testing paragraph in the README lost the start of a sentence about the fake clock, and a line of the scripts list missed a comma.
+  - **Old entries:** `decisions.md` entries name files that were later renamed or squashed. They are history, so they stay as written, and "How to add an entry" now says so.
+- **Not changed:** the "current" entries in this log were spot-checked against the code; none needed a "Replaced by" note.
+- **Where:** `README.md`, `docs/client.md`, `docs/decisions.md`, `docs/code-review.md`.
 
 ### A smoke test on dev follows every green CI on `main`
 

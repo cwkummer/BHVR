@@ -48,26 +48,28 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                            | Lines | Status      | Commit        |
-| --- | ------------------------------------------------ | ----- | ----------- | ------------- |
-| 1   | Shared types and rules                           | 1,071 | Done        | 9f6e584       |
-| 2   | Duel rules                                       | 1,117 | Done        | (this commit) |
-| 3   | Duel balance tools                               | 512   | Done        | (this commit) |
-| 4   | Items                                            | 1,062 | Done        | (this commit) |
-| 5   | Travel, meetings and alarms                      | 661   | Done        | (this commit) |
-| 6   | Room storage and migrations                      | 3,513 | Done        | (this commit) |
-| 7   | Room connections                                 | 1,032 | Done        | (this commit) |
-| 8   | The `GameRoom` Durable Object                    | 1,639 | Done        | (this commit) |
-| 9   | Lobby, regions and match settings                | 1,001 | Done        | (this commit) |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done        | (this commit) |
-| 11  | Client connection and session                    | 1,993 | Done        | (this commit) |
-| 12  | Client shell and screens outside a match         | 2,200 | Done        | (this commit) |
-| 13  | Client match and duel screens                    | 1,776 | Done        | (this commit) |
-| 14  | Client page, build and test setup                | 586   | Done        | (this commit) |
-| 15  | Test setup, load tests, workspace and CI         | 2,882 | Done        | (this commit) |
-| 16  | Integration support and bots                     | 2,519 | Done        | (this commit) |
-| 17  | Integration test files                           | 1,883 | Done        | (this commit) |
-| 18  | Documentation                                    | 3,022 | Not started |               |
+| #   | Chunk                                            | Lines | Status | Commit        |
+| --- | ------------------------------------------------ | ----- | ------ | ------------- |
+| 1   | Shared types and rules                           | 1,071 | Done   | 9f6e584       |
+| 2   | Duel rules                                       | 1,117 | Done   | (this commit) |
+| 3   | Duel balance tools                               | 512   | Done   | (this commit) |
+| 4   | Items                                            | 1,062 | Done   | (this commit) |
+| 5   | Travel, meetings and alarms                      | 661   | Done   | (this commit) |
+| 6   | Room storage and migrations                      | 3,513 | Done   | (this commit) |
+| 7   | Room connections                                 | 1,032 | Done   | (this commit) |
+| 8   | The `GameRoom` Durable Object                    | 1,639 | Done   | (this commit) |
+| 9   | Lobby, regions and match settings                | 1,001 | Done   | (this commit) |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done   | (this commit) |
+| 11  | Client connection and session                    | 1,993 | Done   | (this commit) |
+| 12  | Client shell and screens outside a match         | 2,200 | Done   | (this commit) |
+| 13  | Client match and duel screens                    | 1,776 | Done   | (this commit) |
+| 14  | Client page, build and test setup                | 586   | Done   | (this commit) |
+| 15  | Test setup, load tests, workspace and CI         | 2,882 | Done   | (this commit) |
+| 16  | Integration support and bots                     | 2,521 | Done   | (this commit) |
+| 17  | Integration test files                           | 1,883 | Done   | (this commit) |
+| 18  | Documentation                                    | 3,409 | Done   | (this commit) |
+
+All 18 chunks are done: the review of the whole repository is complete.
 
 ## The order
 
