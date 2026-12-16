@@ -178,6 +178,7 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 - **Decision:** at the 5-minute mark each surviving bot has a seeded 50% chance of hunting. At 10 minutes all of them hunt. Times scale with the pace.
 - **Why:** without hunting, bots wander at random, and since players in buildings are invisible, matches can run to the time limit. A load test that always runs to the limit does not show how long matches really last.
 - **Where:** `support/bot-moves.ts` (`isHunting`).
+- **Update (2026-12-16): 4 and 8 minutes.** The times are now 4 minutes (half of the bots) and 8 minutes (all of them), 24 s and 48 s at the fast pace, so that matches on the larger maps get to the hunting stage sooner. The dropper's 5 minutes is unchanged.
 
 ### Hunters go to where a player is heading, and wait for the first arrival
 

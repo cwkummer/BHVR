@@ -54,8 +54,8 @@ export function moveToward(map: BuildingMap, from: number, target: number, rng: 
 }
 
 /** How far into a match (ms, at the real pace) half of the bots (chosen at random) start hunting, and when all of them do. */
-export const HUNT_HALF_AFTER_MS = 5 * 60_000;
-export const HUNT_ALL_AFTER_MS = 10 * 60_000;
+export const HUNT_HALF_AFTER_MS = 4 * 60_000;
+export const HUNT_ALL_AFTER_MS = 8 * 60_000;
 /** Every bot hunts, whatever the time, once this many players or fewer are left in its match. */
 export const HUNT_ALL_WHEN_ALIVE = 3;
 

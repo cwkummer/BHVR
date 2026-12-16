@@ -1,7 +1,7 @@
 /**
  * The scripted players shared by the load test and the integration suite: they travel one or two steps at a time, wait in
- * buildings, fight, and a few drop their connection and come back. Five minutes into a match each bot still playing has a
- * one in two chance of turning aggressive, and ten minutes in (or once three or fewer players are left) all of them are: they head for the
+ * buildings, fight, and a few drop their connection and come back. Four minutes into a match each bot still playing has a
+ * one in two chance of turning aggressive, and eight minutes in (or once three or fewer players are left) all of them are: they head for the
  * nearest player they have heard of, where that player is or, for one on a trip, where it is heading, to start a duel; and
  * a hunter in a building that somebody is heading for waits there until a duel starts, for 11 s (1.1 s at the fast pace) at most from when it heard of them (they only know of trips, as the room announces nothing else).
  * Every time here is for the real pace and is multiplied by `pace.scale`, so a server running at a tenth of production
@@ -105,7 +105,7 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
     leaveAt = null;
     holdUntil = null;
   };
-  // Whether this bot is one of the half that start hunting at five minutes (all of them hunt from ten minutes, or when three or fewer are left). The
+  // Whether this bot is one of the half that start hunting at four minutes (all of them hunt from eight minutes, or when three or fewer are left). The
   // draw is made now, from its own source, so that it does not depend on when a bot looks.
   const inHunterHalf = seededRandom(seed ^ 0x5bd1e995).nextInt(2) === 0;
   const hunting = () => isHunting(Date.now() - matchStart, inHunterHalf, scale, c.playersAlive);

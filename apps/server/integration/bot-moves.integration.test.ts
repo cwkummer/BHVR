@@ -139,7 +139,7 @@ describe("what bots know of other players", () => {
 });
 
 describe("when bots hunt", () => {
-  test("nobody hunts before five minutes, half of the bots hunt from then, and all of them from ten minutes", () => {
+  test("nobody hunts before four minutes, half of the bots hunt from then, and all of them from eight minutes", () => {
     expect(isHunting(HUNT_HALF_AFTER_MS - 1, true)).toBe(false);
     expect(isHunting(HUNT_HALF_AFTER_MS, true)).toBe(true);
     expect(isHunting(HUNT_HALF_AFTER_MS, false)).toBe(false);
@@ -152,14 +152,14 @@ describe("when bots hunt", () => {
     expect(isHunting(0, false, 1, 3)).toBe(true);
     expect(isHunting(1_000, false, 0.1, 2)).toBe(true);
     expect(isHunting(0, false, 1, null)).toBe(false); // a bot that does not yet know how many are left
-    expect(isHunting(HUNT_HALF_AFTER_MS - 1, true, 1, 4)).toBe(false); // the five-minute half still waits for its time
+    expect(isHunting(HUNT_HALF_AFTER_MS - 1, true, 1, 4)).toBe(false); // the four-minute half still waits for its time
     expect(HUNT_ALL_WHEN_ALIVE).toBe(3);
   });
 
   test("a scale shrinks both times (the fast pace)", () => {
-    expect(isHunting(5_999, true, 0.02)).toBe(false); // 300 s x 0.02 = 6 s
-    expect(isHunting(6_000, true, 0.02)).toBe(true);
-    expect(isHunting(6_000, false, 0.02)).toBe(false);
-    expect(isHunting(12_000, false, 0.02)).toBe(true); // 600 s x 0.02 = 12 s
+    expect(isHunting(4_799, true, 0.02)).toBe(false); // 240 s x 0.02 = 4.8 s
+    expect(isHunting(4_800, true, 0.02)).toBe(true);
+    expect(isHunting(4_800, false, 0.02)).toBe(false);
+    expect(isHunting(9_600, false, 0.02)).toBe(true); // 480 s x 0.02 = 9.6 s
   });
 });
