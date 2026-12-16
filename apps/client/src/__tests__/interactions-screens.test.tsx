@@ -56,7 +56,14 @@ describe("BattleResultModal", () => {
 
 describe("LobbyScreen", () => {
   const lobby = { queued: 2, minPlayers: 2, maxPlayers: 20, startsAt: null, serverNow: 0 };
-  const props = { lobby, receivedAt: Date.now(), build: null, onSignOut: () => {}, onChangeBuild: () => {} };
+  const props = {
+    lobby,
+    receivedAt: Date.now(),
+    build: null,
+    onSignOut: () => {},
+    onChangeBuild: () => {},
+    onAddBots: async () => {},
+  };
 
   test("Leave queue calls back; a failure shows its message and re-enables the buttons", async () => {
     let calls = 0;
@@ -217,6 +224,7 @@ describe("the build screen's notice and the lobby's warning", () => {
         onSignOut={() => {}}
         build={null}
         onChangeBuild={() => {}}
+        onAddBots={async () => {}}
         onLeave={async () => {}}
       />
     );
@@ -239,6 +247,7 @@ describe("the build screen's notice and the lobby's warning", () => {
         onSignOut={() => {}}
         build={null}
         onChangeBuild={() => {}}
+        onAddBots={async () => {}}
         onLeave={async () => {}}
       />,
     );

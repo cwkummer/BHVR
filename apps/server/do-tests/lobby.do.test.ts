@@ -500,3 +500,41 @@ describe("players whose match is being made", () => {
     expect((await matchOf(players[0].userId)).m).toBe("old");
   });
 });
+
+describe("admin bots", () => {
+  const botsInQueue = async (stub: DurableObjectStub<Lobby>) =>
+    (((await inspect(stub)).saved?.queue ?? []) as { userId: string; username: string; bot?: true }[]).filter(
+      (e) => e.bot,
+    );
+
+  test("only a queued admin can add bots; anyone else gets null and the queue is unchanged", async () => {
+    const [admin, other] = await newPlayers(2);
+    const stub = freshLobby();
+    expect(await stub.addBots("na", admin.userId)).toBeNull(); // not queued
+    await stub.join("na", other, STATS);
+    expect(await stub.addBots("na", other.userId)).toBeNull(); // queued, not an admin
+    expect(await botsInQueue(stub)).toHaveLength(0);
+    expect((await stub.join("na", other, STATS))?.canAddBots).toBeUndefined();
+  });
+
+  test("an admin's own answer offers the button; it fills the queue to the match size and starts the match", async () => {
+    const [admin] = await newPlayers(1);
+    const stub = await lobbyThatStartsWhenFull();
+    expect(await stub.join("na", { ...admin, admin: true }, STATS)).toMatchObject({ canAddBots: true });
+    const reply = await stub.addBots("na", admin.userId);
+    expect(reply).toMatchObject({ matched: true });
+    const matchId = (await matchOf(admin.userId)).m;
+    expect(matchId).toMatch(/^na-[0-9a-f]{12}$/);
+  });
+
+  test("bots are never written to the users table, and a lobby with no human left drops them", async () => {
+    const [admin] = await newPlayers(1);
+    const stub = freshLobby();
+    await stub.join("na", { ...admin, admin: true }, STATS);
+    await stub.addBots("na", admin.userId);
+    await stub.leave("na", admin.userId);
+    expect(await botsInQueue(stub)).toHaveLength(0);
+    const rows = await d1Run(env.DB, { sql: "SELECT COUNT(*) AS n FROM users WHERE id LIKE 'bot-%'", params: [] });
+    expect(rows.results[0]).toEqual({ n: 0 });
+  });
+});

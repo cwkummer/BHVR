@@ -158,6 +158,8 @@ export type LobbyStatus = {
   maxPlayers: number;
   startsAt: number | null;
   serverNow: number;
+  /** Present (true) only in an admin's own answer: they may fill the queue with bots (`/api/lobby/bots`). */
+  canAddBots?: true;
 };
 
 /** The socket was closed because a newer tab of the same player took over: the client offers a manual reconnect. */

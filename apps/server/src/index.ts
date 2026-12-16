@@ -6,7 +6,7 @@
  *  - One join route (`/api/join`) that puts a player where they belong: in their match (with a WebSocket ticket),
  *    on the results of a match that has ended, or in their region's lobby queue. "Leave queue" is `/api/lobby/leave`
  *    and "Back to lobby" is `/api/match/leave`.
- *  - Renaming a player (`/api/username`).
+ *  - Renaming a player (`/api/username`), and the admin-only "Fill with bots" (`/api/lobby/bots`).
  *  - WebSocket upgrade routing (`/ws/:matchId`) with ticket verification and forwarding of the verified user id (`X-Player-Id`)
  *    to that match's `GameRoom` Durable Object.
  */
@@ -229,6 +229,7 @@ const app = baseApp
           weaponBonus: users.weaponBonus,
           armorBonus: users.armorBonus,
           matchId: users.matchId,
+          isAdmin: users.isAdmin,
         })
         .from(users)
         .where(eq(users.id, userId)),
@@ -268,7 +269,7 @@ const app = baseApp
     }
 
     const { continent, lobby } = getLobbyStub(c);
-    const reply = await lobby.join(continent, { userId, username: user.username }, stats);
+    const reply = await lobby.join(continent, { userId, username: user.username, admin: user.isAdmin }, stats);
     // Not queued and no stats given: the player picks their stats for this game first, unless a match was made for
     // them while this request was in flight (the lobby removed them from the queue after we read their assignment above).
     // The same goes for a player whose own call started their match: they go straight to it.
@@ -326,6 +327,23 @@ const app = baseApp
     const { continent, lobby } = getLobbyStub(c);
     // The lobby refuses while the player's match is being made (not yet recorded in D1 above).
     if (!(await lobby.leave(continent, userId))) return c.json({ error: "Your match has already started" }, 409);
+    return c.json({ ok: true as const }, 200);
+  })
+  // Admins only: "Fill with bots" adds bots to the queue until it is full, so the countdown starts. 403 for anyone who
+  // is not an admin (read from D1 on every call), 409 for an admin who is not queued.
+  .post("/api/lobby/bots", async (c) => {
+    const auth = await authorize(c, "lobby-bots");
+    if (auth instanceof Response) return auth;
+    const { userId } = auth;
+
+    const d1 = drizzle(c.env.DB, d1DrizzleOptions(c.env));
+    const [user] = await d1Query(d1.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, userId)));
+    if (!user) return c.json({ error: "Player not found" }, 404);
+    if (!user.isAdmin) return c.json({ error: "Only admins can add bots" }, 403);
+
+    const { continent, lobby } = getLobbyStub(c);
+    const reply = await lobby.addBots(continent, userId);
+    if (!reply) return c.json({ error: "Join the queue first" }, 409);
     return c.json({ ok: true as const }, 200);
   })
   // "Back to lobby": releases the player from a match they are out of (eliminated, or the match has ended).

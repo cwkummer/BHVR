@@ -195,6 +195,7 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
         onSignOut={() => {}}
         build={{ attack: 5, defense: 3, stamina: 4 }}
         onChangeBuild={() => {}}
+        onAddBots={async () => {}}
         onLeave={async () => {}}
       />
     ),
@@ -208,6 +209,7 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
         onSignOut={() => {}}
         build={null}
         onChangeBuild={() => {}}
+        onAddBots={async () => {}}
         onLeave={async () => {}}
       />
     ),

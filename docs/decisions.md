@@ -878,3 +878,10 @@ When a decision changes, add a new entry that says it replaces the old one, and 
 
 - **Decision:** `ci:watch` and `ci:ship` are started as the background task itself, never inside a subshell or with `&`. A detached watcher makes the task notification fire when the launcher exits, not when CI finishes, so the result is never reported. The result is reported in one line with timings as soon as the notification arrives.
 - **Where:** `CLAUDE.md`, `docs/ci-scripts.md`.
+
+### Admins can fill the queue with server-played bots
+
+- **Decision:** `users.is_admin` (D1, default false) marks an admin, set by hand with `wrangler d1 execute` (commands in `docs/admin.md`; no email is committed). A queued admin gets a **Fill with bots** button (`canAddBots` in the lobby status) that queues bots up to the match size. The `GameRoom` plays the bots itself (roster column `is_bot`, no socket, never absent so never forfeited): wandering, then hunting from 4 and 8 minutes, Attack or Flee in duels with items, using the move rules moved to `shared/bot-moves.ts` and shared with the test bots.
+- **Why server-side:** an admin's browser tab cannot play several bots, and the bots must keep playing if it closes.
+- **Limits accepted:** bots know only announced trips; a match with only bots left runs on until hunting ends it (within about 8 minutes); humans take priority over bots in a full queue, and bots are dropped when no human is queued; bots are not in D1 and appear in results as `Bot-xxxx`.
+- **Where:** `apps/server/src/lobby.ts`, `index.ts` (`POST /api/lobby/bots`), `room/bots.ts`, `game-room.ts`, `db/d1-schema.ts`, `db/do-schema.ts` (migrations `0001` D1, `0002` DO), `shared/bot-moves.ts`, `LobbyScreen.tsx`, `docs/admin.md`, `docs/bots.md`.

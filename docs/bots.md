@@ -4,14 +4,16 @@ The load tests and one integration test (`bots-match`) play whole matches with s
 
 The code is in `apps/server/integration/support/`:
 
-| File             | What is in it                                                                                                                                        |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bot.ts`         | `playBot`: the loop one bot runs. Also the bots' timers and `Worlds`, which shares what bots have heard.                                             |
-| `bot-moves.ts`   | The pure decisions: where to move, when to hunt, and what bots know about other players. Unit tested in `bot-moves.integration.test.ts`.             |
-| `bot-matches.ts` | `startBotMatches`: joins batches of bots, keeps matches running, notices when a match ends. Also `expectMatchesFinished` and `unexpectedCloseCodes`. |
-| `pace.ts`        | The timers, in production and fast versions. Every bot time is multiplied by the pace.                                                               |
-| `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                  |
-| `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                        |
+| File             | What is in it                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bot.ts`         | `playBot`: the loop one bot runs. Also the bots' timers and `Worlds`, which shares what bots have heard.                                                            |
+| `bot-moves.ts`   | `World` (what test bots know about other players), and a re-export of the pure move rules in `shared/bot-moves.ts`. Unit tested in `bot-moves.integration.test.ts`. |
+| `bot-matches.ts` | `startBotMatches`: joins batches of bots, keeps matches running, notices when a match ends. Also `expectMatchesFinished` and `unexpectedCloseCodes`.                |
+| `pace.ts`        | The timers, in production and fast versions. Every bot time is multiplied by the pace.                                                                              |
+| `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                                 |
+| `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                                       |
+
+The pure move rules (`ring`, `stepsToMove`, `pickMove`, `moveToward`, `isHunting` and the hunt constants) live in `shared/bot-moves.ts`, because the server uses them too: an admin can add **server-side bots** to the queue, which the `GameRoom` plays itself with no socket (`apps/server/src/room/bots.ts`, see [`admin.md`](admin.md)). They follow the same movement rules, 10% Flee and item rules as the test bots, with times scaled by `MATCH_TRAVEL_STEP_MS / 5000`. The rest of this document is about the test bots.
 
 ## Why bots exist
 

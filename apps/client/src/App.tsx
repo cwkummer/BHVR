@@ -376,6 +376,15 @@ function Screens() {
     setRetryNonce((n) => n + 1);
   }, [authedRequest]);
 
+  /**
+   * Admins only ("Fill with bots"): fills the queue with bots, which starts the countdown. The next poll shows them.
+   * Rejects with a readable message.
+   */
+  const addBots = useCallback(async () => {
+    const res = await authedRequest((token) => createApiClient(token).api.lobby.bots.$post());
+    if (!res.ok) throw new Error(await readApiError(res, "Could not add bots"));
+  }, [authedRequest]);
+
   // While waiting in the lobby, ask again every second: that keeps the player in the queue (the server drops a
   // player it has not heard from for 3 s) and finds the match as soon as it has started. A hidden tab's timers are
   // slowed by the browser, so the player is also checked the moment the tab is visible again.
@@ -527,6 +536,7 @@ function Screens() {
         build={chosenBuild}
         onChangeBuild={() => setChangingBuild(true)}
         onLeave={leaveQueue}
+        onAddBots={addBots}
       />
     );
   }

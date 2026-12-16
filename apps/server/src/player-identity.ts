@@ -9,8 +9,11 @@ import { type DuelStats, isValidStatArray } from "./duel/rules";
 /** The numbers a duel needs: the stats chosen for this game plus the account's gear. */
 export type PlayerDuelStats = DuelStats;
 
-/** A player of a new match as the lobby hands them to its room: who they are, their stats for this game and their gear. */
-export type RosterPlayer = PlayerDuelStats & { id: string; username: string };
+/**
+ * A player of a new match as the lobby hands them to its room: who they are, their stats for this game and their gear.
+ * `bot` marks a player the room plays itself (one an admin added to the queue).
+ */
+export type RosterPlayer = PlayerDuelStats & { id: string; username: string; bot?: true };
 
 const MAX_ID_LENGTH = 64;
 

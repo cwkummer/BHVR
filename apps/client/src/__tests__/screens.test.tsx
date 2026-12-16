@@ -106,9 +106,16 @@ describe("LobbyScreen", () => {
         onSignOut={noop}
         build={build}
         onChangeBuild={noop}
+        onAddBots={noopAsync}
         onLeave={noopAsync}
       />,
     );
+
+  test("offers Fill with bots only when the server says the player may add bots and there is room", () => {
+    expect(render(lobby())).not.toContain("Fill with bots");
+    expect(render(lobby({ canAddBots: true }))).toContain("Fill with bots");
+    expect(render(lobby({ canAddBots: true, queued: 20 }))).not.toContain("Fill with bots");
+  });
 
   test("says how many more players are needed, with correct plurals", () => {
     expect(render(lobby())).toContain("Waiting for 1 more player to start");

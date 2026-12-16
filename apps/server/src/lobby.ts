@@ -13,8 +13,9 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import type { LobbyStatus } from "shared/protocol";
-import { type Continent, newMatchId } from "shared/shard-config";
+import { type Continent, newMatchId, randomHex } from "shared/shard-config";
 import { d1Batch, d1Run, storageDeleteAlarm, storageGet, storagePut, storageSetAlarm } from "./cf-async";
+import { cryptoRandom } from "./duel/random";
 import type { Env } from "./index";
 import { LOBBY_STALE_MS } from "./lobby-config";
 import { matchConfigFromEnv } from "./match-config";
@@ -24,7 +25,8 @@ import { locationHintFor } from "./regions";
 
 const START_RETRY_MS = 2_000;
 
-type QueueEntry = { userId: string; username: string; stats: PlayerDuelStats };
+/** A queued player. `bot` marks one an admin added (the match room plays it); `admin` an account that may add bots. */
+type QueueEntry = { userId: string; username: string; stats: PlayerDuelStats; bot?: true; admin?: true };
 type Pending = { matchId: string; players: RosterPlayer[] };
 /** What the lobby answers a queued player: where it stands, and `matched` when this very call started their match. */
 export type LobbyReply = LobbyStatus & { matched?: true };
@@ -96,7 +98,7 @@ export class Lobby extends DurableObject<Env> {
    */
   join(
     region: Continent,
-    player: { userId: string; username: string },
+    player: { userId: string; username: string; admin?: boolean },
     stats: PlayerDuelStats | null,
   ): Promise<LobbyReply | null> {
     return this.exclusive(async () => {
@@ -105,11 +107,14 @@ export class Lobby extends DurableObject<Env> {
       // Already on the roster of a match being made: wait for it, never queue again.
       if (this.isPending(state, player.userId)) return this.status(state);
       const existing = state.queue.find((e) => e.userId === player.userId);
+      const admin = player.admin ? ({ admin: true } as const) : {};
       if (existing) {
         existing.username = player.username;
         if (stats) existing.stats = stats;
+        if (player.admin) existing.admin = true;
+        else delete existing.admin;
       } else if (stats) {
-        state.queue.push({ ...player, stats });
+        state.queue.push({ userId: player.userId, username: player.username, stats, ...admin });
       } else {
         return null;
       }
@@ -132,6 +137,31 @@ export class Lobby extends DurableObject<Env> {
       if (!state?.queue.some((e) => e.userId === userId)) return null;
       const now = Date.now();
       this.seen.set(userId, now);
+      await this.advance(state, now);
+      return this.reply(state, userId);
+    });
+  }
+
+  /**
+   * An admin's "fill with bots": adds bots to the queue until it holds `maxPlayers` (which starts the countdown when that
+   * reaches `minPlayers`). Returns null, adding nothing, unless the caller is queued and is an admin. A real player who
+   * joins afterwards takes a bot's place in the match (see `advance`), and the bots go when no real player is left.
+   */
+  addBots(region: Continent, userId: string): Promise<LobbyReply | null> {
+    return this.exclusive(async () => {
+      const state = await this.load(region);
+      const entry = state.queue.find((e) => e.userId === userId);
+      if (!entry?.admin || this.isPending(state, userId)) return null;
+      const now = Date.now();
+      this.seen.set(userId, now);
+      const taken = new Set(state.queue.map((e) => e.username.toLowerCase()));
+      while (state.queue.length < this.config.maxPlayers) {
+        let username = "";
+        do username = `Bot-${randomHex(4)}`;
+        while (taken.has(username.toLowerCase()));
+        taken.add(username.toLowerCase());
+        state.queue.push({ userId: `bot-${randomHex(12)}`, username, stats: randomBotStats(), bot: true });
+      }
       await this.advance(state, now);
       return this.reply(state, userId);
     });
@@ -177,8 +207,9 @@ export class Lobby extends DurableObject<Env> {
    * now rather than shown an empty queue until their next poll.
    */
   private reply(state: LobbyState, userId: string): LobbyReply {
-    const matched = state.pending === null && !state.queue.some((e) => e.userId === userId);
-    return matched ? { ...this.status(state), matched: true } : this.status(state);
+    const entry = state.queue.find((e) => e.userId === userId);
+    if (state.pending === null && !entry) return { ...this.status(state), matched: true };
+    return entry?.admin ? { ...this.status(state), canAddBots: true } : this.status(state);
   }
 
   private status(state: LobbyState): LobbyStatus {
@@ -202,6 +233,8 @@ export class Lobby extends DurableObject<Env> {
 
     while (!retry) {
       state.queue = state.queue.filter((e) => now - this.seenAt(e, now) <= LOBBY_STALE_MS);
+      // Bots are only there for the real player who added them: with none left, they go too.
+      if (!state.queue.some((e) => !e.bot)) state.queue = [];
       if (state.queue.length < this.config.minPlayers) {
         state.startsAt = null;
         break;
@@ -209,12 +242,20 @@ export class Lobby extends DurableObject<Env> {
       state.startsAt ??= now + this.config.startWaitSeconds * 1000;
       if (now < state.startsAt) break;
 
-      const chosen = state.queue.slice(0, this.config.maxPlayers);
-      state.queue = state.queue.slice(this.config.maxPlayers);
+      // Real players come first, so one who joined after the bots filled the queue still gets a place; the bots that
+      // do not fit are dropped, and the ones that do play.
+      const ordered = [...state.queue.filter((e) => !e.bot), ...state.queue.filter((e) => e.bot)];
+      const chosen = ordered.slice(0, this.config.maxPlayers);
+      state.queue = ordered.slice(this.config.maxPlayers).filter((e) => !e.bot);
       state.startsAt = null;
       state.pending = {
         matchId: newMatchId(state.region),
-        players: chosen.map((e) => ({ id: e.userId, username: e.username, ...e.stats })),
+        players: chosen.map((e) => ({
+          id: e.userId,
+          username: e.username,
+          ...e.stats,
+          ...(e.bot ? { bot: true } : {}),
+        })),
       };
       await this.save(state);
       if (!(await this.commit(state))) retry = true;
@@ -238,7 +279,7 @@ export class Lobby extends DurableObject<Env> {
    * already assigns to another match (a late request can queue a player who has one).
    */
   private async refreshNames(pending: Pending): Promise<Set<string>> {
-    const ids = pending.players.map((p) => p.id);
+    const ids = pending.players.filter((p) => !p.bot).map((p) => p.id);
     const namesSql = `SELECT id, username, match_id FROM users WHERE id IN (${ids.map(() => "?").join(", ")})`;
     logD1(this.env, namesSql);
     const { results } = await d1Run(this.env.DB, { sql: namesSql, params: ids });
@@ -260,9 +301,11 @@ export class Lobby extends DurableObject<Env> {
       if (taken.size > 0) {
         // Players who already have a match are not put in a second one. Too few left: the rest go back to the front of the queue.
         pending.players = pending.players.filter((p) => !taken.has(p.id));
-        if (pending.players.length < this.config.minPlayers) {
+        if (pending.players.length < this.config.minPlayers || pending.players.every((p) => p.bot)) {
           const now = Date.now();
-          const back = pending.players.map(({ id, username, ...stats }) => ({ userId: id, username, stats }));
+          const back = pending.players
+            .filter((p) => !p.bot)
+            .map(({ id, username, bot: _bot, ...stats }) => ({ userId: id, username, stats }));
           for (const e of back) this.seen.set(e.userId, now);
           state.queue = [...back, ...state.queue];
           state.pending = null;
@@ -284,10 +327,12 @@ export class Lobby extends DurableObject<Env> {
           sql: "INSERT OR IGNORE INTO matches (id, region, status, created_at) VALUES (?, ?, 'ACTIVE', ?)",
           params: [pending.matchId, state.region, Date.now()],
         },
-        ...pending.players.map((p) => ({
-          sql: "UPDATE users SET match_id = ? WHERE id = ? AND match_id IS NULL",
-          params: [pending.matchId, p.id],
-        })),
+        ...pending.players
+          .filter((p) => !p.bot)
+          .map((p) => ({
+            sql: "UPDATE users SET match_id = ? WHERE id = ? AND match_id IS NULL",
+            params: [pending.matchId, p.id],
+          })),
       ];
       logD1(this.env, ...statements.map((s) => s.sql));
       await d1Batch(this.env.DB, statements);
@@ -299,4 +344,19 @@ export class Lobby extends DurableObject<Env> {
       return false;
     }
   }
+}
+
+/** The stats a bot plays with: one of the allowed spreads (5, 4 and 3 in any order, or 4, 4 and 4), picked at random. */
+function randomBotStats(): PlayerDuelStats {
+  const spreads = [
+    [5, 4, 3],
+    [5, 3, 4],
+    [4, 5, 3],
+    [4, 3, 5],
+    [3, 5, 4],
+    [3, 4, 5],
+    [4, 4, 4],
+  ];
+  const [attack, defense, stamina] = spreads[cryptoRandom.nextInt(spreads.length)];
+  return { attack, defense, stamina, weaponBonus: 0, armorBonus: 0 };
 }

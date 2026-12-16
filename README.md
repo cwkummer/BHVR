@@ -24,6 +24,7 @@ This README describes the system and how to run it. The detail lives in `docs/`:
 | [`docs/troubleshooting.md`](docs/troubleshooting.md)     | Common problems setting up, running and testing locally, and their fixes.                                                            |
 | [`docs/integration-tests.md`](docs/integration-tests.md) | The integration suite: how it works, how to run a file, how to write a test, the list of test files, and debugging.                  |
 | [`docs/bots.md`](docs/bots.md)                           | The scripted bots used by the load tests and one integration test, and why they act the way they do.                                 |
+| [`docs/admin.md`](docs/admin.md)                         | Marking a user as an admin in D1, and the admin's "Fill with bots" button that adds server-played bots to the queue.                 |
 | [`docs/load-tests.md`](docs/load-tests.md)               | The load tests: scripts, settings, examples, the report and the usage log.                                                           |
 | [`docs/ci-scripts.md`](docs/ci-scripts.md)               | Watching CI from the command line and fast-forwarding `main` once the branch CI is green.                                            |
 | [`docs/code-review.md`](docs/code-review.md)             | The plan for reviewing the whole repository in 18 chunks, what each chunk is checked for, and the status of each.                    |

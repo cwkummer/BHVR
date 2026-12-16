@@ -62,6 +62,9 @@ export const roster = sqliteTable("roster", {
   arrivesAt: integer("arrives_at").notNull().default(0),
   // Hit points in half-points: they start at the maximum and carry from duel to duel (they never regenerate).
   hpHalf: integer("hp_half").notNull().default(0),
+  // Whether the room plays this player itself (a bot an admin added to the queue): it has no connection, never counts as
+  // away and never forfeits.
+  isBot: integer("is_bot", { mode: "boolean" }).notNull().default(false),
 });
 
 export const battles = sqliteTable("battles", {

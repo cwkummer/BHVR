@@ -22,6 +22,9 @@ export const users = sqliteTable(
     // a match's roster and cleared when the player leaves the results or elimination screen, so a player always
     // returns to the same match until they have seen how it ended.
     matchId: text("match_id"),
+    // Whether the account may use the admin tools (adding bots to the queue). Nobody is an admin until set by hand in D1
+    // (see docs/admin.md); no route changes it.
+    isAdmin: integer("is_admin", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     // Usernames are unique ignoring case; sign-up relies on this to retry with a new suffix on a clash.

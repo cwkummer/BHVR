@@ -8,6 +8,13 @@
       "when": 1797213991648,
       "tag": "0000_adorable_mystique",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797417626298,
+      "tag": "0001_nifty_supreme_intelligence",
+      "breakpoints": true
     }
   ]
 }

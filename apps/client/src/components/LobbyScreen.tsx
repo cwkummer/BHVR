@@ -18,12 +18,28 @@ type Props = {
   onChangeBuild: () => void;
   /** Leaves the queue; rejects with a readable error message. */
   onLeave: () => Promise<void>;
+  /** Fills the queue with bots (admins only: shown when the lobby says `canAddBots`); rejects with a readable error message. */
+  onAddBots: () => Promise<void>;
 };
 
-export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild, onLeave }: Props) {
+export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild, onLeave, onAddBots }: Props) {
   const now = useNow(250);
   const [leaving, setLeaving] = useState(false);
+  const [addingBots, setAddingBots] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const addBots = async () => {
+    if (addingBots) return;
+    setAddingBots(true);
+    setError(null);
+    try {
+      await onAddBots();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add bots");
+    } finally {
+      setAddingBots(false);
+    }
+  };
 
   const leave = async () => {
     if (leaving) return;
@@ -97,6 +113,16 @@ export function LobbyScreen({ lobby, receivedAt, onSignOut, build, onChangeBuild
             {leaving ? "Leaving..." : "Leave queue"}
           </button>
         </div>
+        {lobby.canAddBots && lobby.queued < lobby.maxPlayers && (
+          <button
+            type="button"
+            onClick={() => void addBots()}
+            disabled={addingBots || leaving}
+            className="mt-4 px-5 py-3 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 text-base border border-amber-400/60 cursor-pointer"
+          >
+            {addingBots ? "Adding bots..." : "Fill with bots"}
+          </button>
+        )}
         <button
           type="button"
           onClick={onSignOut}

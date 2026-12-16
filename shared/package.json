@@ -5,6 +5,7 @@
   "exports": {
     "./protocol": "./protocol.ts",
     "./building-map": "./building-map.ts",
+    "./bot-moves": "./bot-moves.ts",
     "./shard-config": "./shard-config.ts",
     "./duel-config": "./duel-config.ts",
     "./item-config": "./item-config.ts",
@@ -14,6 +15,6 @@
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "_comment_overview": "Shared workspace package: the WebSocket message protocol, the building map and trip rules, duel and item settings, duel playback helpers, match ids and regions, and the naming rules.",
+  "_comment_overview": "Shared workspace package: the WebSocket message protocol, the building map and trip rules, the bots' movement rules, duel and item settings, duel playback helpers, match ids and regions, and the naming rules.",
   "_comment_exports": "Import each file by its export name (for example `shared/protocol` or `shared/username`); consumers declare `shared` as a `workspace:*` dependency."
 }

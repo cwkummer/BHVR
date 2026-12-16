@@ -8,7 +8,8 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, test, vi } from "vitest";
-import { storageDeleteAlarm } from "../src/cf-async";
+import { d1Run, storageDeleteAlarm } from "../src/cf-async";
+import type { GameRoom } from "../src/game-room";
 import { useFakeClock } from "./clock";
 import {
   breakD1,
@@ -289,5 +290,54 @@ describe("looking for silent sockets", () => {
     await fire(1_000);
     const later = await runInDurableObject(stub, (room) => (room as unknown as { lookedAt: number[] }).lookedAt.length);
     expect(later).toBe(2);
+  });
+});
+
+describe("bots an admin added", () => {
+  let botMatches = 0;
+  const botMatch = async () => {
+    const matchId = `na-0000000b0b${String(++botMatches).padStart(2, "0")}`;
+    await d1Run(env.DB, {
+      sql: "INSERT INTO matches (id, region, status, created_at) VALUES (?, 'na', 'ACTIVE', ?)",
+      params: [matchId, Date.now()],
+    });
+    const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(matchId));
+    await stub.initMatch({
+      matchId,
+      region: "na",
+      players: [player("a"), { ...player("bot-1"), bot: true }, { ...player("bot-2"), bot: true }],
+      maxMinutes: 120,
+    });
+    return stub;
+  };
+  const rows = (stub: DurableObjectStub<GameRoom>) =>
+    runInDurableObject(
+      stub,
+      (_room, state) =>
+        state.storage.sql
+          .exec("SELECT player_id AS id, is_bot AS bot, absent_since AS absent FROM roster ORDER BY player_id")
+          .toArray() as { id: string; bot: number; absent: number | null }[],
+    );
+
+  test("are marked in the roster, are never absent, and the room wakes for their first move", async () => {
+    const stub = await botMatch();
+    const roster = await rows(stub);
+    expect(roster.map((r) => [r.id, r.bot])).toEqual([
+      ["a", 0],
+      ["bot-1", 1],
+      ["bot-2", 1],
+    ]);
+    expect(roster.filter((r) => r.bot).every((r) => r.absent === null)).toBe(true);
+    expect(roster.find((r) => r.id === "a")?.absent).not.toBeNull();
+    expect((await inspect(stub)).alarm).toBeLessThan(clock.start() + NO_SHOW_MS);
+  });
+
+  test("are not forfeited when the human no-show deadline passes", async () => {
+    const stub = await botMatch();
+    clock.advance(NO_SHOW_MS + 1_000);
+    await runDurableObjectAlarm(stub);
+    const placed = (await inspect(stub)).roster;
+    expect(placed.find((r) => r.id === "a")?.place).not.toBeNull();
+    expect(placed.filter((r) => r.id.startsWith("bot-")).every((r) => r.place === null)).toBe(true);
   });
 });

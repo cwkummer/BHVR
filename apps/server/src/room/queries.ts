@@ -14,7 +14,7 @@ type Row = Record<string, SqlStorageValue>;
 
 // The roster's columns, and the active duel each player is in, taken from the battles table (the roster does not store it).
 const ROSTER_COLUMNS =
-  "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
+  "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, is_bot, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
 
 /** The room's reads: the roster's rows, and the duels it looks up. */
 export const READ_SQL = {
@@ -66,6 +66,7 @@ const toRoster = (r: Row): RosterRow => ({
   departedAt: r.departed_at as number,
   arrivesAt: r.arrives_at as number,
   hpHalf: r.hp_half as number,
+  isBot: r.is_bot === 1,
   battleId: r.battle_id as string | null,
 });
 
@@ -325,3 +326,6 @@ export const setPaused = (
   roundStartedAt: number,
   roundEndsAt: number,
 ) => run(sql, WRITE_SQL.setPaused, pausedAt, roundStartedAt, roundEndsAt, battleId);
+
+/** Every alive player: on a trip, inside a building or in a duel. The room's bots look at them to choose where to go. */
+export const aliveRows = (sql: SqlStorage, cache: RosterCache) => allRows(sql, cache).filter((r) => r.place === null);

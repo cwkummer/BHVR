@@ -35,6 +35,7 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
+import { isHunting } from "shared/bot-moves";
 import { type BuildingMap, buildingMapFor, distanceBetween, isBuildingId, travelDurationMs } from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
@@ -63,6 +64,7 @@ import { type MatchConfig, matchConfigFromEnv } from "./match-config";
 import { logD1, RoomStats, statsEnabled } from "./match-stats";
 import { CAN_PAUSE_HEADER, parsePlayerIdHeader, type RosterPlayer } from "./player-identity";
 import { AlarmScheduler, earliestTime } from "./room/alarm-schedule";
+import { BotMemory, botPace, chooseAction, chooseDestination, chooseItem, dwellMs } from "./room/bots";
 import {
   createDuelFighters,
   type Duelist,
@@ -93,6 +95,7 @@ import { isSilent } from "./room/liveness";
 import { type Occupant, pairWaitingPlayers } from "./room/pairing";
 import {
   absentPlayers,
+  aliveRows,
   battleById,
   battleForAction,
   completeArrival,
@@ -168,6 +171,13 @@ export class GameRoom extends DurableObject<Env> {
   // The buildings where a duel may now start because someone arrived or a duel ended there; and whether to look in every
   // building (once after the room starts, since it may have been stopped between an event and its duels).
   private readonly dirtyBuildings = new Set<number>();
+  // The bots an admin added (see `room/bots.ts`). Whether any alive player may be one (false once a look found none), when
+  // each bot idle in a building next sets off (in memory: after a restart they wait a fresh while), which of them start
+  // hunting at the half-way mark, and what they have heard of everybody's trips.
+  private mayHaveBots = true;
+  private readonly botNextMoveAt = new Map<string, number>();
+  private readonly botHunterHalf = new Map<string, boolean>();
+  private readonly botMemory = new BotMemory();
   private checkAllBuildings = true;
   // Whether a player who is alive may be away from the match. The forfeit and alarm code look for them, and when nobody can
   // be away (everyone has connected and stayed) that question is not asked. It is true after a restart, when
@@ -202,8 +212,9 @@ export class GameRoom extends DurableObject<Env> {
       // After a restart, anyone on the roster without a connection starts their forfeit clock now.
       const connected = this.hub.openPlayerIds();
       for (const entry of this.db.select().from(roster).where(isNull(roster.place)).all()) {
-        if (!connected.has(entry.playerId)) this.markAbsent(entry.playerId, now);
+        if (!connected.has(entry.playerId) && !entry.isBot) this.markAbsent(entry.playerId, now);
       }
+      this.runBots(now);
       await this.syncNextAlarm();
     });
   }
@@ -235,18 +246,20 @@ export class GameRoom extends DurableObject<Env> {
         })
         .run();
       spec.players.forEach((p, i) => {
-        const { id, username, ...stats } = p;
+        const { id, username, bot, ...stats } = p;
         this.db
           .insert(roster)
           .values({
             playerId: id,
             username,
             ...stats,
+            isBot: bot === true,
             buildingId: starts[i],
             arrivedAt: now,
             hpHalf: maxHpHalfFor(stats),
-            // Nobody has connected yet: the forfeit clock for a no-show starts with the match.
-            absentSince: now,
+            // Nobody has connected yet: the forfeit clock for a no-show starts with the match. A bot never connects and
+            // never forfeits.
+            absentSince: bot ? null : now,
           })
           .run();
       });
@@ -262,7 +275,9 @@ export class GameRoom extends DurableObject<Env> {
       );
     });
     this.mayHaveAbsent = true; // every player starts away, until they connect
+    this.mayHaveBots = spec.players.some((p) => p.bot);
     this.rosterCache.clear();
+    this.runBots(now);
     await this.syncNextAlarm();
   }
 
@@ -573,10 +588,23 @@ export class GameRoom extends DurableObject<Env> {
    * to a different building that exists, while the match is running. Everyone is told that a trip started.
    */
   private async requestTravel(entry: RosterRow, to: unknown, now: number): Promise<void> {
-    if (this.getMatch()?.status !== "ACTIVE") return;
-    if (entry.battleId !== null || entry.travelTo !== null) return;
+    const trip = this.beginTrip(entry, to, now);
+    if (!trip) return;
+    // A new trip adds one deadline, its arrival. While an alarm is already set for a time still to come, the alarm
+    // only needs to be no later than that; the full recomputation happens when the alarm goes off.
+    if (this.alarms.hasFutureAlarm()) await this.alarms.schedule(trip.arrivesAt);
+    else await this.syncNextAlarm();
+  }
+
+  /**
+   * Starts the trip if it is allowed, and tells everyone (the caller sets the alarm); returns the trip, or null when it
+   * is not allowed. A bot's trip is started the same way, by the room (see `runBots`).
+   */
+  private beginTrip(entry: RosterRow, to: unknown, now: number): Trip | null {
+    if (this.getMatch()?.status !== "ACTIVE") return null;
+    if (entry.battleId !== null || entry.travelTo !== null) return null;
     const map = this.map();
-    if (!isBuildingId(map, to) || to === entry.buildingId) return;
+    if (!isBuildingId(map, to) || to === entry.buildingId) return null;
     const stepMs = this.config.travelStepMs;
     const trip = this.startTripInTx(
       entry,
@@ -591,10 +619,7 @@ export class GameRoom extends DurableObject<Env> {
       departedAt: trip.departedAt,
       arrivesAt: trip.arrivesAt,
     });
-    // A new trip adds one deadline, its arrival. While an alarm is already set for a time still to come, the alarm
-    // only needs to be no later than that; the full recomputation happens when the alarm goes off.
-    if (this.alarms.hasFutureAlarm()) await this.alarms.schedule(trip.arrivesAt);
-    else await this.syncNextAlarm();
+    return trip;
   }
 
   /**
@@ -627,7 +652,7 @@ export class GameRoom extends DurableObject<Env> {
     this.stats.trips++;
     const arrivesAt = now + durationMs;
     startTrip(this.sql, this.rosterCache, entry.playerId, to, now, arrivesAt);
-    return {
+    const trip: Trip = {
       playerId: entry.playerId,
       username: entry.username,
       from: entry.buildingId,
@@ -635,6 +660,8 @@ export class GameRoom extends DurableObject<Env> {
       departedAt: now,
       arrivesAt,
     };
+    this.botMemory.observe(trip);
+    return trip;
   }
 
   /**
@@ -875,6 +902,7 @@ export class GameRoom extends DurableObject<Env> {
     for (const id of [p1.id, p2.id]) {
       this.hub.sendToPlayers([id], { type: "BATTLE_STARTED", serverNow: now, battle: toBattleState(battle, id) });
     }
+    this.botsPlayRound(battle);
   }
 
   /**
@@ -994,6 +1022,14 @@ export class GameRoom extends DurableObject<Env> {
         hpHalf,
         next,
       });
+      this.botsPlayRound({
+        id: battle.id,
+        player1Id: battle.player1Id,
+        player2Id: battle.player2Id,
+        round: next.round,
+        hp1Half: resolved.hpHalf[0],
+        hp2Half: resolved.hpHalf[1],
+      });
       return;
     }
 
@@ -1065,6 +1101,94 @@ export class GameRoom extends DurableObject<Env> {
       });
       this.announceElimination(resolved.defeatedId, outcome.elimination);
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Bots
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * The bots in a duel choose for the round that has just started: Attack or Flee, and possibly an item, as a player
+   * would by sending the same messages (they go through the same checks, `recordDuelAction` aside).
+   */
+  private botsPlayRound(b: {
+    id: string;
+    player1Id: string;
+    player2Id: string;
+    round: number;
+    hp1Half: number;
+    hp2Half: number;
+  }): void {
+    if (!this.mayHaveBots) return;
+    for (const [id, mine, theirs] of [
+      [b.player1Id, b.hp1Half, b.hp2Half],
+      [b.player2Id, b.hp2Half, b.hp1Half],
+    ] as const) {
+      const entry = this.rosterRow(id);
+      if (!entry?.isBot) continue;
+      const action = chooseAction(this.rng);
+      setAction(this.sql, b.id, b.player1Id === id, action);
+      const kind = chooseItem(inventoryOf(this.items.ownedBy(id)), action, { mine, theirs, max: maxHpHalfFor(entry) });
+      if (kind) this.useItem(entry, { type: "USE_ITEM", battleId: b.id, round: b.round, kind });
+    }
+  }
+
+  /**
+   * Moves the bots that are waiting in a building: a bot that has waited long enough sets off for another building, and
+   * one that has just arrived (or has no wait yet, after a restart) starts waiting. The alarm calls it after every
+   * arrival and duel, and it is also called when the room starts.
+   */
+  private runBots(now: number): void {
+    if (!this.mayHaveBots) return;
+    const match = this.getMatch();
+    if (match?.status !== "ACTIVE") return;
+    const alive = aliveRows(this.sql, this.rosterCache);
+    const bots = alive.filter((r) => r.isBot);
+    if (bots.length === 0) {
+      this.mayHaveBots = false;
+      this.botNextMoveAt.clear();
+      return;
+    }
+    if (now >= match.endsAt) return; // time is up: nobody sets off now
+    const pace = botPace(this.config.travelStepMs);
+    const aliveIds = new Set(alive.map((r) => r.playerId));
+    for (const bot of bots) {
+      if (bot.battleId !== null || bot.travelTo !== null) {
+        this.botNextMoveAt.delete(bot.playerId);
+        continue;
+      }
+      const at = this.botNextMoveAt.get(bot.playerId);
+      if (at === undefined) {
+        this.botNextMoveAt.set(bot.playerId, now + dwellMs(this.rng, pace));
+        continue;
+      }
+      if (at > now) continue;
+      this.botNextMoveAt.delete(bot.playerId);
+      let inHalf = this.botHunterHalf.get(bot.playerId);
+      if (inHalf === undefined) {
+        inHalf = this.rng.nextInt(2) === 0;
+        this.botHunterHalf.set(bot.playerId, inHalf);
+      }
+      const hunting = isHunting(now - match.startedAt, inHalf, pace, aliveIds.size);
+      const to = chooseDestination(
+        this.map(),
+        this.botMemory,
+        bot.playerId,
+        bot.buildingId,
+        aliveIds,
+        hunting,
+        now,
+        this.rng,
+      );
+      this.beginTrip(bot, to, now);
+    }
+  }
+
+  /** When the next bot sets off, or undefined while none is waiting. */
+  private nextBotMoveAt(): number | undefined {
+    let next: number | undefined;
+    for (const at of this.botNextMoveAt.values()) if (next === undefined || at < next) next = at;
+    return next;
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1219,6 +1343,8 @@ export class GameRoom extends DurableObject<Env> {
         match && !finished && nextRound === null ? match.endsAt : undefined,
         // A finished match waits only for its result to reach D1 before it wipes itself.
         finished ? (this.finalizeRetryAt ?? Date.now()) : undefined,
+        // The next time a bot sets off.
+        finished ? undefined : this.nextBotMoveAt(),
         // The next player due to forfeit for being away too long.
         finished ? undefined : nextForfeitDeadline(rows, (id) => inDuel.has(id), this.forfeitTimes()),
         // While anyone is connected, look for sockets that have gone silent.
@@ -1261,6 +1387,7 @@ export class GameRoom extends DurableObject<Env> {
       if (this.wiped) return;
     } else {
       this.startDueDuels(Date.now());
+      this.runBots(Date.now());
     }
     await this.syncNextAlarm();
   }
