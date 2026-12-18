@@ -1108,3 +1108,11 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Fixed (documentation only):** a **Changed by** line on each of the four entries; the README, `client.md` and `configuration.md` lines above; the `ci:ship` usage; the status table now has First pass and Second pass commits and current line counts, and says how "(this commit)" is filled in.
 - **Left alone:** old **Where** lists naming files that have moved (the log's header allows it); the "Update" notes inside entries; the `&` example in `ci-scripts.md` (labelled for tools without background tasks); "a few seconds" for the Durable Object tests (8.6 s measured).
 - **Where:** `README.md`, `docs/{decisions,code-review,client,configuration}.md`, `package.json`.
+
+### Second review passes are four sittings
+
+- **Date:** 2026-12-18.
+- **Decision:** a second pass of the code review is four sittings (chunks 1 to 9, 10, 11 to 14, and 15 to 18), with one plan and one approval for the whole pass, one commit per sitting, and the status table filled in once at the end. The first pass stays one chunk at a time.
+- **Why:** the second pass of chunks 1 to 18 took seven sittings and eight commits, and most of the effort went into the per-sitting steps (plan, approval, checks, decision entry, table), not into reading. A second pass reads only what changed, so larger sittings are manageable.
+- **Rejected:** three sittings (shared and server in one): the first would be too large to keep the cross-chunk checks sharp. Keeping seven: the most overhead for the same reading.
+- **Where:** `docs/code-review.md` ("Second passes").

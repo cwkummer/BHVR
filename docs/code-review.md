@@ -48,28 +48,44 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                            | Lines | Status | First pass | Second pass   |
-| --- | ------------------------------------------------ | ----- | ------ | ---------- | ------------- |
-| 1   | Shared types and rules                           | 1,331 | Done   | `9f6e584`  | `c70beca`     |
-| 2   | Duel rules                                       | 1,371 | Done   | `e7e471f`  | `3eece4d`     |
-| 3   | Duel balance tools                               | 526   | Done   | `a3cf273`  | `3eece4d`     |
-| 4   | Items                                            | 1,225 | Done   | `3f0699a`  | `3eece4d`     |
-| 5   | Travel, meetings and alarms                      | 895   | Done   | `8eaf49b`  | `3eece4d`     |
-| 6   | Room storage and migrations                      | 3,600 | Done   | `dd9f561`  | `3f44bcf`     |
-| 7   | Room connections                                 | 1,083 | Done   | `fb019d4`  | `3f44bcf`     |
-| 8   | The `GameRoom` Durable Object                    | 2,647 | Done   | `e97ef68`  | `3f44bcf`     |
-| 9   | Lobby, regions and match settings                | 1,300 | Done   | `44ea06e`  | `3f44bcf`     |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,554 | Done   | `cd7a69b`  | `5cd516b`     |
-| 11  | Client connection and session                    | 2,303 | Done   | `b989666`  | `ed27836`     |
-| 12  | Client shell and screens outside a match         | 2,701 | Done   | `c784fd1`  | `ed27836`     |
-| 13  | Client match and duel screens                    | 2,327 | Done   | `010ee16`  | `ed27836`     |
-| 14  | Client page, build and test setup                | 884   | Done   | `83fcaea`  | `ed27836`     |
-| 15  | Test setup, load tests, workspace and CI         | 2,979 | Done   | `89027ef`  | `20bdc0f`     |
-| 16  | Integration support and bots                     | 2,668 | Done   | `5cf53a4`  | `20bdc0f`     |
-| 17  | Integration test files                           | 1,933 | Done   | `2cc599f`  | `20bdc0f`     |
-| 18  | Documentation                                    | 3,608 | Done   | `1a08234`  | (this commit) |
+| #   | Chunk                                            | Lines | Status | First pass | Second pass |
+| --- | ------------------------------------------------ | ----- | ------ | ---------- | ----------- |
+| 1   | Shared types and rules                           | 1,331 | Done   | `9f6e584`  | `c70beca`   |
+| 2   | Duel rules                                       | 1,371 | Done   | `e7e471f`  | `3eece4d`   |
+| 3   | Duel balance tools                               | 526   | Done   | `a3cf273`  | `3eece4d`   |
+| 4   | Items                                            | 1,225 | Done   | `3f0699a`  | `3eece4d`   |
+| 5   | Travel, meetings and alarms                      | 895   | Done   | `8eaf49b`  | `3eece4d`   |
+| 6   | Room storage and migrations                      | 3,600 | Done   | `dd9f561`  | `3f44bcf`   |
+| 7   | Room connections                                 | 1,083 | Done   | `fb019d4`  | `3f44bcf`   |
+| 8   | The `GameRoom` Durable Object                    | 2,647 | Done   | `e97ef68`  | `3f44bcf`   |
+| 9   | Lobby, regions and match settings                | 1,300 | Done   | `44ea06e`  | `3f44bcf`   |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,554 | Done   | `cd7a69b`  | `5cd516b`   |
+| 11  | Client connection and session                    | 2,303 | Done   | `b989666`  | `ed27836`   |
+| 12  | Client shell and screens outside a match         | 2,701 | Done   | `c784fd1`  | `ed27836`   |
+| 13  | Client match and duel screens                    | 2,327 | Done   | `010ee16`  | `ed27836`   |
+| 14  | Client page, build and test setup                | 884   | Done   | `83fcaea`  | `ed27836`   |
+| 15  | Test setup, load tests, workspace and CI         | 2,979 | Done   | `89027ef`  | `20bdc0f`   |
+| 16  | Integration support and bots                     | 2,668 | Done   | `5cf53a4`  | `20bdc0f`   |
+| 17  | Integration test files                           | 1,933 | Done   | `2cc599f`  | `20bdc0f`   |
+| 18  | Documentation                                    | 3,608 | Done   | `1a08234`  | `0d31c58`   |
 
 All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the haste, chicken, flee, rocket, loot and Fill with bots changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so "(this commit)" is replaced by its sha in a later one.
+
+## Second passes
+
+After a stretch of changes, the repository is reviewed again. A second pass reads only what changed since each chunk's last review (`git log` and `git diff` from its commit in the status table), plus the documentation, so it is grouped into **four sittings** instead of one per chunk:
+
+| Sitting | Chunks   | What                                                 |
+| ------- | -------- | ---------------------------------------------------- |
+| 1       | 1 to 9   | Shared types, the game rules and the Durable Objects |
+| 2       | 10       | The HTTP edge, identity and accounts                 |
+| 3       | 11 to 14 | The client                                           |
+| 4       | 15 to 18 | Tests, tooling and the documentation                 |
+
+- **Plan:** one plan and one approval for the whole pass, including the integration test files it needs to run. The sittings then run one after another; the summary at the end names what was found and fixed in each.
+- **Commits:** one commit per sitting, each with its fixes and its entry in [decisions.md](decisions.md) (Date, Why, Read, Found, Fixed, Left alone, Where). A fix that changes behaviour, or skips, loosens or deletes a test, is still agreed first.
+- **Status table:** the Second pass column is filled in once, in the last commit of the pass.
+- **Order:** the documentation (chunk 18) is read last, against the code the earlier sittings just reviewed.
 
 ## The order
 
