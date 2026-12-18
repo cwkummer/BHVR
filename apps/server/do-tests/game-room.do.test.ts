@@ -349,6 +349,25 @@ describe("bots an admin added", () => {
     expect(fighters.map((f) => f.attackDice)).toEqual([5, undefined]);
   });
 
+  test("a room bot has its choice for the round stored as soon as the duel starts, and the human has none", async () => {
+    const stub = await botMatch();
+    await putIn(stub, "a", PARKED[0]);
+    await putIn(stub, "bot-1", PARKED[0]);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    const battle = await runInDurableObject(
+      stub,
+      (_room, state) =>
+        state.storage.sql.exec("SELECT player1_id AS p1, action1, action2 FROM battles").one() as {
+          p1: string;
+          action1: string | null;
+          action2: string | null;
+        },
+    );
+    const [bot, human] = battle.p1 === "bot-1" ? [battle.action1, battle.action2] : [battle.action2, battle.action1];
+    expect(bot).toBe("ATTACK"); // round 1: flee is not open yet
+    expect(human).toBeNull();
+  });
+
   test("are not forfeited when the human no-show deadline passes", async () => {
     const stub = await botMatch();
     clock.advance(NO_SHOW_MS + 1_000);

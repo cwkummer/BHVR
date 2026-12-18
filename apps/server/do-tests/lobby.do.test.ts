@@ -540,6 +540,33 @@ describe("admin bots", () => {
     expect((await inspect(stub)).saved?.startsAt).not.toBeNull();
   });
 
+  test("a real player who joins after the bots filled the queue gets a place; the bot that no longer fits is dropped", async () => {
+    const [admin, late] = await newPlayers(2);
+    const stub = freshLobby();
+    await stub.join("na", { ...admin, admin: true }, STATS);
+    await stub.addBots("na", admin.userId); // the queue is full (3): the countdown runs
+    await stub.join("na", late, STATS); // a fourth in the queue, behind the bots
+    const startsAt = (await inspect(stub)).saved?.startsAt as number;
+    while (Date.now() < startsAt) {
+      advance(Math.min(LOBBY_STALE_MS / 2, startsAt - Date.now())); // the humans keep polling; the bots never do
+      await stub.join("na", { ...admin, admin: true }, STATS);
+      await stub.join("na", late, STATS);
+    }
+    const matchId = (await matchOf(late.userId)).m as string;
+    expect(matchId).toMatch(/^na-[0-9a-f]{12}$/);
+    expect((await matchOf(admin.userId)).m).toBe(matchId);
+    const room = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(matchId));
+    const bots = await runInDurableObject(room, (_r, state) =>
+      state.storage.sql
+        .exec("SELECT is_bot AS bot FROM roster ORDER BY player_id")
+        .toArray()
+        .map((r) => r.bot),
+    );
+    expect(bots.filter((b) => b === 0)).toHaveLength(2); // both humans play
+    expect(bots.filter((b) => b === 1)).toHaveLength(1); // one of the two bots
+    expect(await botsInQueue(stub)).toHaveLength(0); // the other was dropped, not kept for the next match
+  });
+
   test("bots are never written to the users table, and a lobby with no human left drops them", async () => {
     const [admin] = await newPlayers(1);
     const stub = freshLobby();

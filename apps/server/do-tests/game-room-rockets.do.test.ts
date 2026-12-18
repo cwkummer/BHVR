@@ -242,6 +242,44 @@ describe("rockets", () => {
     });
   });
 
+  test("a rocket that would strike after the time limit is removed without striking; one due before it still strikes late", async () => {
+    const { stub } = await parkedMatch(120);
+    await seedItems(stub, [
+      [1, "rocket", 0, "a", null],
+      [2, "rocket", 0, "a", null],
+    ]);
+    const endsAt = await runInDurableObject(
+      stub,
+      (_room, state) => state.storage.sql.exec("SELECT ends_at AS e FROM match_state").one().e as number,
+    );
+    const strike = (now: number) =>
+      runInDurableObject(stub, (room) =>
+        (room as unknown as { strikeDueRockets(n: number): void }).strikeDueRockets(now),
+      );
+    const setStrike = (to: number) =>
+      runInDurableObject(stub, (_room, state) => {
+        state.storage.sql.exec("UPDATE rockets SET strikes_at = ?", to);
+      });
+    await record(stub);
+    await useRng(stub, lowest);
+    const hp = (await roster(stub, "b")).hp;
+
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
+    await setStrike(endsAt + 100); // in the air when time runs out
+    await strike(endsAt + 100);
+    expect(await rocketRows(stub)).toEqual([]);
+    expect((await roster(stub, "b")).hp).toBe(hp);
+    expect(sentOf("ROCKET_HIT")).toEqual([]);
+    expect(sentOf("ROCKET_STRUCK")).toEqual([]);
+
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
+    await setStrike(endsAt - 100); // due before the limit, handled late by the alarm
+    await strike(endsAt + 100);
+    expect(await rocketRows(stub)).toEqual([]);
+    expect((await roster(stub, "b")).hp).toBe(hp - 4);
+    expect(sentOf("ROCKET_STRUCK")).toHaveLength(1);
+  });
+
   test("a rocket cannot be fired once the match time has passed", async () => {
     const { stub } = await newMatch(1);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);

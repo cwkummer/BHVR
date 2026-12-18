@@ -50,8 +50,8 @@ const FIXED_LAYOUTS: Readonly<Record<string, ReadonlyArray<readonly [number, ...
 /**
  * `players` distinct buildings spread evenly over the map: the players are split into rows, as evenly as the grid
  * allows, the rows are spaced evenly down the map (`evenPositions`: one whole-cell gap between every two rows), and
- * the players of a row are spaced evenly along it the same way. For 20 players on the 9 by 9 map (4 buildings per player) that is
- * four rows of five, two cells apart; on the 11 by 11 map of the 20-player game, rows 3 apart and columns 2 apart. A spot that
+ * the players of a row are spaced evenly along it the same way. For 20 players on a 9 by 9 map (4 buildings per player, a
+ * test setting) that is four rows of five, two cells apart; on the 11 by 11 map of the 20-player game, rows 3 apart and columns 2 apart. A spot that
  * does not exist (the last row of the grid may be short) or is taken goes to the nearest building that is free, the
  * lowest number first. Layouts in `FIXED_LAYOUTS` win over all this. The same map and number of players always give the same spots.
  */

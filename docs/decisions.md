@@ -1023,3 +1023,26 @@ A **Where** list names the files as they were when the entry was written. Later 
   - The `syncNextAlarm` comment left out rocket strikes and bot moves; the `RoundResult.attacks` comment left out an attack against a chicken user; a `layOutLoot` comment line was wrapped mid-sentence.
 - **Left alone:** the balance scripts model plain duels only (no items, flee or room-bot dice; by design, and the config comments say so); two overlapping `AlarmScheduler.schedule` calls cannot interleave, because the Durable Object holds other events while storage is awaited; `spreadBuildings` returns fewer spots than players only if asked for more players than buildings, which the room never does; `startDuel` starts both fighters at full health, but only `runDuel` and the balance tools use it.
 - **Where:** `README.md`, `shared/duel-config.ts`, `apps/server/src/game-room.ts`, `apps/server/src/duel/rules.ts`, `apps/server/src/room/items.ts`, `docs/code-review.md`.
+
+### A rocket that would strike after the time limit never strikes
+
+- **Date:** 2026-12-18.
+- **Decision:** when a rocket's strike time is at or after the match's time limit, the room removes it without striking: nobody is hurt and the shooter is not told it struck. A rocket due before the limit but handled late by the alarm still strikes.
+- **Why:** a match waits for its running duels before it ends, so a rocket fired just before the limit could land after it and knock a player out when time was up. The room already starts no new duel after the limit, for the same reason.
+- **Rejected:** letting it strike (a kill after time is up); cancelling the rockets at the limit instead of at their strike time (a rocket due earlier would be lost for a late alarm).
+- **Where:** `strikeDueRockets` in `apps/server/src/game-room.ts`, `game-room-rockets.do.test.ts`, `README.md` (Items and the storage table).
+
+### Code review chunks 6 to 9, second pass: room storage, connections, the game room and the lobby
+
+- **Date:** 2026-12-18.
+- **Why:** the first passes were before the room bots and the admin "Fill with bots" button, the 10 and 20 player games and the 10 second countdown, six buildings per player, haste, chicken and the flee gate, the duel-avoid delay and duel buildings, and rockets (DO migrations 0002 to 0004). About 2,800 lines changed in 21 files of these chunks.
+- **Read:** the schema, the three new migrations and `migrations.js` (the rockets table keeps `WITHOUT ROWID`), the `queries.ts`, `socket-hub.ts`, `lobby.ts` and `match-config.ts` changes, all of `game-room.ts`, the rocket, bot, lobby and room test lists, and `docs/configuration.md`.
+- **Found:**
+  - One rule gap, agreed with Chris and fixed: a rocket fired before the time limit could strike after it while a running duel held the match open (see "A rocket that would strike after the time limit never strikes").
+  - Otherwise correct: a strike treats both duelists in one transaction (a hit on one, then the death of the other, reads fresh hit points; a double kill ends the duel once), a strike that ends the match stops the loop, bots are never absent so never forfeit, bots never reach D1 or the name lookup, a rostered player cannot be queued again or leave, and every deadline (rockets and bot moves too) feeds the alarm.
+- **Fixed:**
+  - Comments in `game-room.ts` still described duels without the flee gate and the haste and chicken locks, said four buildings per player, listed only two client messages, and left rockets and bots out of the header and the alarm doc; the `spreadBuildings` comment in `travel.ts` (chunk 5) presented the 4-per-player map as the game's.
+  - The README's storage table had no `rockets` row.
+  - New tests: a human who joins after the bots filled the queue gets a place and the extra bot is dropped; a room bot's choice for a round is stored as the duel starts; a rocket due after the limit is removed, and one due before it still strikes when handled late.
+- **Left alone:** an admin put back in the queue (when a rostered player already had a match) loses the Fill with bots button until their next join, and the race is rare; the bots' trip memory and early-hunter half are in memory and drawn again after a restart (documented); `duelStartedIn`, `duelBuildings` and `dueRockets` have no index, since their tables hold a few rows; bot names are unique only within the queue, and bots never reach D1.
+- **Where:** `apps/server/src/game-room.ts`, `apps/server/src/room/travel.ts`, `README.md`, `apps/server/do-tests/lobby.do.test.ts`, `game-room.do.test.ts`, `game-room-rockets.do.test.ts`, `docs/code-review.md`.

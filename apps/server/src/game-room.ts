@@ -23,12 +23,17 @@
  *    with the default Attack. Hit points carry from duel to duel.
  *  - A duel runs in rounds of `ROUND_MS`. Each player chooses Attack or Flee (`DUEL_ACTION`; no choice means
  *    Attack); the alarm resolves the round at its deadline, stores it in the round log and starts the next one,
- *    until someone is defeated or flees (a survivor who fled then takes a one-step trip to a neighbouring building).
+ *    until someone is defeated or someone gets away (a flee opens in round 3 and the first attempt works half the time; a
+ *    survivor who got away then takes a one-step trip to a neighbouring building). Haste locks the user's choice to Attack
+ *    and chicken locks it to Flee.
  *    A per-battle queue makes sure each round is resolved exactly once.
  *  - Items (`room/items.ts`, `room/item-store.ts`): every building starts with loot. A player who arrives in a building
  *    takes what they can carry, unless the arrival started a duel: then they take it only if they win. The winner of a
  *    duel takes some of the loser's items and the rest are left in the building. Consumables are used with `USE_ITEM`,
  *    one per round, and a heal works at once. Items last for the match and nothing about them reaches D1.
+ *  - Rockets (`FIRE_ROCKET`) fly for a while, stored in the `rockets` table, and strike everyone inside the target building
+ *    when their time comes; one that would strike after the match's time limit never does.
+ *  - Bots an admin added to the queue are played by this room (`runBots`, `botsPlayRound`): no socket, never absent.
  *  - The only thing written to D1 is the finished match's result, retried until it succeeds.
  */
 import { DurableObject } from "cloudflare:workers";
@@ -406,7 +411,7 @@ export class GameRoom extends DurableObject<Env> {
     return { alive: this.cachedAlive, total: this.cachedTotal };
   }
 
-  /** The match's map: four buildings per rostered player. */
+  /** The match's map: `buildingsPerPlayer` buildings (6 in the game) per rostered player, rounded up to fill the grid. */
   private map(): BuildingMap {
     this.cachedMap ??= buildingMapFor(this.rosterCounts().total, this.config.buildingsPerPlayer);
     return this.cachedMap;
@@ -592,8 +597,8 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Processes incoming client WebSocket frames (`TRAVEL` requests and `DUEL_ACTION` round choices), enforcing
-   * per-player token-bucket rate limiting.
+   * Processes incoming client WebSocket frames (`TRAVEL`, `DUEL_ACTION`, `USE_ITEM`, `FIRE_ROCKET` and, where allowed,
+   * `DUEL_PAUSE`), enforcing per-player token-bucket rate limiting.
    */
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     // A message already on its way when the room wiped itself finds no tables to read.
@@ -948,12 +953,18 @@ export class GameRoom extends DurableObject<Env> {
     return true;
   }
 
-  /** Lands every rocket whose time has come, in the order they strike (see `strikeRocket`). */
+  /**
+   * Lands every rocket whose time has come, in the order they strike (see `strikeRocket`). A rocket that would strike at or
+   * after the match's time limit is removed without striking: no new duel starts after the limit either, so nobody can be
+   * knocked out once time is up.
+   */
   private strikeDueRockets(now: number): void {
-    if (this.getMatch()?.status !== "ACTIVE") return;
+    const match = this.getMatch();
+    if (match?.status !== "ACTIVE") return;
     for (const rocket of dueRockets(this.sql, now)) {
       if (this.getMatch()?.status !== "ACTIVE") return;
-      this.strikeRocket(rocket, now);
+      if (rocket.strikesAt >= match.endsAt) this.transact(() => deleteRocket(this.sql, rocket.id));
+      else this.strikeRocket(rocket, now);
     }
   }
 
@@ -1224,7 +1235,7 @@ export class GameRoom extends DurableObject<Env> {
   /**
    * Resolves the current round of a duel whose deadline has passed, inside the battle queue so it happens exactly
    * once. A player who chose nothing attacks (including one who is not connected). If someone is defeated or
-   * flees the duel ends; otherwise the next round starts at once.
+   * gets away the duel ends; otherwise the next round starts at once.
    */
   private async advanceDuelLocked(battleId: string) {
     const battle = battleById(this.sql, battleId);
@@ -1652,10 +1663,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Durable Object alarm handler: drops sockets that stopped pinging, resolves the rounds of duels whose deadline
-   * has passed, forfeits players who stayed away too long, completes the trips that have arrived, ends the match at
-   * its time limit, starts any duel that became possible, writes a finished match's result, and schedules the next
-   * alarm.
+   * Durable Object alarm handler: drops sockets that stopped pinging, resumes paused duels once time is up, lands the
+   * rockets that are due, resolves the rounds of duels whose deadline has passed, forfeits players who stayed away too long, completes the trips that have arrived, ends the match at
+   * its time limit, starts any duel that became possible, moves the bots, writes a finished match's result, and
+   * schedules the next alarm.
    */
   async alarm() {
     this.alarms.reset();
