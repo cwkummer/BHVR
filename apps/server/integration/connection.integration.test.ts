@@ -93,7 +93,7 @@ describe("a match's roster", () => {
         username: c.userId.toUpperCase(),
         buildingId: expect.any(Number),
         trip: null,
-        hpHalf: 78,
+        hpHalf: 68,
         maxHpHalf: 68,
         weaponBonus: 0,
         armorBonus: 0,
@@ -125,7 +125,7 @@ describe("a match's roster", () => {
     expect(again.json).toMatchObject({ status: "match", roomId: room });
     const back = track(new GameClient(server, b));
     await back.connect(again.json.roomId, again.json.wsTicket);
-    expect(back.all("SYNC_STATE")[0].self).toMatchObject({ buildingId: building, trip: null, hpHalf: 78 });
+    expect(back.all("SYNC_STATE")[0].self).toMatchObject({ buildingId: building, trip: null, hpHalf: 68 });
     expect(back.all("SYNC_STATE")[0].match).toMatchObject({ playersAlive: 2, playersTotal: 2 });
   });
 
