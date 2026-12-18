@@ -15,7 +15,7 @@ export type MatchConfig = {
    * player limits below and so the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.
    */
   matchSize: MatchSize;
-  /** Most players in one match; a full queue starts a match at once. Equal to `matchSize` unless a test sets it. */
+  /** Most players in one match; players beyond it wait for the next one. Equal to `matchSize` unless a test sets it. */
   maxPlayers: number;
   /** Fewest players that may start a match. Equal to `maxPlayers` unless a test sets it (then the wait below applies). */
   minPlayers: number;

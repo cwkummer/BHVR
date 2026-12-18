@@ -343,7 +343,7 @@ describe("storage writes", () => {
 });
 
 describe("starting a match", () => {
-  test("a full queue starts a match at once and assigns every player to it", async () => {
+  test("with no countdown, a full queue starts a match at once and assigns every player to it", async () => {
     const players = await newPlayers(3);
     const stub = await lobbyThatStartsWhenFull();
     await stub.join("na", players[0], STATS);

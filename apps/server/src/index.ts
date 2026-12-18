@@ -52,7 +52,7 @@ export type Env = MatchConfigEnv &
     GOOGLE_CLIENT_ID: string;
     /** Limits sign-in attempts per client IP (see wrangler.jsonc). */
     AUTH_LIMITER: RateLimit;
-    /** Limits joins, lobby polling and leaving a match per user (see wrangler.jsonc). */
+    /** Limits every signed-in route per user and route (join and lobby polling, leaving, renaming, bots; see wrangler.jsonc). */
     TICKET_LIMITER: RateLimit;
     /** Optional override of the duel round length in milliseconds (see `duelConfigFromEnv`); integration tests use it. */
     DUEL_ROUND_MS?: string;

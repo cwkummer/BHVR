@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { buildingMapFor } from "shared/building-map";
-import { GameClient, post, sleep, waitUntil } from "./support/client";
+import { DEFAULT_STATS, GameClient, post, sleep, waitForMatch, waitUntil } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
 const USERS = Array.from({ length: 24 }, (_, n) => `a${String(n).padStart(2, "0")}`);
@@ -113,7 +113,7 @@ describe("requests from a signed-in user who does not exist", () => {
   test("every route that reads the player answers 404", async () => {
     // A valid session for a user id that was never created (e.g. an account removed after sign-in).
     const headers = await authed("ghost");
-    for (const path of ["/api/join", "/api/lobby/leave", "/api/match/leave"]) {
+    for (const path of ["/api/join", "/api/lobby/leave", "/api/lobby/bots", "/api/match/leave"]) {
       const res = await fetch(url(path), { method: "POST", headers });
       expect([path, res.status]).toEqual([path, 404]);
     }
@@ -245,5 +245,41 @@ describe("what a connected player can send", () => {
     // Nobody in a duel goes anywhere, so there is no trip to announce.
     expect(ca.tripAnnouncements(mark)).toHaveLength(0);
     expect(cb.tripAnnouncements(markB)).toHaveLength(0);
+  });
+});
+
+// Last, because its bots would otherwise take places that players of the tests above are waiting for.
+describe("the admin's Fill with bots", () => {
+  test("it needs a session, an admin and a queued caller, and then fills the queue so the match starts", async () => {
+    const [plain, admin] = fresh(2);
+    server.db.run("UPDATE users SET is_admin = 1 WHERE id = ?", [admin]);
+
+    expect((await fetch(url("/api/lobby/bots"), { method: "POST" })).status).toBe(401);
+
+    // Not an admin: refused, and the queue never offers the button.
+    const queuedPlain = await post(server, "/api/join", plain, DEFAULT_STATS);
+    expect(queuedPlain.json.lobby.canAddBots).toBeUndefined();
+    expect(await post(server, "/api/lobby/bots", plain)).toMatchObject({
+      status: 403,
+      json: { error: "Only admins can add bots" },
+    });
+    expect((await post(server, "/api/lobby/leave", plain)).status).toBe(200);
+
+    // An admin who is not queued has nothing to fill.
+    expect(await post(server, "/api/lobby/bots", admin)).toMatchObject({
+      status: 409,
+      json: { error: "Join the queue first" },
+    });
+
+    // A queued admin is offered the button; filling queues bots up to a full match, and the countdown then starts it.
+    const queued = await post(server, "/api/join", admin, DEFAULT_STATS);
+    expect(queued.json.lobby).toMatchObject({ queued: 1, canAddBots: true });
+    const filled = await post(server, "/api/lobby/bots", admin);
+    expect(filled).toMatchObject({ status: 200, json: { ok: true } });
+    expect((await post(server, "/api/join", admin)).json.lobby).toMatchObject({ queued: 20, canAddBots: true });
+    const match = await waitForMatch(server, admin, 15_000);
+    expect(match.roomId).toMatch(/^[a-z]+-[0-9a-f]{12}$/);
+    // Bots never reach D1: the admin is the only user assigned to this match.
+    expect(server.db.query("SELECT COUNT(*) AS n FROM users WHERE match_id = ?").get(match.roomId)).toEqual({ n: 1 });
   });
 });
