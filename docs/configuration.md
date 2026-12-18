@@ -22,24 +22,24 @@ Never commit either. `.dev.vars` is git-ignored.
 
 Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be a whole number in its range; anything missing, empty or out of range falls back to the default, so a typo never breaks a deployment, it is just ignored. The lobby and each match room read these once, when the Durable Object starts (a deploy restarts them), not on every request or alarm.
 
-| Variable                     | Default | Range           | What                                                                                                                                                               |
-| ---------------------------- | ------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MATCH_SIZE`                 | 20      | 10 or 20        | The game size the server is launched with. It sets the player limits below and the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20.                 |
-| `MATCH_MAX_PLAYERS`          | size    | 2 to 20         | Test setting. Most players in a match; a queue never starts a match with more. Defaults to `MATCH_SIZE`.                                                           |
-| `MATCH_MIN_PLAYERS`          | size    | 2 to 20         | Test setting. Fewest players that may start a match; never above the maximum. Defaults to `MATCH_SIZE`. A test setting that lets a match start with fewer players. |
-| `MATCH_START_WAIT_SECONDS`   | 10      | 0 to 3600       | The "game is about to start" countdown, from the moment the minimum is queued (the game size, so a full queue). Tests set it lower, or 0.                          |
-| `MATCH_MAX_MINUTES`          | 20      | 1 to 1440       | The match time limit; when it runs out the survivors share first place.                                                                                            |
-| `MATCH_NO_SHOW_SECONDS`      | 30      | 1 to 3600       | A roster player who never connects forfeits this long after the start.                                                                                             |
-| `MATCH_ABSENT_SECONDS`       | 60      | 1 to 3600       | A player who drops forfeits after being away this long.                                                                                                            |
-| `MATCH_SOCKET_SILENCE_MS`    | 15000   | 200 to 300000   | A socket silent this long (no ping) is closed and its player counted as away.                                                                                      |
-| `MATCH_LIVENESS_CHECK_MS`    | 5000    | 50 to 60000     | How often the room looks for silent sockets while any are open.                                                                                                    |
-| `MATCH_FINALIZE_RETRY_MS`    | 5000    | 50 to 60000     | How long a finished match waits before trying again to record its result in D1.                                                                                    |
-| `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One cell of a trip's straight-line distance (a diagonal neighbour takes √2 times as long); a fled duel's trip too.                                                 |
-| `MATCH_TRIP_ANNOUNCE_MS`     | 1000    | 0 to 60000      | Trips are announced in batches this often; 0 announces each at once.                                                                                               |
-| `MATCH_DUEL_AVOID_DELAY_MS`  | 3000    | 0 to 60000      | Extra trip time for a player who walked into a building with a running duel and leaves before it ends; 0 turns it off.                                             |
-| `MATCH_ALARM_TICK_MS`        | 0 (off) | 0 to 5000       | Rounds the room's alarm up to the next multiple, so events in one tick share an alarm. Off by default; see [decisions.md](decisions.md).                           |
-| `MATCH_BUILDINGS_PER_PLAYER` | 6       | 1 to 8          | The least buildings on the map for each player; the count is rounded up to fill the grid. A test setting; the game uses 6.                                         |
-| `MATCH_ORDERED_START`        | off     | `1` turns it on | Test knob: players start in buildings 0, 1, 2… in roster order instead of spread evenly across the map.                                                            |
+| Variable                     | Default | Range           | What                                                                                                                                               |
+| ---------------------------- | ------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MATCH_SIZE`                 | 20      | 10 or 20        | The game size the server is launched with. It sets the player limits below and the map: 64 buildings (8 × 8) for 10 players, 121 (11 × 11) for 20. |
+| `MATCH_MAX_PLAYERS`          | size    | 2 to 20         | Test setting. Most players in a match; a queue never starts a match with more. Defaults to `MATCH_SIZE`.                                           |
+| `MATCH_MIN_PLAYERS`          | size    | 2 to 20         | Test setting. Fewest players that may start a match; never above the maximum. Defaults to `MATCH_SIZE`. It lets a match start with fewer players.  |
+| `MATCH_START_WAIT_SECONDS`   | 10      | 0 to 3600       | The "game is about to start" countdown, from the moment the minimum is queued (the game size, so a full queue). Tests set it lower, or 0.          |
+| `MATCH_MAX_MINUTES`          | 20      | 1 to 1440       | The match time limit; when it runs out the survivors share first place.                                                                            |
+| `MATCH_NO_SHOW_SECONDS`      | 30      | 1 to 3600       | A roster player who never connects forfeits this long after the start.                                                                             |
+| `MATCH_ABSENT_SECONDS`       | 60      | 1 to 3600       | A player who drops forfeits after being away this long.                                                                                            |
+| `MATCH_SOCKET_SILENCE_MS`    | 15000   | 200 to 300000   | A socket silent this long (no ping) is closed and its player counted as away.                                                                      |
+| `MATCH_LIVENESS_CHECK_MS`    | 5000    | 50 to 60000     | How often the room looks for silent sockets while any are open.                                                                                    |
+| `MATCH_FINALIZE_RETRY_MS`    | 5000    | 50 to 60000     | How long a finished match waits before trying again to record its result in D1.                                                                    |
+| `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One cell of a trip's straight-line distance (a diagonal neighbour takes √2 times as long); a fled duel's trip too.                                 |
+| `MATCH_TRIP_ANNOUNCE_MS`     | 1000    | 0 to 60000      | Trips are announced in batches this often; 0 announces each at once.                                                                               |
+| `MATCH_DUEL_AVOID_DELAY_MS`  | 3000    | 0 to 60000      | Extra trip time for a player who walked into a building with a running duel and leaves before it ends; 0 turns it off.                             |
+| `MATCH_ALARM_TICK_MS`        | 0 (off) | 0 to 5000       | Rounds the room's alarm up to the next multiple, so events in one tick share an alarm. Off by default; see [decisions.md](decisions.md).           |
+| `MATCH_BUILDINGS_PER_PLAYER` | 6       | 1 to 8          | The least buildings on the map for each player; the count is rounded up to fill the grid. A test setting; the game uses 6.                         |
+| `MATCH_ORDERED_START`        | off     | `1` turns it on | Test knob: players start in buildings 0, 1, 2… in roster order instead of spread evenly across the map.                                            |
 
 ## Duel timing (`DUEL_*`)
 
@@ -69,7 +69,7 @@ Every item number is in `ITEM_CONFIG` and is not configurable per deployment: ch
 | `USES_PER_ROUND`                                                                | 1                                                                                                               | Consumables a player may use in one round of a duel.                                                                                                                                                                                            |
 | `DEFEAT_LOOT`                                                                   | 1 weapon, 1 armor, 2 consumables                                                                                | What is drawn at random from a player who loses a duel or forfeits: the winner takes what they can carry, the rest of the draw goes into the building, and the loser's other items are lost.                                                    |
 
-Weights are whole numbers, and a table's weights need not add up to 100. Each loot item is one row written in the room's SQLite when the match is created, and each pickup is another, so more loot costs writes (see [decisions.md](decisions.md), "Items")
+Weights are whole numbers, and a table's weights need not add up to 100. Each loot item is one row written in the room's SQLite when the match is created, and each pickup is another, so more loot costs writes (see [decisions.md](decisions.md), "Items").
 
 ## Diagnostics
 

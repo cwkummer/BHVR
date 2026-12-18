@@ -11,7 +11,7 @@ Each chunk holds production code together with the tests that cover it. That way
 3. **Fix what does not change behaviour** (wording, dead code, naming, comments, missing tests, type tightening) in the same commit as the review's record (see step 4).
    - Agree first on any fix that changes behaviour, or that skips, loosens or deletes a test.
 4. **Record the review** in [decisions.md](decisions.md), in the same commit as the fixes it describes. Say what was read, what was fixed, and what was found and deliberately left alone, with the reason.
-5. **Update the status table below** in the commit that finishes the chunk. Name that commit in the table.
+5. **Update the status table below** in the commit that finishes the chunk. Name that commit in the table (a commit cannot name itself, so write "(this commit)" and let a later commit put the sha in).
 
 A chunk does not need a commit of its own. Fixes may be committed as they are made, and one commit may finish several small chunks. Each commit still carries the documentation for what it changes.
 
@@ -48,28 +48,28 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                            | Lines | Status | Commit        |
-| --- | ------------------------------------------------ | ----- | ------ | ------------- |
-| 1   | Shared types and rules                           | 1,071 | Done   | (this commit) |
-| 2   | Duel rules                                       | 1,117 | Done   | (this commit) |
-| 3   | Duel balance tools                               | 512   | Done   | (this commit) |
-| 4   | Items                                            | 1,062 | Done   | (this commit) |
-| 5   | Travel, meetings and alarms                      | 661   | Done   | (this commit) |
-| 6   | Room storage and migrations                      | 3,513 | Done   | (this commit) |
-| 7   | Room connections                                 | 1,032 | Done   | (this commit) |
-| 8   | The `GameRoom` Durable Object                    | 1,639 | Done   | (this commit) |
-| 9   | Lobby, regions and match settings                | 1,001 | Done   | (this commit) |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,377 | Done   | (this commit) |
-| 11  | Client connection and session                    | 1,993 | Done   | (this commit) |
-| 12  | Client shell and screens outside a match         | 2,200 | Done   | (this commit) |
-| 13  | Client match and duel screens                    | 1,776 | Done   | (this commit) |
-| 14  | Client page, build and test setup                | 586   | Done   | (this commit) |
-| 15  | Test setup, load tests, workspace and CI         | 2,882 | Done   | (this commit) |
-| 16  | Integration support and bots                     | 2,521 | Done   | (this commit) |
-| 17  | Integration test files                           | 1,883 | Done   | (this commit) |
-| 18  | Documentation                                    | 3,409 | Done   | (this commit) |
+| #   | Chunk                                            | Lines | Status | First pass | Second pass   |
+| --- | ------------------------------------------------ | ----- | ------ | ---------- | ------------- |
+| 1   | Shared types and rules                           | 1,331 | Done   | `9f6e584`  | `c70beca`     |
+| 2   | Duel rules                                       | 1,371 | Done   | `e7e471f`  | `3eece4d`     |
+| 3   | Duel balance tools                               | 526   | Done   | `a3cf273`  | `3eece4d`     |
+| 4   | Items                                            | 1,225 | Done   | `3f0699a`  | `3eece4d`     |
+| 5   | Travel, meetings and alarms                      | 895   | Done   | `8eaf49b`  | `3eece4d`     |
+| 6   | Room storage and migrations                      | 3,600 | Done   | `dd9f561`  | `3f44bcf`     |
+| 7   | Room connections                                 | 1,083 | Done   | `fb019d4`  | `3f44bcf`     |
+| 8   | The `GameRoom` Durable Object                    | 2,647 | Done   | `e97ef68`  | `3f44bcf`     |
+| 9   | Lobby, regions and match settings                | 1,300 | Done   | `44ea06e`  | `3f44bcf`     |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,554 | Done   | `cd7a69b`  | `5cd516b`     |
+| 11  | Client connection and session                    | 2,303 | Done   | `b989666`  | `ed27836`     |
+| 12  | Client shell and screens outside a match         | 2,701 | Done   | `c784fd1`  | `ed27836`     |
+| 13  | Client match and duel screens                    | 2,327 | Done   | `010ee16`  | `ed27836`     |
+| 14  | Client page, build and test setup                | 884   | Done   | `83fcaea`  | `ed27836`     |
+| 15  | Test setup, load tests, workspace and CI         | 2,979 | Done   | `89027ef`  | `20bdc0f`     |
+| 16  | Integration support and bots                     | 2,668 | Done   | `5cf53a4`  | `20bdc0f`     |
+| 17  | Integration test files                           | 1,933 | Done   | `2cc599f`  | `20bdc0f`     |
+| 18  | Documentation                                    | 3,608 | Done   | `1a08234`  | (this commit) |
 
-All 18 chunks are done: the review of the whole repository is complete. Chunks 1 to 17 were reviewed again after the haste, flee, rocket and loot changes (see [decisions.md](decisions.md)); the documentation (chunk 18) has not been.
+All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the haste, chicken, flee, rocket, loot and Fill with bots changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so "(this commit)" is replaced by its sha in a later one.
 
 ## The order
 

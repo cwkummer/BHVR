@@ -113,8 +113,8 @@ The room is the authoritative game server for one match. It is created by the lo
   a building with a running duel and leaves before it ends gets a trip `MATCH_DUEL_AVOID_DELAY_MS` (3 seconds) longer, and a notice ("Delayed avoiding the ongoing duel").
 - **Stats.** Every time a player joins a lobby they pick a build (5/4/3 assigned to Attack, Defense and
   Stamina in any order, or 4/4/4). The choice is sent with `/api/join`, kept in the lobby queue and then on the
-  match roster, and applies to **that game only**; the next lobby asks again. Weapon and armor bonuses are gear on the
-  account (all 0 for now).
+  match roster, and applies to **that game only**; the next lobby asks again. Weapon and armor bonuses stored on the
+  account are all 0 for now; in a match they come from the gear a player picks up (see **Items**).
 - **Duels.** Players waiting in a building (not in a duel) are ordered by arrival (ties: departure time, then id)
   and paired two by two at once; when a duel ends, the winner immediately fights the next waiting player. A waiting
   player who is not paired can leave at any time. Two unengaged players inside the same building start a duel (rules in `apps/server/src/duel/`,
@@ -133,7 +133,7 @@ The room is the authoritative game server for one match. It is created by the lo
     ends at the end of the round** and the fleer leaves alive (both can flee; a fleer whose attempt failed stays); otherwise the next round starts.
     A duel gives no XP or gold, and there is no immunity after a duel; the winner takes some of the loser's items
     (see **Items**).
-    **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
+    **HP carries over** between duels and never regenerates (only a heal restores it); it is shown in the player's own HUD and in the duel
     screen (beside each fighter's bar as a whole number, rounded down; everywhere else with its halves). The main
     screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a trip to a random adjacent
     building, timed like any other trip (5 seconds, or about 7.1 if it is diagonal; if both flee they go to different ones); the stayer then fights the next waiting player.
@@ -310,7 +310,7 @@ apps/
     src/lobby.ts             Lobby Durable Object (queue, countdown, starting matches)
     src/match-config.ts      match size, start rule and time limit (with env overrides)
     src/game-room.ts         GameRoom Durable Object (one match; orchestrator)
-    src/room/                room logic: pairing, travel, duel rounds, recovery, sockets, alarms
+    src/room/                room logic: pairing, travel, duel rounds, items and the item store, recovery, sockets, alarms
     src/auth.ts              Google ID token verification, session JWTs, WS tickets
     src/user-provisioning.ts first-sign-in user creation, username allocation and renaming
     src/db/                  Drizzle schemas: d1-schema.ts (global), do-schema.ts (per room)
@@ -424,8 +424,8 @@ dev Worker (`LOAD_TARGET`, prepared with `bun run load:remote-bots`). The settin
 per-game statistics are in [`docs/load-tests.md`](docs/load-tests.md), and why the bots act as they do is in
 [`docs/bots.md`](docs/bots.md).
 
-Integration tests need no network, secrets or Google account. They cover connections and rosters, travel between buildings (trip timing, who can see whom), live duel rounds (default attack, flee),
-per-lobby stat choice, lobby and match flow and rate limits. See
+Integration tests need no network, secrets or Google account. They cover connections and rosters, travel between buildings (trip timing, who can see whom), live duel rounds (default attack, flee, pause),
+items and rockets, per-lobby stat choice, the admin's Fill with bots, lobby and match flow and rate limits. See
 [`docs/integration-tests.md`](docs/integration-tests.md) for how they work, how to run a single file, how to write a test
 and how to debug a failure.
 
@@ -446,7 +446,7 @@ The rooms in these tests use their own small map: `MATCH_MAX_PLAYERS` 3 and `MAT
 the binding; `the test map` in `game-room-trips.do.test.ts` fails first if the binding is out of range or the map is too
 small for what the tests assume (at least 4 columns and 3 rows).
 
-The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-connections`, `game-room-trips`, `game-room-writes` and `game-room-items`, plus `item-store.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
+The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-connections`, `game-room-trips`, `game-room-writes`, `game-room-items` and `game-room-rockets`, plus `item-store.do.test.ts` and `room-queries.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
 
 CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, typecheck, unit tests, Durable Object tests, a client build, a Worker dry run
 for dev and for prod (`wrangler deploy --dry-run`), and the integration tests on every push. On `main`, a job that this commit
@@ -682,7 +682,7 @@ What to know when reading it:
 - **Stalled matches:** a player who stays in a building nobody else visits cannot be forced into a duel. Everyone
   starts in a different building, so if nobody travels there is no fight at all and the match runs to its time limit
   (20 minutes), with the survivors sharing first place.
-- **Passive play pays:** hit points never regenerate and a duel gives no reward, so a player who stays in a building
+- **Passive play pays:** hit points never regenerate (only a heal restores them) and a duel gives no reward, so a player who stays in a building
   and lets others fight each other has an advantage over the winners. Nothing in the rules discourages it yet.
 - **One lobby per region:** a single lobby Durable Object serializes all queueing for a continent; that is plenty
   for hundreds of players, but a very large region would need several lobbies.
