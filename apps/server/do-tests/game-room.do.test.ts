@@ -340,13 +340,14 @@ describe("bots an admin added", () => {
     expect((await inspect(stub)).alarm).toBeLessThan(clock.start() + NO_SHOW_MS);
   });
 
-  test("room bots duel with 5 attack dice, which the stored fighter carries and only the room knows", async () => {
+  test("room bots duel with 5 attack and 5 defense dice, which the stored fighter carries and only the room knows", async () => {
     const stub = await botMatch();
     const fighters = await runInDurableObject(stub, (room) => {
       const duelist = (room as unknown as { duelist(id: string): Duelist | null }).duelist.bind(room);
       return createDuelFighters(duelist("bot-1")!, duelist("a")!);
     });
     expect(fighters.map((f) => f.attackDice)).toEqual([5, undefined]);
+    expect(fighters.map((f) => f.defenseDice)).toEqual([5, undefined]);
   });
 
   test("a room bot has its choice for the round stored as soon as the duel starts, and the human has none", async () => {

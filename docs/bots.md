@@ -71,7 +71,7 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 ### Fighting
 
-A bot the room plays for an admin (`is_bot` in the roster) rolls **5 dice instead of 6 when it attacks a non-bot** (`ROOM_BOT_ATTACK_DICE`); against another room bot it rolls 6d6, and its defense roll is always 6d6. Test bots (real accounts) roll 6d6.
+A bot the room plays for an admin (`is_bot` in the roster) rolls **5 dice instead of 6 when it attacks or defends against a non-bot** (`ROOM_BOT_ATTACK_DICE`, `ROOM_BOT_DEFENSE_DICE`); against another room bot it rolls 6d6 both ways. Test bots (real accounts) roll 6d6.
 
 In a duel a bot chooses once per round, with no random draw (`chooseAction`, `wantsToFlee`): it **Flees** from round 3 (`FLEE_FROM_ROUND`) when its hit points are below **25%** of its maximum if it is a hunter, or below **50%** if not, or when its last flee attempt failed (the next try always works). Otherwise it Attacks. Before round 3 it always attacks.
 

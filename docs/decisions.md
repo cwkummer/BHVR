@@ -200,7 +200,8 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Decision:** a bot the room plays for an admin ("Fill with bots") rolls `ROOM_BOT_ATTACK_DICE` (5) dice when it attacks, instead of 6. Its defense roll stays 6d6. The count is stored on the duel's fighter (`StoredFighter.attackDice`, set from `Duelist.isBot`), never sent to players, and a missing value means `DICE_COUNT`, so duels stored earlier are unchanged. Test bots in the integration and load tests are real accounts and keep 6d6.
 - **Why:** the room bots are filler opponents; a slightly weaker attack makes them beatable without changing how a player's duel works.
 - **Changed (2026-12-18):** the 5 dice apply only when the opponent is not a room bot. Two room bots fighting each other roll 6d6 each, so they stay evenly matched. `createDuelFighters` sets `attackDice` from `isBot` of the fighter and of the opponent.
-- **Rejected:** fewer dice on defense too; a lower Attack stat (visible and misleading).
+- **Changed (2026-12-18, later):** defense gets the same rule: a room bot defends with `ROOM_BOT_DEFENSE_DICE` (5) dice against a non-bot, 6 against another room bot (`StoredFighter.defenseDice`, `Fighter.defenseDice`, also never sent). The bot is now weaker both ways, so the "Decision" line's "Its defense roll stays 6d6" no longer holds.
+- **Rejected:** a lower Attack stat (visible and misleading).
 - **Where:** `shared/duel-config.ts`, `apps/server/src/duel/rules.ts` (`rollDice`, `Fighter.attackDice`), `apps/server/src/room/duels.ts`, `apps/server/src/game-room.ts` (`duelist`), tests in `duel.test.ts`, `room-logic.test.ts`, `game-room.do.test.ts`, `docs/bots.md`, `docs/configuration.md`.
 
 ### Leaving a building with a running duel costs 3 seconds; duel buildings show red
@@ -1117,3 +1118,10 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** the second pass of chunks 1 to 18 took seven sittings and eight commits, and most of the effort went into the per-sitting steps (plan, approval, checks, decision entry, table), not into reading. A second pass reads only what changed, so larger sittings are manageable.
 - **Rejected:** three sittings (shared and server in one): the first would be too large to keep the cross-chunk checks sharp. Keeping seven: the most overhead for the same reading.
 - **Where:** `docs/code-review.md` ("Second passes").
+
+### Base hit points are 25 + 3 × Stamina
+
+- **Date:** 2026-12-18.
+- **Decision:** `HP_BASE` is 25 (was 30), so a Stamina 3, 4 or 5 fighter has 34, 37 or 40 hit points (was 39, 42, 45). Duels are shorter: 9.67 rounds on average (was 10.99), shortest pairing 6.88 (7.85), longest 13.69 (15.60). Field win rates run from 48.84% (A3/D4/S5) to 51.08% (A4/D5/S3) (were 47.98% to 51.91%). One less weapon wins 35.69% (was 34.82%), one less armor 36.60% (35.77%).
+- **Why:** shorter duels. The balance targets in `apps/server/scripts/duel-targets.ts` (bands, gear tables) were re-baselined to the new exact values, and `balance:duel:exact` and `balance:duel` both pass.
+- **Where:** `shared/duel-config.ts`, `apps/server/scripts/duel-targets.ts`, `apps/client/scripts/screens.tsx`, the duel, room, DO and integration tests (hit points in half-points: 68, 74, 80).

@@ -94,7 +94,7 @@ describe("a match's roster", () => {
         buildingId: expect.any(Number),
         trip: null,
         hpHalf: 78,
-        maxHpHalf: 78,
+        maxHpHalf: 68,
         weaponBonus: 0,
         armorBonus: 0,
         inventory: {},

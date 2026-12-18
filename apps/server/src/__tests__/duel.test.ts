@@ -87,7 +87,7 @@ describe("duel config", () => {
         [5, 4, 3],
         [4, 4, 4],
       ],
-      HP_BASE: 30,
+      HP_BASE: 25,
       HP_PER_STAMINA: 3,
       DR_STAMINA_DIVISOR: 2,
       DR_OFFSET: 1,
@@ -133,19 +133,19 @@ describe("stat arrays", () => {
 
 describe("hit points", () => {
   test.each([
-    [3, 39],
-    [4, 42],
-    [5, 45],
+    [3, 34],
+    [4, 37],
+    [5, 40],
   ])("stamina %i has %i HP", (stamina, hp) => {
     expect(maxHp(stamina)).toBe(hp);
   });
 
   test("a new fighter starts at full HP, stored in half-points, whatever the gear", () => {
     const f = createFighter("a", stats(4, 5, 3, { weaponBonus: 7, armorBonus: 5 }));
-    expect(f.maxHpHalf).toBe(78);
-    expect(f.hpHalf).toBe(78);
-    expect(f.hpHalf / 2).toBe(39);
-    expect(createFighter("b", stats(4, 4, 4)).maxHpHalf).toBe(84);
+    expect(f.maxHpHalf).toBe(68);
+    expect(f.hpHalf).toBe(68);
+    expect(f.hpHalf / 2).toBe(34);
+    expect(createFighter("b", stats(4, 4, 4)).maxHpHalf).toBe(74);
   });
 });
 
@@ -275,7 +275,7 @@ describe("equipment", () => {
     const withLevel = { ...stats(5, 4, 3), level: 10 } as DuelStats;
     const f = createFighter("a", withLevel);
     expect(Object.keys(f.stats).sort()).toEqual(["armorBonus", "attack", "defense", "stamina", "weaponBonus"]);
-    expect(f.maxHpHalf).toBe(78);
+    expect(f.maxHpHalf).toBe(68);
   });
 });
 
@@ -713,21 +713,22 @@ describe("haste (resolveRound)", () => {
   });
 });
 
-describe("a fighter with fewer attack dice (resolveRound)", () => {
+describe("a fighter with fewer attack and defense dice (resolveRound)", () => {
   const a: Fighter = {
     ...createFighter("a", { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 }),
     attackDice: DUEL_CONFIG.ROOM_BOT_ATTACK_DICE,
+    defenseDice: DUEL_CONFIG.ROOM_BOT_DEFENSE_DICE,
   };
   const b: Fighter = createFighter("b", { attack: 4, defense: 4, stamina: 4, weaponBonus: 0, armorBonus: 0 });
 
-  test("rolls 5 dice when attacking and 6 when defending; the other fighter rolls 6 and 6", () => {
-    // a strikes first: 5 attack dice (all 3s = 15) and 6 defense dice for b; then b strikes: 6 attack dice, 6 defense dice for a.
-    const rng = scripted([COIN_FIRST, 2, 2, 2, 2, 2, ...diceFor(12), ...diceFor(20), ...diceFor(11)]);
+  test("rolls 5 dice when attacking and 5 when defending; the other fighter rolls 6 and 6", () => {
+    // a strikes first: 5 attack dice (all 3s = 15) and 6 defense dice for b; then b strikes: 6 attack dice, 5 defense dice for a (all 3s = 15).
+    const rng = scripted([COIN_FIRST, 2, 2, 2, 2, 2, ...diceFor(12), ...diceFor(20), 2, 2, 2, 2, 2]);
     const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, {});
     expect(rng.remaining()).toBe(0);
     expect(result.attacks.map((x) => [x.attackRoll, x.defenseRoll])).toEqual([
       [15, 12],
-      [20, 11],
+      [20, 15],
     ]);
   });
 });

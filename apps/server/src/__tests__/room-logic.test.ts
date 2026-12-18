@@ -28,38 +28,42 @@ describe("duels for the room", () => {
     id: "a",
     username: "Alice",
     stats: { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 },
-    hpHalf: 78,
+    hpHalf: 68,
   };
   const second = {
     id: "b",
     username: "Bob",
     stats: { attack: 3, defense: 4, stamina: 5, weaponBonus: 7, armorBonus: 5 },
-    hpHalf: 90,
+    hpHalf: 80,
   };
   const fighters = createDuelFighters(first, second);
   const full: [number, number] = [fighters[0].maxHpHalf, fighters[1].maxHpHalf];
 
   test("fighters start at full health with their derived values", () => {
     expect(fighters.map((f) => f.id)).toEqual(["a", "b"]);
-    expect(fighters[0]).toMatchObject({ maxHpHalf: 78, drHalf: 1 });
-    expect(fighters[1]).toMatchObject({ maxHpHalf: 90, drHalf: 3, weaponBonus: 7, armorBonus: 5 });
+    expect(fighters[0]).toMatchObject({ maxHpHalf: 68, drHalf: 1 });
+    expect(fighters[1]).toMatchObject({ maxHpHalf: 80, drHalf: 3, weaponBonus: 7, armorBonus: 5 });
   });
 
-  test("only a room bot fighting a non-bot gets fewer attack dice, and the players are never told", () => {
+  test("only a room bot fighting a non-bot gets fewer attack and defense dice, and the players are never told", () => {
     expect(fighters[0].attackDice).toBeUndefined();
     const withBot = createDuelFighters({ ...first, isBot: true }, second);
     expect(withBot[0].attackDice).toBe(5);
+    expect(withBot[0].defenseDice).toBe(5);
     expect(withBot[1].attackDice).toBeUndefined();
+    expect(withBot[1].defenseDice).toBeUndefined();
     expect(Object.keys(publicFighter(withBot[0]))).not.toContain("attackDice");
+    expect(Object.keys(publicFighter(withBot[0]))).not.toContain("defenseDice");
     const botVsBot = createDuelFighters({ ...first, isBot: true }, { ...second, isBot: true });
     expect(botVsBot.map((f) => f.attackDice)).toEqual([undefined, undefined]);
+    expect(botVsBot.map((f) => f.defenseDice)).toEqual([undefined, undefined]);
   });
 
   test("a fighter brings the hit points they have left, not their maximum", () => {
     const hurt = createDuelFighters({ ...first, hpHalf: 11 }, second);
-    expect(hurt[0]).toMatchObject({ maxHpHalf: 78, startHpHalf: 11 });
-    expect(hurt[1]).toMatchObject({ maxHpHalf: 90, startHpHalf: 90 });
-    expect(fighters.map((f) => f.startHpHalf)).toEqual([78, 90]);
+    expect(hurt[0]).toMatchObject({ maxHpHalf: 68, startHpHalf: 11 });
+    expect(hurt[1]).toMatchObject({ maxHpHalf: 80, startHpHalf: 80 });
+    expect(fighters.map((f) => f.startHpHalf)).toEqual([68, 80]);
   });
 
   test("a resolved round tells the players the damage only: no dice, totals or gear", () => {
@@ -72,7 +76,7 @@ describe("duels for the room", () => {
   });
 
   test("the consumables used in the round are recorded with it, and haste and chicken change how it resolves", () => {
-    const use = { playerId: "b", kind: "haste" as const, healedHalf: 0, hpHalf: 90 };
+    const use = { playerId: "b", kind: "haste" as const, healedHalf: 0, hpHalf: 80 };
     for (let seed = 1; seed <= 20; seed++) {
       const hasted = resolveDuelRound(fighters, full, 1, {}, seededRandom(seed), undefined, { b: { haste: true } }, [
         use,
@@ -87,8 +91,8 @@ describe("duels for the room", () => {
   });
 
   test("maxHpHalfFor is the starting hit points for the chosen stats", () => {
-    expect(maxHpHalfFor(first.stats)).toBe(78);
-    expect(maxHpHalfFor(second.stats)).toBe(90);
+    expect(maxHpHalfFor(first.stats)).toBe(68);
+    expect(maxHpHalfFor(second.stats)).toBe(80);
   });
 
   test("with no choices both attack, and the same seed gives the same round", () => {

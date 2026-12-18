@@ -84,6 +84,8 @@ export type StoredFighter = DuelFighter & {
   armorBonus: number;
   /** Dice rolled when attacking, set only for the room's own bots (`ROOM_BOT_ATTACK_DICE`); missing means `DICE_COUNT`. Never sent. */
   attackDice?: number;
+  /** Dice rolled when defending, set only for the room's own bots (`ROOM_BOT_DEFENSE_DICE`); missing means `DICE_COUNT`. Never sent. */
+  defenseDice?: number;
 };
 
 /** A fighter without the gear: what a player is allowed to see of another. */
@@ -127,7 +129,9 @@ export function createDuelFighters(
       maxHpHalf: f.maxHpHalf,
       startHpHalf: d.hpHalf,
       drHalf: f.drHalf,
-      ...(d.isBot && !opponent.isBot ? { attackDice: config.ROOM_BOT_ATTACK_DICE } : {}),
+      ...(d.isBot && !opponent.isBot
+        ? { attackDice: config.ROOM_BOT_ATTACK_DICE, defenseDice: config.ROOM_BOT_DEFENSE_DICE }
+        : {}),
     };
   };
   return [wire(first, second), wire(second, first)];
@@ -170,6 +174,7 @@ export function resolveDuelRound(
     maxHpHalf: f.maxHpHalf,
     drHalf: f.drHalf,
     ...(f.attackDice === undefined ? {} : { attackDice: f.attackDice }),
+    ...(f.defenseDice === undefined ? {} : { defenseDice: f.defenseDice }),
     hpHalf: hp,
   });
   const state = {

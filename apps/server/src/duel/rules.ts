@@ -32,8 +32,10 @@ export type Fighter = {
   readonly stats: Readonly<DuelStats>;
   readonly maxHpHalf: number;
   readonly drHalf: number;
-  /** Dice this fighter rolls when attacking; missing means `DICE_COUNT`. Defense always rolls `DICE_COUNT`. */
+  /** Dice this fighter rolls when attacking; missing means `DICE_COUNT`. */
   readonly attackDice?: number;
+  /** Dice this fighter rolls when defending; missing means `DICE_COUNT`. */
+  readonly defenseDice?: number;
   /** Current hit points in half-points. 0 or below means defeated. */
   hpHalf: number;
 };
@@ -287,7 +289,10 @@ export function resolveRound(
       applyAttack(
         attacker,
         defender,
-        { attackRoll: rollDice(rng, config, attacker.attackDice), defenseRoll: rollDice(rng, config) },
+        {
+          attackRoll: rollDice(rng, config, attacker.attackDice),
+          defenseRoll: rollDice(rng, config, defender.defenseDice),
+        },
         config,
       ),
     );

@@ -11,8 +11,10 @@ export const DUEL_CONFIG = {
   /** Every attack and defense roll is DICE_COUNT dice of DICE_SIDES sides, summed (6d6). */
   DICE_COUNT: 6,
   DICE_SIDES: 6,
-  /** A bot the room plays for an admin (the "Fill with bots" queue) rolls this many dice when it attacks a non-bot (against another room bot it rolls DICE_COUNT). Defense stays DICE_COUNT. */
+  /** A bot the room plays for an admin (the "Fill with bots" queue) rolls this many dice when it attacks a non-bot (against another room bot it rolls DICE_COUNT). */
   ROOM_BOT_ATTACK_DICE: 5,
+  /** The same bot rolls this many dice when it defends against a non-bot (DICE_COUNT against another room bot). */
+  ROOM_BOT_DEFENSE_DICE: 5,
   /**
    * At creation the player picks one of these arrays and assigns its values to Attack, Defense and Stamina,
    * one each, in any order: 5/4/3 gives six builds and 4/4/4 one, seven in all.
@@ -21,8 +23,8 @@ export const DUEL_CONFIG = {
     [5, 4, 3],
     [4, 4, 4],
   ],
-  /** maxHP = HP_BASE + HP_PER_STAMINA × Stamina (39, 42 and 45 for Stamina 3, 4 and 5). */
-  HP_BASE: 30,
+  /** maxHP = HP_BASE + HP_PER_STAMINA × Stamina (34, 37 and 40 for Stamina 3, 4 and 5). */
+  HP_BASE: 25,
   HP_PER_STAMINA: 3,
   /**
    * Damage reduction: DR = Stamina / DR_STAMINA_DIVISOR − DR_OFFSET, not rounded. HP and damage are kept in

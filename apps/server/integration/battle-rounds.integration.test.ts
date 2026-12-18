@@ -34,21 +34,21 @@ describe("meeting", () => {
     });
     expect(forA.battle.player1Id).toBe("alice1"); // the player who was waiting is listed first
     expect(forA.battle.fighters.map((f) => f.id)).toEqual(["alice1", "bob1"]);
-    // Alice chose 3/4/5 (HP 45, DR 1.5); Bob chose 5/4/3 (HP 39, DR 0.5). Neither has gear, and both start at full health.
+    // Alice chose 3/4/5 (HP 40, DR 1.5); Bob chose 5/4/3 (HP 34, DR 0.5). Neither has gear, and both start at full health.
     expect(forA.battle.fighters[0]).toMatchObject({
       attack: 3,
       defense: 4,
       stamina: 5,
-      maxHpHalf: 90,
-      startHpHalf: 90,
+      maxHpHalf: 80,
+      startHpHalf: 80,
       drHalf: 3,
     });
     expect(forA.battle.fighters[1]).toMatchObject({
       attack: 5,
       defense: 4,
       stamina: 3,
-      maxHpHalf: 78,
-      startHpHalf: 78,
+      maxHpHalf: 68,
+      startHpHalf: 68,
       drHalf: 1,
     });
     expect(forB.battle.fighters).toEqual(forA.battle.fighters);

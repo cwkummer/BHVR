@@ -11,10 +11,11 @@
  *    exact value, and each band leaves about 4 standard errors of room or more. The default seed is fixed, so
  *    the default run gives the same result every time.
  *
- * Exact values with the current rules (HP = 30 + 3 × Stamina), for reference: field win rate 47.98% (A3/D4/S5)
- * to 51.91% (A4/D5/S3), 50.05% for A4/D4/S4; average 10.99 rounds; shortest pairing 7.85 rounds, longest 15.60;
- * one less weapon 34.82%; one less armor 35.77%. (With the earlier HP = 10 + 3 × Stamina they were 47.26% to
- * 52.74%, 5.78 rounds, 3.94 to 8.39 rounds, 38.85% and 39.60%.)
+ * Exact values with the current rules (HP = 25 + 3 × Stamina), for reference: field win rate 48.84% (A3/D4/S5)
+ * to 51.08% (A4/D5/S3), 50.04% for A4/D4/S4; average 9.67 rounds; shortest pairing 6.88 rounds, longest 13.69;
+ * one less weapon 35.69%; one less armor 36.60%. (With HP = 30 + 3 × Stamina they were 47.98% to 51.91%,
+ * 10.99 rounds, 7.85 to 15.60 rounds, 34.82% and 35.77%; with HP = 10 + 3 × Stamina, 47.26% to 52.74%,
+ * 5.78 rounds, 3.94 to 8.39 rounds, 38.85% and 39.60%.)
  */
 import { DUEL_CONFIG } from "../src/duel/config";
 import { type CoreStats, type DuelStats, statArrays } from "../src/duel/rules";
@@ -37,21 +38,21 @@ export type DuelTargets = {
 /** Strict bands for the exact calculation. The spec's figures are in the comments. */
 export const EXACT_TARGETS: DuelTargets = {
   fieldWinRate: { min: 47, max: 53 }, // spec: 47.3–52.7
-  averageRounds: { min: 10.7, max: 11.3 }, // about 11.0
-  shortestPairingRounds: { min: 7.6, max: 8.1 }, // about 7.85
-  longestPairingRounds: { min: 15.3, max: 15.9 }, // about 15.6
-  oneLessWeapon: { min: 34.3, max: 35.3 }, // about 34.8
-  oneLessArmor: { min: 35.3, max: 36.3 }, // about 35.8
+  averageRounds: { min: 9.4, max: 10 }, // about 9.67
+  shortestPairingRounds: { min: 6.6, max: 7.1 }, // about 6.88
+  longestPairingRounds: { min: 13.4, max: 14 }, // about 13.69
+  oneLessWeapon: { min: 35.2, max: 36.2 }, // about 35.7
+  oneLessArmor: { min: 36.1, max: 37.1 }, // about 36.6
 };
 
 /** Wider bands for the simulation, leaving room for sampling noise. */
 export const SIMULATION_TARGETS: DuelTargets = {
   fieldWinRate: { min: 46.5, max: 53.5 },
-  averageRounds: { min: 10.6, max: 11.4 },
-  shortestPairingRounds: { min: 7.5, max: 8.2 },
-  longestPairingRounds: { min: 15, max: 16 },
-  oneLessWeapon: { min: 34, max: 35.6 },
-  oneLessArmor: { min: 35, max: 36.6 },
+  averageRounds: { min: 9.3, max: 10.1 },
+  shortestPairingRounds: { min: 6.5, max: 7.2 },
+  longestPairingRounds: { min: 13.3, max: 14.1 },
+  oneLessWeapon: { min: 34.9, max: 36.5 },
+  oneLessArmor: { min: 35.8, max: 37.4 },
 };
 
 /**
@@ -63,29 +64,29 @@ export const GEAR_TABLE_TARGETS = {
    * Under-geared fighter's win rate (%) by total gear gap: any two gear sets whose weapon + armor totals
    * differ by the gap, averaged over all builds.
    */
-  winRateByGearGap: { 1: 35.5, 2: 23.0, 3: 13.6, 4: 7.4, 5: 3.6, 6: 1.7, 7: 0.7, 8: 0.3, 10: 0.0 } as Record<
+  winRateByGearGap: { 1: 36.2, 2: 24.2, 3: 15.0, 4: 8.5, 5: 4.5, 6: 2.2, 7: 1.0, 8: 0.4, 10: 0.1 } as Record<
     number,
     number
   >,
   /** The same with only the weapon different, or only the armor, at a gap of 3. */
-  weaponOnlyGap3: 10.8,
-  armorOnlyGap3: 20.0,
+  weaponOnlyGap3: 12.2,
+  armorOnlyGap3: 21.4,
   winRateTolerance: 0.5,
   /** Mean fight length with equal gear, by weapon − armor, averaged over all gear with that difference. */
   roundsByWeaponMinusArmor: {
-    [-5]: 58.2,
-    [-4]: 43.1,
-    [-3]: 32.7,
-    [-2]: 27.2,
-    [-1]: 22.1,
-    0: 18.0,
-    1: 14.6,
-    2: 12.1,
-    3: 10.3,
-    4: 9.0,
-    5: 8.0,
-    6: 7.0,
-    7: 6.2,
+    [-5]: 51.0,
+    [-4]: 37.8,
+    [-3]: 28.7,
+    [-2]: 23.8,
+    [-1]: 19.4,
+    0: 15.8,
+    1: 12.9,
+    2: 10.6,
+    3: 9.1,
+    4: 7.9,
+    5: 7.1,
+    6: 6.2,
+    7: 5.4,
   } as Record<number, number>,
   roundsTolerance: 0.3,
 };
