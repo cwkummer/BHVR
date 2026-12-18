@@ -69,7 +69,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 17  | Integration test files                           | 1,883 | Done   | (this commit) |
 | 18  | Documentation                                    | 3,409 | Done   | (this commit) |
 
-All 18 chunks are done: the review of the whole repository is complete. Chunks 1 to 14 were reviewed again after the haste, flee, rocket and loot changes (see [decisions.md](decisions.md)); the other chunks changed by those commits (15 to 18) have not been.
+All 18 chunks are done: the review of the whole repository is complete. Chunks 1 to 17 were reviewed again after the haste, flee, rocket and loot changes (see [decisions.md](decisions.md)); the documentation (chunk 18) has not been.
 
 ## The order
 

@@ -17,7 +17,7 @@ export const NO_SHOW_MS = 3_600_000;
  * is free to change its own default; the tests keep this small map. Name a building by where it is, `at(col, row)`, never
  * by number, so a test says what its geometry is and a different test map moves the buildings with it.
  */
-export const TEST_PLAYERS = 3;
+export const TEST_PLAYERS = Number(env.MATCH_MAX_PLAYERS);
 export const TEST_BUILDINGS_PER_PLAYER = Number(env.MATCH_BUILDINGS_PER_PLAYER);
 /** The map of a room with `players` players (the test map for the usual three). */
 export const mapFor = (players: number) => buildingMapFor(players, TEST_BUILDINGS_PER_PLAYER);

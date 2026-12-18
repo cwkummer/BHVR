@@ -4,9 +4,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import { buildingMapFor, distanceBetween, neighbours, travelDurationMs } from "shared/building-map";
+import { DUEL_CONFIG } from "shared/duel-config";
 import { expectConsistentRounds, fleeUntilGone, untilRound, useBattleServer } from "./support/battle-suite";
 import { sleep, waitUntil } from "./support/client";
 import { STEP_MS } from "./support/server";
+
+/** The first round where Flee is open. */
+const FLEE_ROUND = DUEL_CONFIG.FLEE_FROM_ROUND;
 
 const battle = useBattleServer();
 const { joinTogether, meet } = battle;
@@ -18,23 +22,24 @@ describe("fleeing", () => {
     await b.travelTo(home);
     const started = await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    // Flee opens in round 3; the first try works half the time and a second always does.
-    await untilRound(a, 3);
+    // The first try works `FLEE_FIRST_CHANCE_PCT` of the time and a second always does.
+    await untilRound(a, FLEE_ROUND);
     await fleeUntilGone(a);
     const end = await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     await b.waitFor("BATTLE_ENDED", undefined, 10_000);
 
     const rounds = a.all("ROUND_RESOLVED").map((m) => m.round);
     const round = rounds.at(-1)!;
-    expect(rounds.length === 3 || rounds.length === 4).toBe(true);
-    for (const earlier of rounds.slice(0, 2)) expect(earlier.actions.alice6).toBe("ATTACK");
+    // Rounds before FLEE_ROUND are Attack; the flee takes the first try or, after a failure, a second.
+    expect([FLEE_ROUND, FLEE_ROUND + 1]).toContain(rounds.length);
+    for (const earlier of rounds.slice(0, FLEE_ROUND - 1)) expect(earlier.actions.alice6).toBe("ATTACK");
     expect(round.actions).toEqual({ alice6: "FLEE", bob6: "ATTACK" });
     expect(round.attacks.map((x) => x.attackerId)).toEqual(["bob6"]); // Alice did not attack, Bob did
     expect(round.attacks[0].defenderId).toBe("alice6");
     expect(round.fledIds).toEqual(["alice6"]);
     expectConsistentRounds(started.battle, rounds);
     expect(end).toMatchObject({ outcome: "fled", loserId: null, fledIds: ["alice6"] });
-    if (rounds.length === 4) expect(rounds[2].failedFleeIds).toEqual(["alice6"]); // the 50% try failed, the next one worked
+    if (rounds.length === FLEE_ROUND + 1) expect(rounds[FLEE_ROUND - 1].failedFleeIds).toEqual(["alice6"]); // the first try failed, the next one worked
 
     // Alice starts a trip to a building next to the one she fled from; everyone sees it.
     const trip = await c.waitForTrip((t) => t.playerId === "alice6");
@@ -47,8 +52,8 @@ describe("fleeing", () => {
     await waitUntil(() => a.building === trip.to, 5_000, "Alice to arrive next door");
     expect(a.self?.hpHalf).toBe(round.attacks[0].defenderHpHalf);
     expect(b.building).toBe(home);
-    // Bob keeps what Alice's attacks in the rounds before the flee left him (Flee opens in round 3, so she attacked in
-    // rounds 1 and 2): the hit points after the last attack on him, or his starting ones if none landed.
+    // Bob keeps what Alice's attacks in the rounds before the flee left him (Flee opens in round `FLEE_ROUND`, so she attacked in
+    // every round before it): the hit points after the last attack on him, or his starting ones if none landed.
     const hitsOnBob = rounds.flatMap((r) => r.attacks).filter((x) => x.defenderId === "bob6");
     expect(b.self?.hpHalf).toBe(hitsOnBob.at(-1)?.defenderHpHalf ?? started.battle.fighters[1].startHpHalf);
 
@@ -64,7 +69,7 @@ describe("fleeing", () => {
     const { a, b } = await meet("alice7", "bob7");
     await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    await untilRound(a, 3);
+    await untilRound(a, FLEE_ROUND);
     // Flee works the first time only half the time, so one fighter may leave a round before the other: the duel ends
     // when the first one is gone. (Both leaving in the same round is covered with fixed dice in the Durable Object tests.)
     await Promise.all([fleeUntilGone(a), fleeUntilGone(b)]);
@@ -81,7 +86,7 @@ describe("fleeing", () => {
     const { a, b } = await meet("fleea", "fleeb");
     const home = a.building!;
     await a.waitFor("BATTLE_STARTED");
-    await untilRound(a, 3);
+    await untilRound(a, FLEE_ROUND);
     await fleeUntilGone(a);
     await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     const trip = await a.waitForTrip((t) => t.playerId === "fleea");

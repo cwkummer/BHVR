@@ -4,7 +4,8 @@
  * Only accounts with a real email are real players; the other test users have `@example.test` addresses, like the bots.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { GRACE, ROUND } from "./support/battle-suite";
+import { DUEL_CONFIG } from "shared/duel-config";
+import { GRACE, ROUND, untilRound } from "./support/battle-suite";
 import { GameClient, sleep } from "./support/client";
 import { startServer, type TestServer } from "./support/server";
 
@@ -60,7 +61,9 @@ describe("pausing a duel", () => {
 
   test("a pause holds the round for both fighters, and a resume gives back the time it had left", async () => {
     const { a, b, battleId } = await duel("pauseb", "pausec");
-    const first = await a.waitFor("BATTLE_STARTED");
+    // Pause in the first round where Flee is open, so a refused Flee shows: a refused Attack would look the same as the default.
+    const first = await untilRound(a, DUEL_CONFIG.FLEE_FROM_ROUND);
+    const resolvedBefore = a.all("ROUND_RESOLVED").length;
     await sleep(200);
     a.send({ type: "DUEL_PAUSE", battleId, paused: true });
     const pausedA = await a.waitFor("DUEL_PAUSE_CHANGED", (m) => m.pausedAt !== null);
@@ -69,18 +72,18 @@ describe("pausing a duel", () => {
 
     // Well past the round's deadline and its grace: nothing is resolved, and a choice is refused.
     await sleep(ROUND + GRACE + 400);
-    expect(a.all("ROUND_RESOLVED")).toHaveLength(0);
-    b.send({ type: "DUEL_ACTION", battleId, round: 1, action: "ATTACK" }); // refused while paused (Flee is closed in round 1 anyway)
+    expect(a.all("ROUND_RESOLVED")).toHaveLength(resolvedBefore);
+    b.send({ type: "DUEL_ACTION", battleId, round: first.round, action: "FLEE" });
     await sleep(300);
 
     b.send({ type: "DUEL_PAUSE", battleId, paused: false }); // either real fighter may resume
     const resumed = await a.waitFor("DUEL_PAUSE_CHANGED", (m) => m.pausedAt === null);
-    expect(resumed.roundEndsAt - first.battle.roundEndsAt).toBeGreaterThanOrEqual(ROUND + GRACE + 400);
+    expect(resumed.roundEndsAt - first.roundEndsAt).toBeGreaterThanOrEqual(ROUND + GRACE + 400);
     expect(resumed.roundEndsAt - resumed.serverNow).toBeGreaterThan(0);
     expect(resumed.roundEndsAt - resumed.serverNow).toBeLessThanOrEqual(ROUND - 100);
 
-    const round = await a.waitFor("ROUND_RESOLVED", undefined, 5_000);
-    expect(round.round.round).toBe(1);
+    const round = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === first.round, 5_000);
+    expect(round.round.fledIds).toEqual([]); // the refused Flee was not recorded
     expect(round.round.actions.pausec).toBe("ATTACK");
   });
 

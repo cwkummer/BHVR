@@ -4,8 +4,12 @@
  * Part of the duel suites; see `support/battle-suite.ts` for the shared setup. A round is `ROUND` ms here.
  */
 import { describe, expect, test } from "bun:test";
+import { DUEL_CONFIG } from "shared/duel-config";
 import { expectConsistentRounds, GRACE, ROUND, untilRound, useBattleServer } from "./support/battle-suite";
 import { sleep } from "./support/client";
+
+/** The first round where Flee is open. */
+const FLEE_ROUND = DUEL_CONFIG.FLEE_FROM_ROUND;
 
 const battle = useBattleServer();
 const { joinTogether, meet } = battle;
@@ -107,12 +111,12 @@ describe("rounds", () => {
     const { a, b } = await meet("alice4", "bob4");
     await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    await untilRound(a, 3); // Flee opens in round 3
+    await untilRound(a, FLEE_ROUND); // Flee opens in round FLEE_ROUND
     a.chooseAction("FLEE");
     a.chooseAction("ATTACK"); // changed their mind
-    const round3 = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === 3);
-    expect(round3.round.actions.alice4).toBe("ATTACK");
-    expect(round3.round.fledIds).toEqual([]);
+    const fleeRound = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === FLEE_ROUND);
+    expect(fleeRound.round.actions.alice4).toBe("ATTACK");
+    expect(fleeRound.round.fledIds).toEqual([]);
   }, 60_000);
 
   test("a late or wrong-round choice is ignored", async () => {
@@ -120,13 +124,13 @@ describe("rounds", () => {
     const started = await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
     // For a round that is not the current one, and for a battle that does not exist.
-    await untilRound(a, 3); // Flee opens in round 3
-    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: 4, action: "FLEE" });
-    a.send({ type: "DUEL_ACTION", battleId: "nope", round: 3, action: "FLEE" });
-    const round3 = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === 3);
-    expect(round3.round.actions.alice5).toBe("ATTACK");
+    await untilRound(a, FLEE_ROUND); // Flee opens in round FLEE_ROUND
+    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: FLEE_ROUND + 1, action: "FLEE" });
+    a.send({ type: "DUEL_ACTION", battleId: "nope", round: FLEE_ROUND, action: "FLEE" });
+    const fleeRound = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === FLEE_ROUND);
+    expect(fleeRound.round.actions.alice5).toBe("ATTACK");
     // After the round resolved, a choice for it is too late.
-    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: 3, action: "FLEE" });
+    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: FLEE_ROUND, action: "FLEE" });
     await a.waitFor("BATTLE_ENDED", undefined, 30_000);
     expect(a.all("ROUND_RESOLVED").every((m) => m.round.fledIds.length === 0)).toBe(true);
   }, 60_000);
@@ -137,15 +141,15 @@ describe("the grace period", () => {
     const { a, b } = await meet("gracea", "graceb");
     const started = await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    // Round 3 is the first where Flee is open; wait until it is on.
-    const r3 = await untilRound(a, 3);
+    // Wait for the first round where Flee is open.
+    const fleeOpen = await untilRound(a, FLEE_ROUND);
     // A third of the grace period after the round's end: late for the timer, but in time for the room.
-    await sleep(Math.max(0, r3.roundEndsAt - Date.now()) + GRACE / 3);
-    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: 3, action: "FLEE" });
-    const first = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === 3);
+    await sleep(Math.max(0, fleeOpen.roundEndsAt - Date.now()) + GRACE / 3);
+    a.send({ type: "DUEL_ACTION", battleId: started.battle.id, round: FLEE_ROUND, action: "FLEE" });
+    const first = await a.waitFor("ROUND_RESOLVED", (m) => m.round.round === FLEE_ROUND);
     expect(first.round.actions.gracea).toBe("FLEE");
     // The next round starts when this one was resolved (after the grace period), not when the timer ran out.
-    const resolvedAfterEnd = first.serverNow - r3.roundEndsAt;
+    const resolvedAfterEnd = first.serverNow - fleeOpen.roundEndsAt;
     expect(resolvedAfterEnd).toBeGreaterThanOrEqual(GRACE - 10);
   }, 60_000);
 });

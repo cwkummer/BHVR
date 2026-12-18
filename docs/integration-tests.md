@@ -186,7 +186,7 @@ describe("a two player match", () => {
 | `GameClient.join(server, userId)`                                              | One player: polls `/api/join` like the real client until assigned, then connects.                                                                           |
 | `connect(roomId, ticket, ...)`, `reconnect()`                                  | Open or reopen the socket.                                                                                                                                  |
 | `travelTo(building)`                                                           | Sends a travel request and waits until the player has arrived.                                                                                              |
-| `chooseAction(action)`                                                         | Chooses Attack, Defend or Flee in a duel.                                                                                                                   |
+| `chooseAction(action)`                                                         | Chooses Attack or Flee in a duel (Flee opens in round 3).                                                                                                   |
 | `send(msg)`, `sendRaw(data)`                                                   | Send a protocol message, or raw junk to test bad input.                                                                                                     |
 | `waitFor(type, pred?, timeoutMs?)`                                             | Waits for a server message of a type.                                                                                                                       |
 | `all(type)`, `mark()`                                                          | Messages received so far, and a position to look at only what comes later.                                                                                  |
@@ -225,26 +225,26 @@ Other helpers in the same file: `post(server, path, userId, body?)` for HTTP cal
 
 Times are from a full run on a four-core machine (they vary by a few seconds).
 
-| File                 | Time      | Covers                                                                                                              |
-| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `match-timeout`      | 67 s      | A match nobody finishes ends at its time limit, survivors share first place.                                        |
-| `bots-match`         | 66 s      | Two matches of four scripted bots played to the end.                                                                |
-| `forfeit`            | 47 s      | A player who never connects, goes silent or stays away is eliminated; one who returns in time is not.               |
-| `battle-rounds`      | 49 s      | Pairing in a building, chosen stats, live rounds, default Attack, late choices, the grace period.                   |
-| `battle-fleeing`     | 63 s      | Fleeing, a fleer fought again, dropping out of and resuming a duel.                                                 |
-| `lobby`              | 41 s      | Queueing, stats on join, leaving the queue, start countdown, fixed rosters, players who stop polling.               |
-| `travel`             | 38 s      | Starting buildings, trip timing, what bystanders can and cannot know, fighting a player who is offline.             |
-| `battle-pause`       | 18 s      | Pausing a duel (dev only): both fighters' round stops and resumes with its time left; a bot cannot pause or resume. |
-| `battle-rematch`     | 40 s      | The loser is out, the winner fights the next player waiting, a player with nobody to fight may leave.               |
-| `api-and-protocol`   | 20 s      | Bad input to the HTTP API and the WebSocket, what a connected player may send.                                      |
-| `match`              | 24 s      | Elimination, no spectating, the last player winning, results, the room wiping itself.                               |
-| `connection`         | 18 s      | Auth failures, the WebSocket upgrade, roster messages, second-tab takeover.                                         |
-| `trip-announcements` | 12 s      | Trips held back and announced in batches, a player connecting before the batch.                                     |
-| `build-version`      | 7 s       | The build id on every API answer and in the room's first message (a server started with `BUILD_ID`).                |
-| `rate-limit`         | 10 s      | 429 with `Retry-After`, per-client and per-user buckets.                                                            |
-| `usage-log`          | 3 s       | The CPU and memory log used by the load tests.                                                                      |
-| `bot-moves`          | under 1 s | Pure bot movement and hunting rules. It needs no server.                                                            |
-| `bot-trace`          | under 1 s | How the load test's bot trace is written. It needs no server.                                                       |
+| File                 | Time      | Covers                                                                                                                                                   |
+| -------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `match-timeout`      | 67 s      | A match nobody finishes ends at its time limit, survivors share first place.                                                                             |
+| `bots-match`         | 66 s      | Two matches of four scripted bots played to the end.                                                                                                     |
+| `forfeit`            | 47 s      | A player who never connects, goes silent or stays away is eliminated; one who returns in time is not.                                                    |
+| `battle-rounds`      | 42 s      | Pairing in a building, chosen stats, live rounds, default Attack, late choices, the grace period.                                                        |
+| `battle-fleeing`     | 68 s      | Fleeing (open from round 3, a first try can fail), a fleer fought again, dropping out of and resuming a duel.                                            |
+| `lobby`              | 41 s      | Queueing, stats on join, leaving the queue, start countdown, fixed rosters, players who stop polling.                                                    |
+| `travel`             | 38 s      | Starting buildings, trip timing, what bystanders can and cannot know, fighting a player who is offline.                                                  |
+| `battle-pause`       | 20 s      | Pausing a duel (dev only): both fighters' round stops and resumes with its time left, a Flee sent while paused is refused; a bot cannot pause or resume. |
+| `battle-rematch`     | 40 s      | The loser is out, the winner fights the next player waiting, a player with nobody to fight may leave.                                                    |
+| `api-and-protocol`   | 20 s      | Bad input to the HTTP API and the WebSocket, what a connected player may send, the admin's Fill with bots.                                               |
+| `match`              | 24 s      | Elimination, no spectating, the last player winning, results, the room wiping itself.                                                                    |
+| `connection`         | 18 s      | Auth failures, the WebSocket upgrade, roster messages, second-tab takeover.                                                                              |
+| `trip-announcements` | 12 s      | Trips held back and announced in batches, a player connecting before the batch.                                                                          |
+| `build-version`      | 7 s       | The build id on every API answer and in the room's first message (a server started with `BUILD_ID`).                                                     |
+| `rate-limit`         | 10 s      | 429 with `Retry-After`, per-client and per-user buckets.                                                                                                 |
+| `usage-log`          | 3 s       | The CPU and memory log used by the load tests.                                                                                                           |
+| `bot-moves`          | under 1 s | Pure bot movement and hunting rules. It needs no server.                                                                                                 |
+| `bot-trace`          | under 1 s | How the load test's bot trace is written. It needs no server.                                                                                            |
 
 Not covered: a real D1 outage on Cloudflare and real Google sign-in.
 

@@ -1,8 +1,8 @@
 /**
  * Lobby tests that run inside the Workers runtime (see `vitest.config.mts`). They call the Durable Object directly
  * and control the clock, so they can reach states a real request cannot, such as an alarm firing on a lobby that was
- * never used or a match start that fails halfway. The test config allows at most 3 players per match; the other
- * numbers are the defaults (2 to start, a 15 second countdown, 3 seconds before a silent player counts as gone).
+ * never used or a match start that fails halfway. The test config (`vitest.config.mts`) allows at most 3 players per match, 2 to start and
+ * a 15 second countdown; a silent player counts as gone after 3 seconds, as in the game.
  */
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
@@ -13,7 +13,7 @@ import type { Lobby } from "../src/lobby";
 import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { useFakeClock } from "./clock";
 
-const COUNTDOWN_MS = 15_000;
+const COUNTDOWN_MS = Number(env.MATCH_START_WAIT_SECONDS) * 1_000;
 const STATS = { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 };
 
 let lobbyNumber = 0;

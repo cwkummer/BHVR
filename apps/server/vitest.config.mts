@@ -16,7 +16,9 @@ export default defineConfig({
           // A small match, so a full queue is three players.
           MATCH_MAX_PLAYERS: "3",
           MATCH_MIN_PLAYERS: "2",
+          // A 15-second countdown (the game's is 10), so a test can tell it from a one-second step; `lobby.do.test.ts` reads it from here.
           MATCH_START_WAIT_SECONDS: "15",
+          // 4 × 3 players is a 4-column, 3-row map of 12 buildings; `do-tests/room-support.ts` builds the test map from these.
           MATCH_BUILDINGS_PER_PLAYER: "4",
           // Players who never connect (the room tests have no sockets) forfeit after an hour, not 30 seconds.
           MATCH_NO_SHOW_SECONDS: "3600",

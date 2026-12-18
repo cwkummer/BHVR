@@ -6,7 +6,7 @@
  *
  * A setting that is set but invalid (LOAD_PLAYERS=50, LOAD_PACE=prod) stops the run with a message; unset or empty means the default.
  *
- *   LOAD_PLAYERS   players per match, 2 to 20 (default 20: an 80-building map)
+ *   LOAD_PLAYERS   players per match, 2 to 20 (default 20: a 121-building map at the default 6 buildings per player)
  *   LOAD_MATCHES   matches played at the same time, 1 to 100 (default 1)
  *   LOAD_LEAD      batches allowed to be joining on top of LOAD_MATCHES running games (default 1), so that a game's
  *                  replacement has joined by the time it ends
@@ -34,7 +34,7 @@
  *                  report lists them, but the number of players per match, and who wins, are not checked
  *
  * The bots travel one step (80%) or two steps (20%) at a time, wait in each building for 1 to 2 s (one time in five) or 3 to 8 s,
- * fight (one choice in ten is Flee), and three of them drop their connection and come back (30 s into a match and 2 s later, at the fast pace; 5 minutes in and 20 s later, at the production pace). Four minutes into a match
+ * fight (from round 3 they flee when hurt: below a quarter of their hit points if hunting, below half if not, or after a failed flee; they use the consumables they carry, and a hunter fires a rocket it carries at a player within range: see `docs/bots.md`), and three of them drop their connection and come back (30 s into a match and 2 s later, at the fast pace; 5 minutes in and 20 s later, at the production pace). Four minutes into a match
  * each bot still playing has a one in two chance of turning aggressive, and eight minutes in (or once three or fewer players are left) all of them are: they head for the nearest player they have heard of, where that player is or, for one on a trip,
  * where it is heading, to start a duel; a hunter in a building that somebody is heading for waits there until a duel starts, for 11 s (1.1 s at the fast pace) at most from when it heard of them (they only
  * know of trips, as the room announces nothing else). At the fast pace every one of these times is a tenth as long. The test checks that every match ends with everyone

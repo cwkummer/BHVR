@@ -4,7 +4,7 @@
  */
 
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { distanceBetween, travelDurationMs } from "shared/building-map";
+import { distanceBetween, neighbours, travelDurationMs } from "shared/building-map";
 import { describe, expect, test } from "vitest";
 import { storageDeleteAlarm } from "../src/cf-async";
 import { seededRandom } from "../src/duel/random";
@@ -183,10 +183,16 @@ describe("trips", () => {
     expect((await inspect(stub)).alarm).toBe(Date.now() + 7_071);
     clock.advance(7_070);
     await runDurableObjectAlarm(stub);
-    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 0, travelTo: 5 });
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({
+      building: at(0, 0),
+      travelTo: at(1, 1),
+    });
     clock.advance(1);
     await runDurableObjectAlarm(stub);
-    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 5, travelTo: null });
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({
+      building: at(1, 1),
+      travelTo: null,
+    });
   });
 
   test("a trip to the far corner takes the longest time", async () => {
@@ -218,7 +224,10 @@ describe("trips", () => {
     await putIn(stub, "b", at(1, 1));
     await runInDurableObject(stub, (room) => startDuels(room));
     await travel(stub, "a", at(2, 1));
-    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({ building: 5, travelTo: null });
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({
+      building: at(1, 1),
+      travelTo: null,
+    });
   });
 
   test("nobody can set off once the match is over", async () => {
@@ -298,6 +307,11 @@ describe("starting duels", () => {
     const after = await whereabouts(stub);
     expect(after.battles).toBe(0);
     expect(after.players.filter((p) => p.id === "a" || p.id === "b").every((p) => p.battleId === null)).toBe(true);
+    // Both set off at once, to different buildings next to the duel's.
+    const [fleerA, fleerB] = ["a", "b"].map((id) => after.players.find((p) => p.id === id)!);
+    expect(neighbours(TEST_MAP, at(1, 1))).toContain(fleerA.travelTo);
+    expect(neighbours(TEST_MAP, at(1, 1))).toContain(fleerB.travelTo);
+    expect(fleerA.travelTo).not.toBe(fleerB.travelTo);
   });
 
   test("a third player arriving at a building with a duel waits inside", async () => {
@@ -314,7 +328,11 @@ describe("starting duels", () => {
     await runDurableObjectAlarm(stub);
     const after = await whereabouts(stub);
     expect(after.battles).toBe(1);
-    expect(after.players.find((p) => p.id === "c")).toMatchObject({ building: 5, travelTo: null, battleId: null });
+    expect(after.players.find((p) => p.id === "c")).toMatchObject({
+      building: at(1, 1),
+      travelTo: null,
+      battleId: null,
+    });
   });
 
   describe("avoiding a duel that is running", () => {

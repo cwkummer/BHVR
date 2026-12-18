@@ -21,8 +21,8 @@ export async function untilRound(c: GameClient, round: number, timeoutMs = 20_00
 }
 
 /**
- * Has the player choose Flee in every round from `FLEE_FROM_ROUND` until their duel is over. The first attempt works half
- * the time and one after a failure always does, so this takes one or two rounds, and always ends with them gone.
+ * Has the player choose Flee in every round from `FLEE_FROM_ROUND` until their duel is over. The first attempt works
+ * `FLEE_FIRST_CHANCE_PCT` of the time and one after a failure always does, so this takes one or two rounds, and always ends with them gone.
  */
 export async function fleeUntilGone(c: GameClient, timeoutMs = 30_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
