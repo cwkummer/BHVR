@@ -11,7 +11,7 @@ export const DUEL_CONFIG = {
   /** Every attack and defense roll is DICE_COUNT dice of DICE_SIDES sides, summed (6d6). */
   DICE_COUNT: 6,
   DICE_SIDES: 6,
-  /** A bot the room plays for an admin (the "Fill with bots" queue) rolls this many dice when it attacks. Defense stays DICE_COUNT. */
+  /** A bot the room plays for an admin (the "Fill with bots" queue) rolls this many dice when it attacks a non-bot (against another room bot it rolls DICE_COUNT). Defense stays DICE_COUNT. */
   ROOM_BOT_ATTACK_DICE: 5,
   /**
    * At creation the player picks one of these arrays and assigns its values to Attack, Defense and Stamina,

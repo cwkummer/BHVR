@@ -114,7 +114,7 @@ export function createDuelFighters(
   second: Duelist,
   config: DuelConfig = DUEL_CONFIG,
 ): [StoredFighter, StoredFighter] {
-  const wire = (d: Duelist): StoredFighter => {
+  const wire = (d: Duelist, opponent: Duelist): StoredFighter => {
     const f = createFighter(d.id, d.stats, config);
     return {
       id: d.id,
@@ -127,10 +127,10 @@ export function createDuelFighters(
       maxHpHalf: f.maxHpHalf,
       startHpHalf: d.hpHalf,
       drHalf: f.drHalf,
-      ...(d.isBot ? { attackDice: config.ROOM_BOT_ATTACK_DICE } : {}),
+      ...(d.isBot && !opponent.isBot ? { attackDice: config.ROOM_BOT_ATTACK_DICE } : {}),
     };
   };
-  return [wire(first), wire(second)];
+  return [wire(first, second), wire(second, first)];
 }
 
 export type ResolvedRound = {

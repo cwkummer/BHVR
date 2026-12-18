@@ -45,12 +45,14 @@ describe("duels for the room", () => {
     expect(fighters[1]).toMatchObject({ maxHpHalf: 90, drHalf: 3, weaponBonus: 7, armorBonus: 5 });
   });
 
-  test("only a room bot gets fewer attack dice, and the players are never told", () => {
+  test("only a room bot fighting a non-bot gets fewer attack dice, and the players are never told", () => {
     expect(fighters[0].attackDice).toBeUndefined();
     const withBot = createDuelFighters({ ...first, isBot: true }, second);
     expect(withBot[0].attackDice).toBe(5);
     expect(withBot[1].attackDice).toBeUndefined();
     expect(Object.keys(publicFighter(withBot[0]))).not.toContain("attackDice");
+    const botVsBot = createDuelFighters({ ...first, isBot: true }, { ...second, isBot: true });
+    expect(botVsBot.map((f) => f.attackDice)).toEqual([undefined, undefined]);
   });
 
   test("a fighter brings the hit points they have left, not their maximum", () => {
