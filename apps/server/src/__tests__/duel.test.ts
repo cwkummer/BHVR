@@ -528,6 +528,36 @@ describe("duel playback helpers", () => {
     expect(hpNow(fighters, rounds, [])).toEqual(hpAfterRounds(fighters, rounds));
   });
 
+  test("a hasted round's two attacks in a row both count, each from the hit points the one before left", () => {
+    const hasted: DuelRound = {
+      round: 2,
+      firstAttackerId: "b",
+      actions: { a: "ATTACK", b: "ATTACK" },
+      uses: [{ playerId: "b", kind: "haste", healedHalf: 0, hpHalf: 20 }],
+      fledIds: [],
+      attacks: [
+        { attackerId: "b", defenderId: "a", damageHalf: 5, defenderHpHalf: 7 },
+        { attackerId: "b", defenderId: "a", damageHalf: 4, defenderHpHalf: 3 },
+        { attackerId: "a", defenderId: "b", damageHalf: 2, defenderHpHalf: 18 },
+      ],
+    };
+    expect(hpAfterRounds(fighters, [...rounds, hasted])).toEqual({ a: 3, b: 18 });
+  });
+
+  test("a rocket that hit a duelist is a use with a negative heal: it sets their hit points like a heal, and later attacks follow", () => {
+    const struck: DuelRound = {
+      round: 2,
+      firstAttackerId: "a",
+      actions: { a: "ATTACK", b: "ATTACK" },
+      uses: [{ playerId: "a", kind: "rocket", healedHalf: -6, hpHalf: 6 }],
+      fledIds: [],
+      attacks: [{ attackerId: "b", defenderId: "a", damageHalf: 2, defenderHpHalf: 4 }],
+    };
+    expect(hpAfterRounds(fighters, [...rounds, struck])).toEqual({ a: 4, b: 20 });
+    // Still being played: the rocket landed, nothing has been resolved yet.
+    expect(hpNow(fighters, rounds, [{ playerId: "a", hpHalf: 6 }])).toEqual({ a: 6, b: 20 });
+  });
+
   test("roundTimeLeft runs from 1 down to 0 and is clamped", () => {
     expect(roundTimeLeft(1000, 4000, 1000)).toBe(1);
     expect(roundTimeLeft(1000, 4000, 2500)).toBeCloseTo(0.5);

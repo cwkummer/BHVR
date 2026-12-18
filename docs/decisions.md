@@ -995,3 +995,18 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** the game's buildings per player is expected to change. Building numbers like 5 or 11 silently assumed four columns, and the number 4 was written in six places. Now the binding is the one place, and a test says what its geometry is.
 - **Rejected:** following the game default in the DO tests (a bigger map slows the tests and moves the geometry under them); a separate fixture file of building ids.
 - **Where:** `apps/server/do-tests/room-support.ts`, `game-room-trips`, `game-room-rockets`, `game-room-items` and `game-room` tests, `README.md` (Testing).
+
+### Code review chunk 1, second pass: shared types and rules
+
+- **Date:** 2026-12-18.
+- **Why:** the first pass was before haste, the flee gate, rockets, duel buildings and the new loot and heal tables, all of which changed `shared/`.
+- **Read:** every file in chunk 1 again, the protocol against what `game-room.ts` actually sends, and the playback and item-config parts of `duel.test.ts` and `items.test.ts`. 580 unit tests, the Durable Object tests and the typecheck pass.
+- **Found:** no bug. The map, match-id, name and playback maths agree with the server.
+- **Fixed (no behaviour change):**
+  - Protocol comments still described the game without rockets, haste and the flee gate: what is public (trips, rockets in flight, duel buildings), how a duel can end (a rocket), how many attacks a round holds (none to four), which choices are refused or locked, that a rocket kill sends `PLAYER_KILLED`, `ELIMINATED` and `BATTLE_ENDED`, and what `loserId` holds for a rocket kill. The `item-config.ts` header said items cost no Attack or Flee choice; haste and chicken lock one, and the rocket is not used in a duel.
+  - `ITEM_LABELS` repeated the heal dice and the rocket range and damage as typed text. They are now built from `HEAL_DICE`, `HEAL_DIE_SIDES` and `ROCKET`, so a changed constant cannot leave a wrong label. The strings are the same today, and a test pins them.
+  - `hpAfterRounds` said "full health before any attack"; it starts from the hit points each fighter brought into the duel.
+  - `HEAL_SIZE_WEIGHTS` is typed as the three heal kinds.
+  - Two playback tests: a hasted round's two attacks in a row, and a rocket hit on a duelist (a use with a negative heal).
+- **Left alone:** `buildingMapFor` does not validate `perPlayer` (the match config clamps it to 1 to 8 first); building labels wrap after 26 rows (the largest map has 13); `randomHex` needs an even length (its one caller passes 12).
+- **Where:** `shared/protocol.ts`, `shared/item-config.ts`, `shared/duel-playback.ts`, `apps/server/src/__tests__/duel.test.ts`, `items.test.ts`, `docs/code-review.md`.

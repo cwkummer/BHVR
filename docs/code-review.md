@@ -50,7 +50,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 
 | #   | Chunk                                            | Lines | Status | Commit        |
 | --- | ------------------------------------------------ | ----- | ------ | ------------- |
-| 1   | Shared types and rules                           | 1,071 | Done   | 9f6e584       |
+| 1   | Shared types and rules                           | 1,071 | Done   | (this commit) |
 | 2   | Duel rules                                       | 1,117 | Done   | (this commit) |
 | 3   | Duel balance tools                               | 512   | Done   | (this commit) |
 | 4   | Items                                            | 1,062 | Done   | (this commit) |
@@ -69,7 +69,7 @@ The line counts include the tests that belong to the chunk. Chunk 6 is mostly ge
 | 17  | Integration test files                           | 1,883 | Done   | (this commit) |
 | 18  | Documentation                                    | 3,409 | Done   | (this commit) |
 
-All 18 chunks are done: the review of the whole repository is complete.
+All 18 chunks are done: the review of the whole repository is complete. Chunk 1 was reviewed again after the haste, flee, rocket and loot changes (see [decisions.md](decisions.md)); the other chunks changed by those commits have not been.
 
 ## The order
 

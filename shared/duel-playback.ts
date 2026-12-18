@@ -5,8 +5,10 @@
 import type { BattleState, DuelFighter, DuelRound, ServerMessage } from "./protocol";
 
 /**
- * Hit points left per fighter id (half-points) after the given resolved rounds; full health before any attack. In a
- * round the consumables used came first (a heal is applied when it is used, before the round is resolved), then the attacks.
+ * Hit points left per fighter id (half-points) after the given resolved rounds; before any round, the hit points each
+ * fighter brought into the duel (`startHpHalf`, which carry over from earlier duels). In a round the consumables used
+ * came first (a heal or a rocket hit is applied when it happens, before the round is resolved), then the attacks, so
+ * the last value written for a fighter wins.
  */
 export function hpAfterRounds(fighters: readonly DuelFighter[], rounds: readonly DuelRound[]): Record<string, number> {
   const hp: Record<string, number> = {};

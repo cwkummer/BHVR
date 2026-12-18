@@ -1,13 +1,14 @@
 /**
  * Shared WebSocket client-to-server and server-to-client message protocol for BHVR Edge RPG.
- * Players are inside buildings and nobody can see where: the only public information is a trip in progress (who is
- * travelling, from where to where, and when they leave and arrive). A player is told only about their own building,
- * their own hit points and their own duel; combat numbers go only to the two players in a duel.
+ * Players are inside buildings and nobody can see where. The public information is: a trip in progress (who is
+ * travelling, from where to where, and when they leave and arrive), a rocket in flight (who fired it, and from where to
+ * where), and which buildings have a duel running. A player is told only about their own building, their own hit
+ * points and their own duel; combat numbers go only to the two players in a duel.
  *
  * A duel is played in rounds of `roundMs` (2.75 seconds by default). During a round each fighter picks `ATTACK` or `FLEE`
- * (`DUEL_ACTION`); a fighter who has not picked when the round ends attacks. The server accepts choices for a
- * further 0.25 seconds by default (the grace period for choices that arrive just late), then resolves the round and sends
- * `ROUND_RESOLVED`; the duel ends when someone is defeated or flees.
+ * (`DUEL_ACTION`; Flee opens in round 3); a fighter who has not picked when the round ends attacks. The server accepts
+ * choices for a further 0.25 seconds by default (the grace period for choices that arrive just late), then resolves the
+ * round and sends `ROUND_RESOLVED`; the duel ends when someone is defeated or flees, or when a rocket kills a fighter.
  *
  * Gear is private: nothing here tells one player another's weapon or armor bonus, and the dice and totals of an attack
  * stay on the server (a total would give the bonus away), so a player sees only the damage of each attack. Items a
@@ -70,9 +71,9 @@ export const isDuelAction = (value: unknown): value is DuelAction =>
   (DUEL_ACTIONS as readonly unknown[]).includes(value);
 
 /**
- * One resolved round: who attacked first, what each fighter chose, the attacks that happened (none, one or two:
- * a fleeing fighter does not attack, and a fighter defeated by the first attack does not strike back) and who
- * fled (a fighter who flees and is not defeated this round leaves the duel).
+ * One resolved round: who attacked first, what each fighter chose, the attacks that happened (none to four: a
+ * fleeing fighter does not attack, a fighter defeated by an attack does not strike back, and a fighter who used haste
+ * attacks twice in a row) and who fled (a fighter who flees and is not defeated this round leaves the duel).
  */
 export type DuelRound = {
   round: number;
@@ -191,9 +192,11 @@ export const CLOSE_MATCH_OVER = 4003;
 export type ClientMessage =
   // Start a trip to another building. Allowed only from a building, not during a duel or another trip.
   | { type: "TRAVEL"; to: number }
-  // The player's choice for the current round of their duel; the last choice before the round ends counts.
+  // The player's choice for the current round of their duel; the last choice before the round ends counts. Flee is
+  // refused before round 3, and a choice cannot be changed after haste (Attack) or chicken (Flee) was used this round.
   | { type: "DUEL_ACTION"; battleId: string; round: number; action: DuelAction }
-  // Use one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. One per round.
+  // Use one consumable in the current round of the player's duel. One per round. A heal does not touch the Attack or
+  // Flee choice; haste locks Attack and chicken locks Flee. A rocket cannot be used here (see `FIRE_ROCKET`).
   | { type: "USE_ITEM"; battleId: string; round: number; kind: ConsumableKind }
   // Dev only, and only from a real player (never a bot): pause the player's duel, or resume it. See `DUEL_PAUSE_ENABLED`.
   | { type: "DUEL_PAUSE"; battleId: string; paused: boolean }
@@ -223,8 +226,8 @@ export type ServerMessage =
       rockets?: Rocket[];
     }
   | { type: "MATCH_UPDATE"; playersAlive: number }
-  // This player lost a duel and is out; the room then closes their socket (`CLOSE_ELIMINATED`). There is no
-  // spectating.
+  // This player lost a duel (or was killed by a rocket) and is out; the room then closes their socket
+  // (`CLOSE_ELIMINATED`). There is no spectating.
   | { type: "ELIMINATED"; place: number; playersTotal: number }
   // The match is over; sent to everyone still connected, then the room closes their sockets (`CLOSE_MATCH_OVER`).
   | { type: "GAME_OVER"; results: MatchResults }
@@ -244,10 +247,12 @@ export type ServerMessage =
   | { type: "TRAVEL_DELAYED"; ms: number }
   // The receiving player's own state changed (arrived in a building, hit points after a duel).
   | { type: "SELF_UPDATE"; self: SelfState }
-  // A duel ended in a death. Sent to everyone, by name only: nothing about where it happened.
+  // A duel or a rocket ended in a death (`winnerName` is the winner of the duel, or the shooter of the rocket). Sent to
+  // everyone, by name only: nothing about where it happened.
   | { type: "PLAYER_KILLED"; winnerName: string; loserName: string }
   | { type: "BATTLE_STARTED"; serverNow: number; battle: BattleState }
-  // A fighter used a consumable; sent at once to both fighters (a heal has already changed the hit points).
+  // A fighter used a consumable, or a rocket hit one (kind `rocket`, a negative `healedHalf`); sent at once to both
+  // fighters (the hit points have already changed).
   | { type: "ITEM_USED"; battleId: string; round: number; use: DuelItemUse }
   // A duel was paused (`pausedAt` is when) or resumed (`pausedAt` is null, and the round's times have moved later by the time
   // spent paused). Sent to both fighters. Dev only.
@@ -275,7 +280,10 @@ export type ServerMessage =
   | {
       type: "BATTLE_ENDED";
       outcome: BattleOutcome;
-      /** The fighter who was defeated, or null if the duel ended because someone fled. */
+      /**
+       * The fighter who was defeated or killed by a rocket, or null if the duel ended because someone fled. When a
+       * rocket killed both fighters it is the first of them.
+       */
       loserId: string | null;
       /** Fighters who fled (and were not defeated this round). */
       fledIds: string[];

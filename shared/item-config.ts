@@ -6,7 +6,8 @@
  * Items last for one match. Weapons and armor are never carried as inventory: picking one up adds its bonus to the
  * player's weapon or armor bonus (up to `DUEL_CONFIG.WEAPON_MAX` and `ARMOR_MAX`), but the item itself is still tracked,
  * because the winner of a duel can take it from the loser. Consumables are carried (up to `STACK_MAX` of each
- * kind) and used in duels, one per round, at no cost to the round's Attack or Flee.
+ * kind) and used in duels, one per round. A heal costs the round nothing; haste locks Attack and chicken locks Flee for
+ * the round. The rocket is the exception: it is fired from a building, never in a duel.
  */
 
 /** The only thing the loot code needs from a random source (`RandomSource` in the server satisfies it). */
@@ -77,7 +78,7 @@ export const ITEM_CONFIG = {
     ["heal_minor", 50],
     ["heal_medium", 35],
     ["heal_large", 15],
-  ] as Weighted<ConsumableKind>,
+  ] as Weighted<"heal_minor" | "heal_medium" | "heal_large">,
   /** Hit points a heal restores: this many four-sided dice (3d4, 6d4, 9d4). Whole hit points. */
   HEAL_DICE: { heal_minor: 3, heal_medium: 6, heal_large: 9 } as Readonly<Partial<Record<ConsumableKind, number>>>,
   HEAL_DIE_SIDES: 4,
@@ -105,16 +106,24 @@ export const ITEM_CONFIG = {
   DEFEAT_LOOT: { weapons: 1, armor: 1, consumables: 2 },
 } as const;
 
-/** Names and one-line descriptions for the screens. */
+/** The dice of a heal as written on the screens, such as "3d4", from `HEAL_DICE` and `HEAL_DIE_SIDES`. */
+const healDice = (kind: keyof typeof ITEM_CONFIG.HEAL_DICE): string =>
+  `${ITEM_CONFIG.HEAL_DICE[kind]}d${ITEM_CONFIG.HEAL_DIE_SIDES}`;
+const healLabel = (kind: keyof typeof ITEM_CONFIG.HEAL_DICE) => ({
+  name: `${healDice(kind).toUpperCase()} Heal`,
+  text: `Restores ${healDice(kind)} hit points now.`,
+});
+
+/** Names and one-line descriptions for the screens. The numbers in them come from `ITEM_CONFIG`, so they cannot drift. */
 export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: string }>> = {
-  heal_minor: { name: "3D4 Heal", text: "Restores 3d4 hit points now." },
-  heal_medium: { name: "6D4 Heal", text: "Restores 6d4 hit points now." },
-  heal_large: { name: "9D4 Heal", text: "Restores 9d4 hit points now." },
+  heal_minor: healLabel("heal_minor"),
+  heal_medium: healLabel("heal_medium"),
+  heal_large: healLabel("heal_large"),
   haste: { name: "Haste", text: "You attack first and strike twice; locks Attack this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
   rocket: {
     name: "Rocket",
-    text: "Fire at a building up to 2 steps away: 2d6 damage to everyone inside. Not usable in a duel.",
+    text: `Fire at a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away: ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage to everyone inside. Not usable in a duel.`,
   },
 };
 

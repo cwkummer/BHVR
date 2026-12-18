@@ -5,7 +5,14 @@
  */
 import { describe, expect, test } from "bun:test";
 import { DUEL_CONFIG } from "shared/duel-config";
-import { CONSUMABLE_KINDS, ITEM_CONFIG, type ItemRandom, pickWeighted, type Weighted } from "shared/item-config";
+import {
+  CONSUMABLE_KINDS,
+  ITEM_CONFIG,
+  ITEM_LABELS,
+  type ItemRandom,
+  pickWeighted,
+  type Weighted,
+} from "shared/item-config";
 import { seededRandom } from "../duel/random";
 import { createFighter, type Fighter, resolveRound, startDuel } from "../duel/rules";
 import {
@@ -76,6 +83,13 @@ describe("the loot tables", () => {
       "rocket:10",
     ]);
     expect([ITEM_CONFIG.GEAR_CHANCE_PCT, ITEM_CONFIG.CONSUMABLE_CHANCE_PCT]).toEqual([75, 75]);
+    // The labels are built from the numbers above, so they must read as the game describes them.
+    expect(ITEM_LABELS.heal_minor).toEqual({ name: "3D4 Heal", text: "Restores 3d4 hit points now." });
+    expect(ITEM_LABELS.heal_medium.name).toBe("6D4 Heal");
+    expect(ITEM_LABELS.heal_large.name).toBe("9D4 Heal");
+    expect(ITEM_LABELS.rocket.text).toBe(
+      "Fire at a building up to 2 steps away: 2d6 damage to everyone inside. Not usable in a duel.",
+    );
   });
 
   test("pickWeighted walks the table by the draw", () => {
