@@ -57,8 +57,16 @@ describe("the loot tables", () => {
       "heal_medium:35",
       "heal_large:15",
     ]);
-    expect(ITEM_CONFIG.CONSUMABLE_STACK_MAX).toBe(3);
-    expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 2, heal_medium: 4, heal_large: 6 });
+    expect(ITEM_CONFIG.STACK_MAX).toEqual({ heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2 });
+    expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 3, heal_medium: 6, heal_large: 9 });
+    expect(ITEM_CONFIG.HEAL_DIE_SIDES).toBe(4);
+    expect(total(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS)).toBe(100);
+    expect(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS.map(([v, w]) => `${v}:${w}`)).toEqual([
+      "heal:70",
+      "haste:15",
+      "chicken:15",
+    ]);
+    expect([ITEM_CONFIG.GEAR_CHANCE_PCT, ITEM_CONFIG.CONSUMABLE_CHANCE_PCT]).toEqual([75, 75]);
   });
 
   test("pickWeighted walks the table by the draw", () => {
@@ -94,11 +102,11 @@ describe("the loot tables", () => {
     near("weapon+3", 0.15, weapons);
     near("armor+1", 0.6, armor);
     near("armor+2", 0.4, armor);
-    // Heal 60%, haste 20% and chicken 20%; a heal is minor 50%, medium 35%, large 15%.
+    // Heal 70%, haste 15% and chicken 15%; a heal is minor 50%, medium 35%, large 15%.
     const heals = (count.heal_minor ?? 0) + (count.heal_medium ?? 0) + (count.heal_large ?? 0);
-    expect(Math.abs(heals / n - 0.6)).toBeLessThan(0.02);
-    expect(Math.abs((count.haste ?? 0) / n - 0.2)).toBeLessThan(0.02);
-    expect(Math.abs((count.chicken ?? 0) / n - 0.2)).toBeLessThan(0.02);
+    expect(Math.abs(heals / n - 0.7)).toBeLessThan(0.02);
+    expect(Math.abs((count.haste ?? 0) / n - 0.15)).toBeLessThan(0.02);
+    expect(Math.abs((count.chicken ?? 0) / n - 0.15)).toBeLessThan(0.02);
     near("heal_minor", 0.5, heals);
     near("heal_medium", 0.35, heals);
     near("heal_large", 0.15, heals);
@@ -108,21 +116,41 @@ describe("the loot tables", () => {
     // gear: kind draw 1 = armor, bonus draw 60 = +2 (60 is past the 60 weight of +1)
     expect(rollItem(scripted(1, 60), "gear")).toEqual({ kind: "armor", value: 2 });
     expect(rollItem(scripted(0, 99), "gear")).toEqual({ kind: "weapon", value: 3 });
-    // consumable: family draw 0 = heal (0 to 5), size draw 85 = large; family 6 or 7 = haste, 8 or 9 = chicken
+    // consumable: family draw 0 = heal (0 to 69), size draw 85 = large; family 70 to 84 = haste, 85 to 99 = chicken
     expect(rollItem(scripted(0, 85), "consumable")).toEqual({ kind: "heal_large", value: 0 });
-    expect(rollItem(scripted(6), "consumable")).toEqual({ kind: "haste", value: 0 });
-    expect(rollItem(scripted(8), "consumable")).toEqual({ kind: "chicken", value: 0 });
+    expect(rollItem(scripted(70), "consumable")).toEqual({ kind: "haste", value: 0 });
+    expect(rollItem(scripted(85), "consumable")).toEqual({ kind: "chicken", value: 0 });
   });
 });
 
 describe("laying out the loot", () => {
-  test("every building gets one piece of gear and one consumable, with ids counting up from 1", () => {
-    const laid = layOutLoot(12, seededRandom(1));
-    expect(laid).toHaveLength(24);
-    expect(laid.map((l) => l.id)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
-    for (let b = 0; b < 12; b++) {
-      const here = laid.filter((l) => l.buildingId === b);
-      expect(here.map((l) => l.item.kind === "weapon" || l.item.kind === "armor")).toEqual([true, false]);
+  test("a building rolls its gear slot and its consumable slot separately, 75% each", () => {
+    const slots = ITEM_CONFIG.lootSlots;
+    // Draws below 75 get the slot, draws of 75 and up do not; gear is drawn first.
+    expect(slots(scripted(0, 0))).toEqual(["gear", "consumable"]);
+    expect(slots(scripted(74, 74))).toEqual(["gear", "consumable"]);
+    expect(slots(scripted(75, 0))).toEqual(["consumable"]);
+    expect(slots(scripted(0, 75))).toEqual(["gear"]);
+    expect(slots(scripted(99, 99))).toEqual([]);
+  });
+
+  test("loot is laid out at the rates, with ids counting up from 1 in building order", () => {
+    const buildings = 4_000;
+    const laid = layOutLoot(buildings, seededRandom(1));
+    expect(laid.map((l) => l.id)).toEqual(Array.from({ length: laid.length }, (_, i) => i + 1));
+    const isGear = (l: (typeof laid)[number]) => l.item.kind === "weapon" || l.item.kind === "armor";
+    const gear = laid.filter(isGear).length;
+    expect(Math.abs(gear / buildings - 0.75)).toBeLessThan(0.03);
+    expect(Math.abs((laid.length - gear) / buildings - 0.75)).toBeLessThan(0.03);
+    // Independent rolls: about a quarter of the buildings hold nothing, and about 56% hold both.
+    const perBuilding = Array.from({ length: buildings }, () => 0);
+    for (const l of laid) perBuilding[l.buildingId]++;
+    expect(Math.abs(perBuilding.filter((n) => n === 0).length / buildings - 0.0625)).toBeLessThan(0.02);
+    expect(Math.abs(perBuilding.filter((n) => n === 2).length / buildings - 0.5625)).toBeLessThan(0.03);
+    // Within a building the gear comes before the consumable.
+    for (let b = 0; b < 50; b++) {
+      const kinds = laid.filter((l) => l.buildingId === b).map(isGear);
+      expect(kinds).toEqual([...kinds].sort((x, y) => Number(y) - Number(x)));
     }
   });
 
@@ -139,14 +167,24 @@ describe("laying out the loot", () => {
 });
 
 describe("carrying", () => {
-  test("gear stops at its maximum and a stack at three of a kind", () => {
+  test("gear stops at its maximum and each consumable at its own stack limit", () => {
     expect(DUEL_CONFIG.WEAPON_MAX).toBe(7);
     expect(canTake({ kind: "weapon", value: 3 }, { ...empty, weaponBonus: 4 })).toBe(true);
     expect(canTake({ kind: "weapon", value: 3 }, { ...empty, weaponBonus: 5 })).toBe(false);
     expect(canTake({ kind: "armor", value: 2 }, { ...empty, armorBonus: 3 })).toBe(true);
     expect(canTake({ kind: "armor", value: 2 }, { ...empty, armorBonus: 4 })).toBe(false);
-    expect(canTake({ kind: "haste", value: 0 }, { ...empty, inventory: { haste: 2 } })).toBe(true);
-    expect(canTake({ kind: "haste", value: 0 }, { ...empty, inventory: { haste: 3 } })).toBe(false);
+    expect(canTake({ kind: "haste", value: 0 }, { ...empty, inventory: { haste: 1 } })).toBe(true);
+    expect(canTake({ kind: "haste", value: 0 }, { ...empty, inventory: { haste: 2 } })).toBe(false);
+    expect(canTake({ kind: "chicken", value: 0 }, { ...empty, inventory: { chicken: 2 } })).toBe(false);
+    // The heals carry 3, 4 and 5 (the bigger, the more).
+    for (const [kind, max] of [
+      ["heal_minor", 3],
+      ["heal_medium", 4],
+      ["heal_large", 5],
+    ] as const) {
+      expect(canTake({ kind, value: 0 }, { ...empty, inventory: { [kind]: max - 1 } })).toBe(true);
+      expect(canTake({ kind, value: 0 }, { ...empty, inventory: { [kind]: max } })).toBe(false);
+    }
     // Each kind has its own stack: three minor heals do not stop a medium heal.
     expect(canTake({ kind: "heal_medium", value: 0 }, { ...empty, inventory: { heal_minor: 3 } })).toBe(true);
   });
@@ -177,7 +215,7 @@ describe("arriving in a building", () => {
 
   test("a full stack stays in the building", () => {
     const here = [row(1, "chicken"), row(2, "chicken")];
-    const { taken } = pickUpFromBuilding(here, { ...empty, inventory: { chicken: 2 } });
+    const { taken } = pickUpFromBuilding(here, { ...empty, inventory: { chicken: 1 } });
     expect(taken.map((i) => i.id)).toEqual([1]);
   });
 
@@ -356,19 +394,19 @@ describe("haste and chicken in a round", () => {
 
 describe("rollHealHalf", () => {
   test("rolls the heal's dice and gives back twice the points, never more than is missing", () => {
-    // A large heal is 6d6: six sixes are 36 points, 72 half-points.
-    expect(rollHealHalf("heal_large", 100, scripted(5, 5, 5, 5, 5, 5))).toBe(72);
-    // A minor heal is 2d6: two ones are 2 points, 4 half-points.
-    expect(rollHealHalf("heal_minor", 100, scripted(0, 0))).toBe(4);
+    // A large heal is 9d4: nine fours are 36 points, 72 half-points.
+    expect(rollHealHalf("heal_large", 100, scripted(3, 3, 3, 3, 3, 3, 3, 3, 3))).toBe(72);
+    // A minor heal is 3d4: three ones are 3 points, 6 half-points.
+    expect(rollHealHalf("heal_minor", 100, scripted(0, 0, 0))).toBe(6);
     // Capped at what is missing.
-    expect(rollHealHalf("heal_medium", 3, scripted(5, 5, 5, 5))).toBe(3);
+    expect(rollHealHalf("heal_medium", 3, scripted(3, 3, 3, 3, 3, 3))).toBe(3);
   });
 
   test("draws one die per point of the heal's size, and none for a kind without dice", () => {
     const draws: number[] = [];
     const counting: ItemRandom = { nextInt: (n) => (draws.push(n), 0) };
     rollHealHalf("heal_medium", 100, counting);
-    expect(draws).toEqual(Array(4).fill(ITEM_CONFIG.HEAL_DIE_SIDES));
+    expect(draws).toEqual(Array(6).fill(ITEM_CONFIG.HEAL_DIE_SIDES));
     expect(rollHealHalf("haste", 100, scripted())).toBe(0);
   });
 });

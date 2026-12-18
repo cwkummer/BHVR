@@ -46,7 +46,8 @@ export function rollItem(rng: ItemRandom, slot: LootSlot, config: ItemConfig = I
 }
 
 /**
- * The loot for the whole map: for each building in turn, one item per slot `config.lootSlots` returns. Ids count up from
+ * The loot for the whole map: for each building in turn, one item per slot `config.lootSlots` returns (none, one or two
+ * by default). Ids count up from
  * 1 in that order. Every building gets loot, including the ones players start in (they pick it up only by arriving).
  */
 export function layOutLoot(
@@ -82,7 +83,7 @@ export function canTake(
 ): boolean {
   if (item.kind === "weapon") return carry.weaponBonus + item.value <= duel.WEAPON_MAX;
   if (item.kind === "armor") return carry.armorBonus + item.value <= duel.ARMOR_MAX;
-  return (carry.inventory[item.kind] ?? 0) < config.CONSUMABLE_STACK_MAX;
+  return (carry.inventory[item.kind] ?? 0) < config.STACK_MAX[item.kind];
 }
 
 /** `carry` after taking `item` (a new object; the input is not changed). Call only when `canTake` says yes. */

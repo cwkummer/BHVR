@@ -228,11 +228,11 @@ describe("MatchHeader", () => {
       "badge-haste",
       "badge-chicken",
     ]);
-    expect(text(host, "badge-heal_minor")).toBe("2D6 Heal2");
+    expect(text(host, "badge-heal_minor")).toBe("3D4 Heal2");
     expect(badges[0].className).not.toContain("opacity-40");
     expect(text(host, "badge-chicken")).toBe("Chicken0");
     expect(badges[4].className).toContain("opacity-40");
-    expect(text(host, "badge-heal_medium")).toBe("4D6 Heal0");
+    expect(text(host, "badge-heal_medium")).toBe("6D4 Heal0");
   });
 
   test("the kill feed shows each kill with its time, newest last in reading order", async () => {

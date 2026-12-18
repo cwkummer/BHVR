@@ -5,7 +5,7 @@
  *
  * Items last for one match. Weapons and armor are never carried as inventory: picking one up adds its bonus to the
  * player's weapon or armor bonus (up to `DUEL_CONFIG.WEAPON_MAX` and `ARMOR_MAX`), but the item itself is still tracked,
- * because the winner of a duel can take it from the loser. Consumables are carried (up to `CONSUMABLE_STACK_MAX` of each
+ * because the winner of a duel can take it from the loser. Consumables are carried (up to `STACK_MAX` of each
  * kind) and used in duels, one per round, at no cost to the round's Attack or Flee.
  */
 
@@ -34,11 +34,19 @@ export type Weighted<T> = readonly (readonly [value: T, weight: number])[];
 
 export const ITEM_CONFIG = {
   /**
-   * The loot laid out in each building when the match starts: one entry per item, in order. Called once per building
-   * with the match's random source, so it may return a different number each time (for example
-   * `rng.nextInt(3) + 1` slots). The default is one piece of gear and one consumable in every building.
+   * Each building rolls its two loot slots separately: a gear slot with `GEAR_CHANCE_PCT` and a consumable slot with
+   * `CONSUMABLE_CHANCE_PCT`, so a building holds nothing, one item or both. Called once per building with the match's
+   * random source, and it may return any list (for example `rng.nextInt(3) + 1` slots), in the order the items are laid
+   * out. Two draws, always, so the rest of the layout does not depend on what they came to.
    */
-  lootSlots: (_rng: ItemRandom): readonly LootSlot[] => ["gear", "consumable"],
+  GEAR_CHANCE_PCT: 75,
+  CONSUMABLE_CHANCE_PCT: 75,
+  lootSlots: (rng: ItemRandom): readonly LootSlot[] => {
+    const slots: LootSlot[] = [];
+    if (rng.nextInt(100) < ITEM_CONFIG.GEAR_CHANCE_PCT) slots.push("gear");
+    if (rng.nextInt(100) < ITEM_CONFIG.CONSUMABLE_CHANCE_PCT) slots.push("consumable");
+    return slots;
+  },
 
   /** A gear slot is a weapon or armor with these weights (50/50). */
   GEAR_KIND_WEIGHTS: [
@@ -57,11 +65,11 @@ export const ITEM_CONFIG = {
     [2, 40],
   ] as Weighted<number>,
 
-  /** A consumable slot is a heal 60% of the time, haste 20% and chicken 20%. */
+  /** A consumable slot is a heal 70% of the time, haste 15% and chicken 15%. */
   CONSUMABLE_FAMILY_WEIGHTS: [
-    ["heal", 6],
-    ["haste", 2],
-    ["chicken", 2],
+    ["heal", 70],
+    ["haste", 15],
+    ["chicken", 15],
   ] as Weighted<"heal" | "haste" | "chicken">,
   /** A heal is minor 50%, medium 35% or large 15% of the time. */
   HEAL_SIZE_WEIGHTS: [
@@ -69,12 +77,14 @@ export const ITEM_CONFIG = {
     ["heal_medium", 35],
     ["heal_large", 15],
   ] as Weighted<ConsumableKind>,
-  /** Hit points a heal restores: this many six-sided dice (2d6, 4d6, 6d6). Whole hit points. */
-  HEAL_DICE: { heal_minor: 2, heal_medium: 4, heal_large: 6 } as Readonly<Partial<Record<ConsumableKind, number>>>,
-  HEAL_DIE_SIDES: 6,
+  /** Hit points a heal restores: this many four-sided dice (3d4, 6d4, 9d4). Whole hit points. */
+  HEAL_DICE: { heal_minor: 3, heal_medium: 6, heal_large: 9 } as Readonly<Partial<Record<ConsumableKind, number>>>,
+  HEAL_DIE_SIDES: 4,
 
-  /** A player carries at most this many of each consumable kind. */
-  CONSUMABLE_STACK_MAX: 3,
+  /** A player carries at most this many of each consumable kind: the bigger the heal, the more of it. */
+  STACK_MAX: { heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2 } as Readonly<
+    Record<ConsumableKind, number>
+  >,
   /** Consumables a player may use in one round of a duel. */
   USES_PER_ROUND: 1,
 
@@ -89,9 +99,9 @@ export const ITEM_CONFIG = {
 
 /** Names and one-line descriptions for the screens. */
 export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: string }>> = {
-  heal_minor: { name: "2D6 Heal", text: "Restores 2d6 hit points now." },
-  heal_medium: { name: "4D6 Heal", text: "Restores 4d6 hit points now." },
-  heal_large: { name: "6D6 Heal", text: "Restores 6d6 hit points now." },
+  heal_minor: { name: "3D4 Heal", text: "Restores 3d4 hit points now." },
+  heal_medium: { name: "6D4 Heal", text: "Restores 6d4 hit points now." },
+  heal_large: { name: "9D4 Heal", text: "Restores 9d4 hit points now." },
   haste: { name: "Haste", text: "You attack first this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
 };

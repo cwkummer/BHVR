@@ -82,15 +82,19 @@ describe("items", () => {
     await runDurableObjectAlarm(stub);
   }
 
-  test("every building starts with one piece of gear and one consumable, in a table that is WITHOUT ROWID and has no index", async () => {
+  test("every building starts with up to one piece of gear and one consumable, in a table that is WITHOUT ROWID and has no index", async () => {
     const { stub } = await newMatch(120);
     const rows = await itemRows(stub);
     const map = buildingMapFor(3, 4);
-    expect(rows).toHaveLength(2 * map.count);
+    // Each slot is rolled separately (75% each), so a building holds nothing, one item or both: gear first, then the consumable.
+    expect(rows.length).toBeLessThanOrEqual(2 * map.count);
     expect(rows.map((r) => r.id)).toEqual(Array.from({ length: rows.length }, (_, i) => i + 1));
     for (let b = 0; b < map.count; b++) {
       const here = rows.filter((r) => r.building === b);
-      expect(here.map((r) => r.kind === "weapon" || r.kind === "armor")).toEqual([true, false]);
+      const gearFirst = here.map((r) => r.kind === "weapon" || r.kind === "armor");
+      expect(gearFirst.length).toBeLessThanOrEqual(2);
+      expect(gearFirst.filter(Boolean).length).toBeLessThanOrEqual(1);
+      expect(gearFirst).toEqual([...gearFirst].sort((x, y) => Number(y) - Number(x)));
       expect(here.every((r) => r.owner === null)).toBe(true);
     }
     for (const r of rows) {
@@ -135,12 +139,11 @@ describe("items", () => {
       [2, "weapon", 1, null, 5],
       [3, "chicken", 0, "a", null],
       [4, "chicken", 0, "a", null],
-      [5, "chicken", 0, "a", null],
-      [6, "chicken", 0, null, 5],
+      [5, "chicken", 0, null, 5],
     ]);
     await arrive(stub, "a", 5);
-    expect(await inBuilding(stub, 5)).toEqual([1, 6]); // +3 would make 9; a fourth chicken does not fit
-    expect(await ownedBy(stub, "a")).toEqual([2, 3, 4, 5]);
+    expect(await inBuilding(stub, 5)).toEqual([1, 5]); // +3 would make 9; a third chicken does not fit (2 at most)
+    expect(await ownedBy(stub, "a")).toEqual([2, 3, 4]);
     expect(await bonusesOf(stub, "a")).toEqual({ weapon: 7, armor: 0 });
   });
 
@@ -245,8 +248,8 @@ describe("items", () => {
       });
     };
 
-    // Round 1: a heals. Two sixes make 12 hit points, 24 half-points: 20 + 24 = 44.
-    await useRng(stub, { nextInt: () => 5 });
+    // Round 1: a heals. Three fours make 12 hit points, 24 half-points: 20 + 24 = 44.
+    await useRng(stub, { nextInt: () => 3 });
     await use("heal_minor", 2); // a round that is not the current one is ignored
     expect(await ownedBy(stub, "a")).toEqual([1, 2, 3]);
     await use("heal_minor");

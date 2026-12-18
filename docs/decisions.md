@@ -54,11 +54,13 @@ A **Where** list names the files as they were when the entry was written. Later 
 
 ### Heals restore 2d6, 4d6 and 6d6 hit points
 
+- **Replaced by** "Loot rolls at 75% and heals are 3d4, 6d4 and 9d4" (2026-12-18).
 - **Decision:** `HEAL_DICE` is 2, 4 and 6 six-sided dice (was 1, 2, 3), and the heals are labelled "2D6 Heal", "4D6 Heal" and "6D6 Heal" (were "D6 Heal", "2D6 Heal", "3D6 Heal"). On average they restore 7, 14 and 21 hit points against 39 to 45 at full health. The chances of each heal are unchanged.
 - **Where:** `shared/item-config.ts`, the item, duel and client tests, `README.md`, `docs/configuration.md`.
 
 ### A consumable is a heal 60%, haste 20% or chicken 20% of the time
 
+- **Replaced by** "Loot rolls at 75% and heals are 3d4, 6d4 and 9d4" (2026-12-18).
 - **Decision:** `CONSUMABLE_FAMILY_WEIGHTS` is heal 6, haste 2, chicken 2 (was 1, 1, 1). Within heals the sizes stay 50/35/15%, so per consumable slot the D6, 2D6 and 3D6 heals are 30%, 21% and 9%.
 - **Where:** `shared/item-config.ts`, `apps/server/src/__tests__/items.test.ts`, `docs/configuration.md`, `README.md`.
 
@@ -160,6 +162,17 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** to watch and inspect a duel at leisure on the dev deployment (the round is 2.75 s).
 - **Rejected:** pausing in the client only (the round runs on the server, so nothing would stop); a flag stored with the user (needs a D1 migration, and the email already says who is a bot); one fighter pausing a duel against a real player and the other unable to resume it.
 - **Where:** `shared/protocol.ts` (`DUEL_PAUSE`, `DUEL_PAUSE_CHANGED`, `BattleState.pausedAt`, `SYNC_STATE.canPauseDuels`), `shared/duel-playback.ts` (`withPauseChanged`), `apps/server/src/game-room.ts` (`setDuelPaused`, `applyDuelPause`, `resumePausedDuelsIfTimeUp`), `apps/server/src/index.ts`, `apps/server/src/player-identity.ts` (`isBotEmail`), `apps/server/src/room/queries.ts`, `apps/server/drizzle-do/migrations/0001_*.sql` (the `battles.paused_at` column), `apps/client/src/components/BattleModal.tsx`, `apps/server/integration/battle-pause.integration.test.ts`.
+
+### Loot rolls at 75% and heals are 3d4, 6d4 and 9d4
+
+- **Date:** 2026-12-18.
+- **Decision:** replaces "Heals restore 2d6, 4d6 and 6d6 hit points" and "A consumable is a heal 60%, haste 20% or chicken 20% of the time".
+  - **Loot per building:** a gear slot is there with probability `GEAR_CHANCE_PCT` (75%) and a consumable slot with `CONSUMABLE_CHANCE_PCT` (75%), rolled separately by `lootSlots`, so a building holds nothing (about 6%), one item (about 38%) or both (about 56%). The weapon and armor tables are unchanged. The two draws are always made, gear first.
+  - **A consumable is** a heal 70%, haste 15% or chicken 15% (the rocket joins later). Heal sizes stay 50/35/15%.
+  - **Heals** restore 3d4, 6d4 and 9d4 hit points (`HEAL_DICE` 3, 6, 9 and `HEAL_DIE_SIDES` 4; on average 7.5, 15 and 22.5, against 6d6-based 7, 14 and 21 before), labelled "3D4 Heal", "6D4 Heal" and "9D4 Heal".
+  - **Carry limits** are per kind, `STACK_MAX`: 3 minor heals, 4 medium heals, 5 large heals, 2 haste and 2 chicken (was 3 of each).
+- **Why:** less loot makes each item matter more and fewer items to stack into one reliable build; d4 dice make a heal's size more predictable; carrying fewer haste and chicken and more of the big heals keeps healing the main use of loot.
+- **Where:** `shared/item-config.ts`, `apps/server/src/room/items.ts` (`canTake`), `apps/server/src/__tests__/items.test.ts`, `apps/server/do-tests/game-room-items.do.test.ts`, the client tests that name the heals, `README.md`, `docs/configuration.md`.
 
 ## Tests and pace
 

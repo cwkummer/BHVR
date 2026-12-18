@@ -134,10 +134,11 @@ The room is the authoritative game server for one match. It is created by the lo
     screen shows the time left in the match. When a fleer survives the round, the duel ends and the fleer takes a trip to a random adjacent
     building, timed like any other trip (5 seconds, or about 7.1 if it is diagonal; if both flee they go to different ones); the stayer then fights the next waiting player.
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
-  (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building holds **one piece of gear**
+  (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building can hold **one piece of gear**
   (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**
-  (a heal 60%, haste 20% or chicken 20%; a heal is 2d6, 4d6 or 6d6 hit points at 50/35/15%). The
-  number of items per building is a function (`lootSlots`), so it can become a random formula.
+  (a heal 70%, haste 15% or chicken 15%; a heal is 3d4, 6d4 or 9d4 hit points at 50/35/15%), but each is only there
+  **75% of the time**, rolled separately, so a building holds nothing, one item or both. The number of items per
+  building is a function (`lootSlots`), so it can become another formula.
   - **Picking up.** A player who arrives in a building takes everything there that they can carry, and is told what
     they found (`ITEMS_GAINED`; what a winning duel gives comes with its result, `BATTLE_ENDED.loot`, to the winner only). Nobody takes the loot of the building they start in until they come back to it.
     **A duel comes before the loot**: an arrival that starts a duel takes nothing until it wins (the winner who
@@ -145,7 +146,7 @@ The room is the authoritative game server for one match. It is created by the lo
   - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor
     bonus (up to +5), and stacks. A piece that would pass the maximum stays in the building. It is still tracked as an
     item, because it can be taken from the loser of a duel.
-  - **Consumables** are carried, at most 3 of each of the five kinds, and listed in the duel screen. A player may use
+  - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste and 2 chicken, and listed in the duel screen. A player may use
     **one per round, free** (it does not replace Attack or Flee): `USE_ITEM`. A heal works at once (never above the
     maximum; refused at full health). **Haste** makes its user attack first that round (if both use it, the coin
     decides). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
