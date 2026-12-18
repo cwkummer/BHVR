@@ -1059,3 +1059,18 @@ A **Where** list names the files as they were when the entry was written. Later 
   - The `TICKET_LIMITER` comment named three routes; it limits every signed-in route.
 - **Left alone:** a poll keeps the admin flag from the last full join, so the button can show for a few seconds after `is_admin` is cleared, and the route then answers 403; bot names are unique only within the queue (see chunks 6 to 9); session tokens still carry a `username` claim nothing reads.
 - **Where:** `apps/server/integration/api-and-protocol.integration.test.ts`, `apps/server/do-tests/lobby.do.test.ts`, `apps/server/src/index.ts`, `apps/server/src/match-config.ts`, `docs/admin.md`, `docs/configuration.md`, `docs/code-review.md`.
+
+### Code review chunks 11 to 14, second pass: the client
+
+- **Date:** 2026-12-18.
+- **Why:** the first passes (`b989666`, `c784fd1`, `010ee16`, `83fcaea`) were before heals as dice, Fill with bots, haste and chicken locks, the flee rules, duel buildings with the delay, rockets and the help text. About 700 lines of these chunks changed since.
+- **Read:** every change since each first pass (`useGameRoom.ts`, `api/client.ts`, `auth/google.ts`, `App.tsx`, `LobbyScreen.tsx`, `screen-text.ts`, `BuildingMap.tsx`, `BattleModal.tsx`, `BattleResultModal.tsx`, `MatchHeader.tsx`, `TravelDelayNotice.tsx`, `screens.tsx`, `index.css`, and their tests), against the room's `fireRocket`, `useItem` and `TRAVEL_DELAYED` order, `ITEM_CONFIG`, `DUEL_CONFIG`, the README rules and `docs/client.md`.
+- **Found:** the client follows the server. Aiming is allowed in exactly the cases `fireRocket` accepts; the duel screen never offers the rocket and ignores rocket hits when counting a player's one use per round; a rocket ending a duel gives the survivor no win screen or loot; a reconnect clears duel buildings, rockets and the delay notice; `TRAVEL_DELAYED` arrives before the `SELF_UPDATE` that carries the trip, so the notice is not cleared at once; nothing private is shown. Small faults:
+  - `App.tsx` gave the map a new `onFireRocket` function on every render, which defeated the `memo` on the map's grid (added in chunk 13 so 42 to 81 buttons are not redrawn on every ping).
+  - The help text wrote the flee round, the flee chance, the heal dice and the rocket's range and damage by hand.
+  - A comment said the client drops a rocket after its strike; only the map stops drawing it. The rocket-hit message could show "4.5 HP" for damage that is always whole.
+  - The help button in the panel's corner could sit over a long last line of the kill feed on a phone.
+  - No screenshot sample showed the admin lobby, a late duel (a failed flee, Haste used) or the rocket result.
+- **Fixed (no gameplay change):** `onFireRocket` is a `useCallback`; the help text is built from `DUEL_CONFIG` and `ITEM_CONFIG` (and a test checks it), so the flee chance now reads "50% of the time"; the comment is right; rocket damage goes through `halfText` (the example in the test and `docs/client.md` is now 7 HP); the kill feed leaves room for the "?" button; `bun run screens` has `lobby-admin`, `duel-late` and `duel-rocket`, and `docs/client.md` lists every sample.
+- **Left alone:** "Fill with bots" can show for a stale admin flag and then gets a 403 (chunk 10); struck rockets stay in the hook's state until the next sync (a few per match, and they are not drawn).
+- **Where:** `apps/client/src/App.tsx`, `apps/client/src/hooks/useGameRoom.ts`, `apps/client/src/components/MatchHeader.tsx`, `apps/client/scripts/screens.tsx`, `apps/client/src/__tests__/interactions-match.test.tsx`, `apps/client/src/__tests__/use-game-room.test.tsx`, `docs/client.md`, `docs/code-review.md`.

@@ -34,6 +34,7 @@ import {
 } from "shared/protocol";
 import { AUTH_EXPIRED_ERROR, ROOM_UNAVAILABLE_ERROR } from "../api/errors";
 import { buildWatch } from "../build";
+import { halfText } from "../screen-text";
 
 /** One line of the kill feed: who killed whom, and when this page heard of it (epoch ms, this page's clock). */
 export type Announcement = { id: number; at: number; text: string };
@@ -111,7 +112,7 @@ export function useGameRoom(
   // where a duel was running, how much longer (ms).
   const [duelBuildings, setDuelBuildings] = useState<number[]>([]);
   const [travelDelayMs, setTravelDelayMs] = useState<number | null>(null);
-  // Rockets in flight (public, like trips); one is dropped by the client once its strike time has passed.
+  // Rockets in flight (public, like trips); the map stops drawing one once its strike time has passed, and the next sync replaces the list.
   const [rockets, setRockets] = useState<Rocket[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const nextAnnouncementId = useRef(1);
@@ -290,7 +291,7 @@ export function useGameRoom(
 
           case "ROCKET_HIT": {
             const id = nextAnnouncementId.current++;
-            const text = `${msg.shooterName}'s rocket hit you for ${msg.damageHalf / 2} HP.`;
+            const text = `${msg.shooterName}'s rocket hit you for ${halfText(msg.damageHalf)} HP.`;
             setAnnouncements((prev) => [...prev, { id, at: Date.now(), text }].slice(-MAX_ANNOUNCEMENTS));
             break;
           }

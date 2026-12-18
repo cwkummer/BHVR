@@ -98,11 +98,13 @@ describe("useGameRoom", () => {
     await run(() => s.ws().message({ type: "ROCKETS_LAUNCHED", rockets: [r2] } as unknown as ServerMessage));
     expect(s.hook().rockets.map((r) => r.id)).toEqual(["r1", "r2"]);
     await run(() =>
-      s.ws().message({ type: "ROCKET_HIT", shooterName: "Ann", damageHalf: 9, hpHalf: 20 } as unknown as ServerMessage),
+      s
+        .ws()
+        .message({ type: "ROCKET_HIT", shooterName: "Ann", damageHalf: 14, hpHalf: 20 } as unknown as ServerMessage),
     );
     await run(() => s.ws().message({ type: "ROCKET_STRUCK", to: 3 } as unknown as ServerMessage));
     expect(s.hook().announcements.map((a) => a.text)).toEqual([
-      "Ann's rocket hit you for 4.5 HP.",
+      "Ann's rocket hit you for 7 HP.",
       "Your rocket struck building 3.",
     ]);
     // The survivor of a duel that a rocket ended gets the plain result, not the win screen with loot.

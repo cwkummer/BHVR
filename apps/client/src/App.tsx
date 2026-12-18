@@ -495,6 +495,14 @@ function Screens() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [aimingRocket]);
+  // One function for as long as the room's sender lasts: a new one on every render would redraw every square of the map.
+  const fireRocket = useCallback(
+    (to: number) => {
+      setAimingRocket(false);
+      sendFireRocket(to);
+    },
+    [sendFireRocket],
+  );
 
   // Error screen: with a session the player can try again or sign out; without one it only dismisses the notice.
   if (joinError) {
@@ -609,10 +617,7 @@ function Screens() {
             onTravel={sendTravel}
             rockets={rockets}
             targeting={aimingRocket}
-            onFireRocket={(to) => {
-              setAimingRocket(false);
-              sendFireRocket(to);
-            }}
+            onFireRocket={fireRocket}
           />
         </ErrorBoundary>
       )}

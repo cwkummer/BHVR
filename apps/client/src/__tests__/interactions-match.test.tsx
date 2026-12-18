@@ -7,6 +7,8 @@ import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { buildingMapFor, buildingMapOfSize } from "shared/building-map";
+import { DUEL_CONFIG } from "shared/duel-config";
+import { ITEM_CONFIG } from "shared/item-config";
 import type { MatchInfo, SelfState, Trip } from "shared/protocol";
 import { BuildingMap } from "../components/BuildingMap";
 import { FoundPopup } from "../components/FoundPopup";
@@ -331,6 +333,20 @@ describe("MatchHeader", () => {
     await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
     await act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
     expect(host.querySelector("[role='dialog']")).toBeNull();
+  });
+
+  test("the help gives the numbers the game is set to, not copies of them", async () => {
+    const host = await mount(<MatchHeader {...props} />);
+    await click(host.querySelector("button[aria-label='How to play']") as HTMLElement);
+    const text = host.querySelector("[role='dialog']")?.textContent ?? "";
+    const { HEAL_DICE: heals, HEAL_DIE_SIDES: sides, ROCKET } = ITEM_CONFIG;
+    expect(text).toContain(`Flee opens in round ${DUEL_CONFIG.FLEE_FROM_ROUND}`);
+    expect(text).toContain(`works ${DUEL_CONFIG.FLEE_FIRST_CHANCE_PCT}% of the time`);
+    expect(text).toContain(
+      `${heals.heal_minor}D${sides}, ${heals.heal_medium}D${sides} and ${heals.heal_large}D${sides} Heals`,
+    );
+    expect(text).toContain(`up to ${ROCKET.RANGE_STEPS} steps away`);
+    expect(text).toContain(`${ROCKET.DAMAGE_DICE}d${ROCKET.DAMAGE_DIE_SIDES} damage`);
   });
 
   test("the rules dialog takes focus, keeps Tab on its button and gives focus back on close", async () => {

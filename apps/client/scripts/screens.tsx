@@ -149,10 +149,43 @@ const duel = (): BattleState =>
     myAction: null,
     uses: [],
   }) as unknown as BattleState;
-const duelModal = (over?: Parameters<typeof BattleModal>[0]["over"]) => (
+/** A duel in round 4: I tried to flee in round 3 and failed (so Flee now says 100%), and have used Haste this round. */
+const lateDuel = (): BattleState => {
+  const d = duel() as unknown as { rounds: Record<string, unknown>[]; [k: string]: unknown };
+  return {
+    ...d,
+    rounds: [
+      ...d.rounds,
+      {
+        round: 2,
+        firstAttackerId: "me",
+        actions: { me: "ATTACK", bob: "ATTACK" },
+        uses: [],
+        fledIds: [],
+        attacks: [
+          { attackerId: "me", defenderId: "bob", damageHalf: 12, defenderHpHalf: 11 },
+          { attackerId: "bob", defenderId: "me", damageHalf: 4, defenderHpHalf: 30 },
+        ],
+      },
+      {
+        round: 3,
+        firstAttackerId: "bob",
+        actions: { me: "FLEE", bob: "ATTACK" },
+        uses: [],
+        fledIds: [],
+        failedFleeIds: ["me"],
+        attacks: [{ attackerId: "bob", defenderId: "me", damageHalf: 6, defenderHpHalf: 24 }],
+      },
+    ],
+    round: 4,
+    myAction: "ATTACK",
+    uses: [{ playerId: "me", kind: "haste", healedHalf: 0, hpHalf: 24 }],
+  } as unknown as BattleState;
+};
+const duelModal = (over?: Parameters<typeof BattleModal>[0]["over"], battle: BattleState = duel()) => (
   <BattleModal
     myId="me"
-    battle={duel()}
+    battle={battle}
     where="C1"
     clockOffsetMs={0}
     latencyMs={0}
@@ -200,6 +233,20 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
     render: () => (
       <LobbyScreen
         lobby={lobby(now + 24_000)}
+        receivedAt={now}
+        onSignOut={() => {}}
+        build={{ attack: 5, defense: 3, stamina: 4 }}
+        onChangeBuild={() => {}}
+        onAddBots={async () => {}}
+        onLeave={async () => {}}
+      />
+    ),
+  },
+  "lobby-admin": {
+    about: "The lobby for an admin: Fill with bots beside Sign out",
+    render: () => (
+      <LobbyScreen
+        lobby={{ ...lobby(null), canAddBots: true }}
         receivedAt={now}
         onSignOut={() => {}}
         build={{ attack: 5, defense: 3, stamina: 4 }}
@@ -388,6 +435,30 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
   rules: {
     about: "The rules, from the ? button",
     render: () => matchScreen(self(), { over: <RulesDialog onClose={() => {}} /> }),
+  },
+  "duel-late": {
+    about: "Round 4 after a failed flee (Flee says 100%), with Haste used so Attack is locked in",
+    render: () => matchScreen(self(), { over: duelModal(undefined, lateDuel()) }),
+  },
+  "duel-rocket": {
+    about: "The result for a fighter killed by a rocket",
+    render: () =>
+      matchScreen(self(), {
+        over: (
+          <BattleResultModal
+            myId="me"
+            result={{
+              outcome: "rocket",
+              loserId: "me",
+              fledIds: [],
+              participantIds: ["me", "bob"],
+              opponentName: "Bob",
+              log: "Ann killed Chris the Destroyer with a rocket.",
+            }}
+            onClose={() => {}}
+          />
+        ),
+      }),
   },
   duel: { about: "A duel in progress", render: () => matchScreen(self(), { over: duelModal() }) },
   "duel-won": {

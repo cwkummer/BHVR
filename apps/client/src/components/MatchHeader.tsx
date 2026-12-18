@@ -7,7 +7,8 @@
  * shows nothing.
  */
 import { useState } from "react";
-import { CONSUMABLE_KINDS, ITEM_LABELS } from "shared/item-config";
+import { DUEL_CONFIG } from "shared/duel-config";
+import { CONSUMABLE_KINDS, ITEM_CONFIG, ITEM_LABELS } from "shared/item-config";
 import type { MatchInfo, SelfState } from "shared/protocol";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import type { Announcement } from "../hooks/useGameRoom";
@@ -32,6 +33,14 @@ type Props = {
 export const RULES_TEXT =
   "You are inside a building and nobody can see which. Travel to another building: if another player is there, you fight. Lose a duel and you are out; flee and you run to a building next door.";
 
+/** The heals' dice as the screens write them, "3D4, 6D4 and 9D4", from the item settings. */
+const HEAL_DICE_TEXT = (() => {
+  const dice = (["heal_minor", "heal_medium", "heal_large"] as const).map(
+    (k) => `${ITEM_CONFIG.HEAL_DICE[k]}D${ITEM_CONFIG.HEAL_DIE_SIDES}`,
+  );
+  return `${dice.slice(0, -1).join(", ")} and ${dice[dice.length - 1]}`;
+})();
+
 /** The sections of the help dialog under the opening paragraph: what to do, how fights and fleeing work, and each item. */
 export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
   {
@@ -44,11 +53,11 @@ export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
   },
   {
     title: "Fleeing",
-    text: "Flee opens in round 3. The first try works half the time; if it fails you make no attack that round and still get hit, but your next try always works. A fighter who gets away runs to a building next door. Chicken (below) escapes at any round.",
+    text: `Flee opens in round ${DUEL_CONFIG.FLEE_FROM_ROUND}. The first try works ${DUEL_CONFIG.FLEE_FIRST_CHANCE_PCT}% of the time; if it fails you make no attack that round and still get hit, but your next try always works. A fighter who gets away runs to a building next door. Chicken (below) escapes at any round.`,
   },
   {
     title: "Heals",
-    text: "3D4, 6D4 and 9D4 Heals restore hit points when you use them in a duel, never above your maximum. You can use one item per round, and it does not replace Attack or Flee.",
+    text: `${HEAL_DICE_TEXT} Heals restore hit points when you use them in a duel, never above your maximum. You can use one item per round, and it does not replace Attack or Flee.`,
   },
   {
     title: "Haste",
@@ -60,7 +69,7 @@ export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
   },
   {
     title: "Rocket",
-    text: "Use it from a building, not in a duel: tap the Rocket badge, then a building up to 2 steps away. It flies fast and everyone inside takes 2d6 damage, armor or not. Everyone sees it in the air, so players can run, and it can kill (you get the credit).",
+    text: `Use it from a building, not in a duel: tap the Rocket badge, then a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away. It flies fast and everyone inside takes ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage, armor or not. Everyone sees it in the air, so players can run, and it can kill (you get the credit).`,
   },
 ];
 
@@ -197,7 +206,7 @@ export function MatchHeader({
           is as tall as its lines until it reaches that space. A line that does not fit whole wraps into a second
           column, off to the right and clipped, so only whole lines of the latest kills are shown.
         */}
-        <div className="relative min-w-0 h-10 shrink-0 @lg:h-auto @lg:flex-1 lg:h-auto lg:flex-1">
+        <div className="relative min-w-0 h-10 shrink-0 pr-9 @lg:h-auto @lg:flex-1 lg:h-auto lg:flex-1">
           <ul
             className="absolute inset-x-0 top-0 max-h-full overflow-hidden flex flex-col-reverse flex-wrap content-start text-sm leading-5 text-rose-300"
             aria-live="polite"
