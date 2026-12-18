@@ -4,11 +4,23 @@
  */
 
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { buildingMapFor, stepsBetween } from "shared/building-map";
+import { stepsBetween } from "shared/building-map";
 import { ITEM_CONFIG } from "shared/item-config";
 import { describe, expect, test, vi } from "vitest";
 import type { GameRoom } from "../src/game-room";
-import { inspect, newMatch, parkedMatch, putIn, startDuels, travel, useRng, whereabouts } from "./room-support";
+import {
+  at,
+  inspect,
+  newMatch,
+  PARKED,
+  parkedMatch,
+  putIn,
+  startDuels,
+  TEST_MAP,
+  travel,
+  useRng,
+  whereabouts,
+} from "./room-support";
 
 describe("rockets", () => {
   type Sent = { to: string[] | "all"; message: { type: string; [key: string]: unknown } };
@@ -23,7 +35,8 @@ describe("rockets", () => {
 
   /** Dice and coin that always answer 0: every die shows 1, so a rocket does 2 hit points (4 half-points). */
   const lowest = { nextInt: () => 0 };
-  const MAP = buildingMapFor(3, 4);
+  const MAP = TEST_MAP;
+  const [A_HOME, B_HOME, C_HOME] = PARKED;
 
   const seedItems = (
     stub: DurableObjectStub<GameRoom>,
@@ -90,29 +103,29 @@ describe("rockets", () => {
     await runDurableObjectAlarm(stub);
   };
 
-  test("the map puts building 10 one step from 9 and out of range of a far building", () => {
-    expect(stepsBetween(MAP, 9, 10)).toBe(1);
-    expect(stepsBetween(MAP, 0, 11)).toBeGreaterThan(ITEM_CONFIG.ROCKET.RANGE_STEPS);
+  test("the test map puts the parked buildings one step apart and the top-left corner out of range of the last", () => {
+    expect(stepsBetween(MAP, A_HOME, B_HOME)).toBe(1);
+    expect(stepsBetween(MAP, at(0, 0), C_HOME)).toBeGreaterThan(ITEM_CONFIG.ROCKET.RANGE_STEPS);
   });
 
   test("a rocket is fired only with a rocket, from a building, at another building in range", async () => {
     const { stub } = await parkedMatch(120);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
-    expect(await fire(stub, "b", 9)).toBe(false); // b has no rocket
-    expect(await fire(stub, "a", 9)).toBe(false); // the building it is in
-    expect(await fire(stub, "a", 999)).toBe(false); // no such building
+    expect(await fire(stub, "b", A_HOME)).toBe(false); // b has no rocket
+    expect(await fire(stub, "a", A_HOME)).toBe(false); // the building it is in
+    expect(await fire(stub, "a", TEST_MAP.count)).toBe(false); // no such building
     expect(await fire(stub, "a", "10")).toBe(false); // not a number
-    await putIn(stub, "a", 0);
-    expect(await fire(stub, "a", 11)).toBe(false); // out of range
+    await putIn(stub, "a", at(0, 0));
+    expect(await fire(stub, "a", C_HOME)).toBe(false); // out of range
     expect(await rocketRows(stub)).toEqual([]);
-    await putIn(stub, "a", 9);
-    await travel(stub, "a", 10);
-    expect(await fire(stub, "a", 11)).toBe(false); // on a trip
-    await putIn(stub, "a", 9);
-    expect(await fire(stub, "a", 11)).toBe(true);
-    expect(await fire(stub, "a", 10)).toBe(false); // the only rocket is gone
+    await putIn(stub, "a", A_HOME);
+    await travel(stub, "a", B_HOME);
+    expect(await fire(stub, "a", C_HOME)).toBe(false); // on a trip
+    await putIn(stub, "a", A_HOME);
+    expect(await fire(stub, "a", C_HOME)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(false); // the only rocket is gone
     const [row] = await rocketRows(stub);
-    expect(row).toMatchObject({ shooter: "a", toBuilding: 11 });
+    expect(row).toMatchObject({ shooter: "a", toBuilding: C_HOME });
   });
 
   test("a fired rocket is public, uses up the item and wakes the room at its strike time", async () => {
@@ -120,7 +133,7 @@ describe("rockets", () => {
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
     await record(stub);
     const now = Date.now();
-    expect(await fire(stub, "a", 10)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
     const [row] = await rocketRows(stub);
     expect(row.strikesAt).toBeGreaterThan(now);
     // A trip of one step takes 5 s; a rocket flies ten times faster.
@@ -139,11 +152,11 @@ describe("rockets", () => {
   test("a strike hurts everyone inside the target, ignoring armor, and tells the victims and the shooter", async () => {
     const { stub } = await parkedMatch(120);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
-    await putIn(stub, "c", 10); // b and c are both in building 10
+    await putIn(stub, "c", B_HOME); // b and c are both in the second parked building
     const before = [(await roster(stub, "b")).hp, (await roster(stub, "c")).hp];
     await record(stub);
     await useRng(stub, lowest);
-    expect(await fire(stub, "a", 10)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
     await land(stub);
     expect((await roster(stub, "b")).hp).toBe(before[0] - 4);
     expect((await roster(stub, "c")).hp).toBe(before[1] - 4);
@@ -151,7 +164,7 @@ describe("rockets", () => {
     expect(await rocketRows(stub)).toEqual([]);
     expect(sentOf("ROCKET_HIT").map((s) => s.to)).toEqual([["b"], ["c"]]);
     expect(sentOf("ROCKET_HIT")[0].message).toMatchObject({ shooterName: "Name-a", damageHalf: 4 });
-    expect(sentOf("ROCKET_STRUCK")).toEqual([{ to: ["a"], message: { type: "ROCKET_STRUCK", to: 10 } }]);
+    expect(sentOf("ROCKET_STRUCK")).toEqual([{ to: ["a"], message: { type: "ROCKET_STRUCK", to: B_HOME } }]);
     expect(sentOf("PLAYER_KILLED")).toEqual([]);
   });
 
@@ -164,7 +177,7 @@ describe("rockets", () => {
     await setHp(stub, "b", 1);
     await record(stub);
     await useRng(stub, lowest);
-    expect(await fire(stub, "a", 10)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
     await land(stub);
     expect((await roster(stub, "b")).place).not.toBeNull();
     expect(sentOf("PLAYER_KILLED")[0].message).toMatchObject({ winnerName: "Name-a", loserName: "Name-b" });
@@ -172,19 +185,19 @@ describe("rockets", () => {
       const item = state.storage.sql
         .exec("SELECT owner_id AS owner, building_id AS building FROM items WHERE id = 2")
         .toArray()[0];
-      expect(item).toEqual({ owner: null, building: 10 });
+      expect(item).toEqual({ owner: null, building: B_HOME });
     });
   });
 
   test("a rocket hits a duelist: the damage is recorded as a use and the duel goes on", async () => {
     const { stub } = await parkedMatch(120);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
-    await putIn(stub, "c", 10);
+    await putIn(stub, "c", B_HOME);
     await runInDurableObject(stub, (room) => startDuels(room));
     expect((await whereabouts(stub)).battles).toBe(1);
     await record(stub);
     await useRng(stub, lowest);
-    expect(await fire(stub, "a", 10)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
     await land(stub);
     const { battles, players } = await whereabouts(stub);
     expect(battles).toBe(1);
@@ -201,7 +214,7 @@ describe("rockets", () => {
       [1, "rocket", 0, "a", null],
       [2, "weapon", 2, "b", null],
     ]);
-    await putIn(stub, "c", 10);
+    await putIn(stub, "c", B_HOME);
     await runInDurableObject(stub, (room) => startDuels(room));
     await setHp(stub, "b", 1);
     await runInDurableObject(stub, (_room, state) => {
@@ -210,7 +223,7 @@ describe("rockets", () => {
     });
     await record(stub);
     await useRng(stub, lowest);
-    expect(await fire(stub, "a", 10)).toBe(true);
+    expect(await fire(stub, "a", B_HOME)).toBe(true);
     await land(stub);
     const { battles, players } = await whereabouts(stub);
     expect(battles).toBe(0);
@@ -225,7 +238,7 @@ describe("rockets", () => {
       const item = state.storage.sql
         .exec("SELECT owner_id AS owner, building_id AS building FROM items WHERE id = 2")
         .toArray()[0];
-      expect(item).toEqual({ owner: null, building: 10 }); // dropped in the building, not taken by c
+      expect(item).toEqual({ owner: null, building: B_HOME }); // dropped in the building, not taken by c
     });
   });
 
@@ -233,7 +246,9 @@ describe("rockets", () => {
     const { stub } = await newMatch(1);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
     const where = (await whereabouts(stub)).players.find((p) => p.id === "a")!.building;
-    const other = [0, 1, 2, 3, 4, 5].find((b) => b !== where && stepsBetween(MAP, where, b) <= 2)!;
+    const other = Array.from({ length: MAP.count }, (_, b) => b).find(
+      (b) => b !== where && stepsBetween(MAP, where, b) <= ITEM_CONFIG.ROCKET.RANGE_STEPS,
+    )!;
     vi.setSystemTime(Date.now() + 61_000);
     expect(await fire(stub, "a", other)).toBe(false);
   });

@@ -14,11 +14,14 @@ import type { GameRoom } from "../src/game-room";
 import { createDuelFighters, type Duelist } from "../src/room/duels";
 import { useFakeClock } from "./clock";
 import {
+  at,
   breakD1,
   FINALIZE_RETRY_MS,
   inspect,
+  mapFor,
   NO_SHOW_MS,
   newMatch,
+  PARKED,
   parkedMatch,
   player,
   putIn,
@@ -163,7 +166,7 @@ describe("the alarm", () => {
 describe("a duel round that cannot be resolved", () => {
   test("is logged with its duel's id, not swallowed, and does not stop the rest of the alarm", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 9);
+    await putIn(stub, "b", PARKED[0]);
     await runInDurableObject(stub, (room) => startDuels(room));
     const battleId = await runInDurableObject(
       stub,
@@ -230,9 +233,9 @@ describe("alarm ticks", () => {
 
   test("an alarm is set for the end of the tick the arrival falls in", async () => {
     const { stub } = await tickingMatch();
-    await putIn(stub, "a", 0);
+    await putIn(stub, "a", at(0, 0));
     vi.setSystemTime(Math.floor(Date.now() / TICK) * TICK + 10); // 10 ms into a tick
-    await travel(stub, "a", 1);
+    await travel(stub, "a", at(1, 0));
     const arrival = Date.now() + stepMs;
     const alarm = (await inspect(stub)).alarm!;
     expect(alarm % TICK).toBe(0);
@@ -242,12 +245,12 @@ describe("alarm ticks", () => {
 
   test("arrivals that fall in the same tick are completed by one alarm", async () => {
     const { stub } = await tickingMatch();
-    await putIn(stub, "a", 0);
-    await putIn(stub, "b", 0);
+    await putIn(stub, "a", at(0, 0));
+    await putIn(stub, "b", at(0, 0));
     vi.setSystemTime(Math.floor(Date.now() / TICK) * TICK + 10);
-    await travel(stub, "a", 1);
+    await travel(stub, "a", at(1, 0));
     vi.setSystemTime(Date.now() + 30); // 30 ms later, still in the same tick
-    await travel(stub, "b", 1);
+    await travel(stub, "b", at(1, 0));
     const alarm = (await inspect(stub)).alarm!;
     // Both arrivals are due by the time of that one alarm.
     vi.setSystemTime(alarm);
@@ -259,9 +262,9 @@ describe("alarm ticks", () => {
 
   test("with no tick the alarm is set for the arrival itself", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "a", 0);
+    await putIn(stub, "a", at(0, 0));
     vi.setSystemTime(Math.floor(Date.now() / TICK) * TICK + 10);
-    await travel(stub, "a", 1);
+    await travel(stub, "a", at(1, 0));
     expect((await inspect(stub)).alarm).toBe(Date.now() + stepMs);
   });
 });
@@ -356,12 +359,13 @@ describe("bots an admin added", () => {
   });
 
   describe("hunting", () => {
-    // The human is known to be heading for the building next to the one the two bots stand in (11 and 12 on the 5 x 5 map of six
-    // players, 5 and 6 on the 4 x 3 map of three; the tests build four buildings per player). A hunter goes straight there. A wanderer keeps out of a building
-    // somebody is heading for, so it never does.
-    const FROM = 11;
-    const TARGET = 12;
-    const SMALL = { from: 5, to: 6 };
+    // The human is known to be heading for the building next to the one the two bots stand in (two neighbours in the
+    // middle of the map of the six-player room, and in the second row of the three-player map). A hunter goes straight
+    // there. A wanderer keeps out of a building somebody is heading for, so it never does.
+    const BIG = mapFor(6);
+    const FROM = at(1, 2, BIG);
+    const TARGET = at(2, 2, BIG);
+    const SMALL = { from: at(1, 1), to: at(2, 1) };
     type BotInternals = {
       runBots(now: number): void;
       botHunterHalf: Map<string, boolean>;

@@ -4,11 +4,35 @@
  */
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { buildingMapFor } from "shared/building-map";
 import { d1Run, storageGetAlarm, storageList } from "../src/cf-async";
 import type { RandomSource } from "../src/duel/random";
 import type { GameRoom, MatchSpec } from "../src/game-room";
 
 export const NO_SHOW_MS = 3_600_000;
+
+/**
+ * The map every test room is built on: `MATCH_MAX_PLAYERS` players and `MATCH_BUILDINGS_PER_PLAYER` buildings each, both
+ * set in `vitest.config.mts` (the only place the numbers live; 4 × 3 players gives a 4-column, 3-row map of 12). The game
+ * is free to change its own default; the tests keep this small map. Name a building by where it is, `at(col, row)`, never
+ * by number, so a test says what its geometry is and a different test map moves the buildings with it.
+ */
+export const TEST_PLAYERS = 3;
+export const TEST_BUILDINGS_PER_PLAYER = Number(env.MATCH_BUILDINGS_PER_PLAYER);
+/** The map of a room with `players` players (the test map for the usual three). */
+export const mapFor = (players: number) => buildingMapFor(players, TEST_BUILDINGS_PER_PLAYER);
+export const TEST_MAP = mapFor(TEST_PLAYERS);
+
+/** The building at column `col`, row `row` of the test map (both from 0). Throws for a cell off the map, so a test never aims at nothing. */
+export function at(col: number, row: number, map = TEST_MAP): number {
+  const id = row * map.cols + col;
+  if (col < 0 || row < 0 || col >= map.cols || id >= map.count)
+    throw new Error(`no building at column ${col}, row ${row}`);
+  return id;
+}
+
+/** The last three buildings, side by side in the bottom row: where `parkedMatch` puts the three players. */
+export const PARKED = [TEST_MAP.count - 3, TEST_MAP.count - 2, TEST_MAP.count - 1] as const;
 export const FINALIZE_RETRY_MS = 5_000;
 let roomNumber = 0;
 
@@ -173,15 +197,15 @@ export const useRng = (stub: DurableObjectStub<GameRoom>, rng: RandomSource) =>
   });
 
 /**
- * A match whose three players are parked in buildings 9, 10 and 11, so a test that moves some of them does not
+ * A match whose three players are parked in the last three buildings (`PARKED`), so a test that moves some of them does not
  * depend on the random buildings they start in (one of them could otherwise land in the building being tested).
  */
 export async function parkedMatch(maxMinutes: number) {
   const match = await newMatch(maxMinutes);
   for (const [id, building] of [
-    ["a", 9],
-    ["b", 10],
-    ["c", 11],
+    ["a", PARKED[0]],
+    ["b", PARKED[1]],
+    ["c", PARKED[2]],
   ] as const)
     await putIn(match.stub, id, building);
   return match;

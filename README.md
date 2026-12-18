@@ -438,6 +438,13 @@ match ending by forfeit or by its time limit, and a result that waits in the roo
 `do-tests/clock.ts` starts at the real time, because an alarm set for a time that has already passed would run at
 once. Duel rounds and socket traffic are covered by the integration tests instead.
 
+The rooms in these tests use their own small map: `MATCH_MAX_PLAYERS` 3 and `MATCH_BUILDINGS_PER_PLAYER` 4 in
+`apps/server/vitest.config.mts` make a 4-column, 3-row map of 12 buildings, whatever the game itself uses (6 per player).
+`do-tests/room-support.ts` reads that binding into `TEST_MAP`, and tests name a building by where it is, `at(col, row)`
+(or `PARKED`, the last three, where `parkedMatch` puts the players), never by number. To test a different map, change
+the binding; `the test map` in `game-room-trips.do.test.ts` fails first if the binding is out of range or the map is too
+small for what the tests assume (at least 4 columns and 3 rows).
+
 The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-connections`, `game-room-trips`, `game-room-writes` and `game-room-items`, plus `item-store.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
 
 CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, typecheck, unit tests, Durable Object tests, a client build, a Worker dry run

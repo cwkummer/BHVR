@@ -4,11 +4,21 @@
  */
 
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { buildingMapFor } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { seededRandom } from "../src/duel/random";
 import type { GameRoom } from "../src/game-room";
-import { forgetRosterRows, newMatch, parkedMatch, putIn, travel, useRng, whereabouts } from "./room-support";
+import {
+  at,
+  forgetRosterRows,
+  newMatch,
+  PARKED,
+  parkedMatch,
+  putIn,
+  TEST_MAP,
+  travel,
+  useRng,
+  whereabouts,
+} from "./room-support";
 
 describe("items", () => {
   type ItemRowSql = { id: number; kind: string; value: number; owner: string | null; building: number | null };
@@ -86,7 +96,7 @@ describe("items", () => {
   test("every building starts with up to one piece of gear and one consumable, in a table that is WITHOUT ROWID and has no index", async () => {
     const { stub } = await newMatch(120);
     const rows = await itemRows(stub);
-    const map = buildingMapFor(3, 4);
+    const map = TEST_MAP;
     // Each slot is rolled separately (75% each), so a building holds nothing, one item or both: gear first, then the consumable.
     expect(rows.length).toBeLessThanOrEqual(2 * map.count);
     expect(rows.map((r) => r.id)).toEqual(Array.from({ length: rows.length }, (_, i) => i + 1));
@@ -122,12 +132,12 @@ describe("items", () => {
       [2, "armor", 1, null, 5],
       [3, "haste", 0, null, 5],
     ]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     expect(await ownedBy(stub, "a")).toEqual([2, 3]);
     expect(await inBuilding(stub, 9)).toEqual([1]);
     expect(await bonusesOf(stub, "a")).toEqual({ weapon: 0, armor: 1 });
     // Going back to the first building now takes what was left there.
-    await arrive(stub, "a", 9);
+    await arrive(stub, "a", PARKED[0]);
     expect(await ownedBy(stub, "a")).toEqual([1, 2, 3]);
     expect(await bonusesOf(stub, "a")).toEqual({ weapon: 0, armor: 3 });
   });
@@ -142,7 +152,7 @@ describe("items", () => {
       [4, "chicken", 0, "a", null],
       [5, "chicken", 0, null, 5],
     ]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     expect(await inBuilding(stub, 5)).toEqual([1, 5]); // +3 would make 9; a third chicken does not fit (2 at most)
     expect(await ownedBy(stub, "a")).toEqual([2, 3, 4]);
     expect(await bonusesOf(stub, "a")).toEqual({ weapon: 7, armor: 0 });
@@ -150,12 +160,12 @@ describe("items", () => {
 
   test("an arrival that starts a duel does not take the loot: a duel comes first", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 5, Date.now() - 1_000); // b is waiting there
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000); // b is waiting there
     await seedItems(stub, [
       [1, "weapon", 2, null, 5],
       [2, "haste", 0, null, 5],
     ]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     const battle = await battleRow(stub);
     expect(battle).toMatchObject({ building_id: 5, arriver_id: "a", uses_json: "[]" });
     expect(await inBuilding(stub, 5)).toEqual([1, 2]);
@@ -228,7 +238,7 @@ describe("items", () => {
 
   test("using items in a duel: a heal works at once, one item a round, haste decides who strikes first, chicken leaves the duel", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000);
     await runInDurableObject(stub, (room, state) => {
       forgetRosterRows(room);
       state.storage.sql.exec("UPDATE roster SET hp_half = 20 WHERE player_id = 'a'"); // a is hurt: 10 of 39 hit points
@@ -239,7 +249,7 @@ describe("items", () => {
       [3, "chicken", 0, "a", null],
       [4, "haste", 0, "b", null],
     ]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     await useRng(stub, noDamage);
     const use = async (kind: string, round = 1) => {
       const battle = (await battleRow(stub))!;
@@ -293,12 +303,12 @@ describe("items", () => {
 
   test("haste locks Attack in and chicken locks Flee in: a later choice in the same round is ignored", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000);
     await seedItems(stub, [
       [1, "haste", 0, "a", null],
       [2, "chicken", 0, "b", null],
     ]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     await runInDurableObject(stub, (_room, state) => {
       state.storage.sql.exec("UPDATE battles SET round = 3"); // Flee opens in round 3
     });
@@ -330,9 +340,9 @@ describe("items", () => {
 
   test("a choice to Flee is refused before round 3, but a chicken works in round 1", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000);
     await seedItems(stub, [[1, "chicken", 0, "a", null]]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     const battle = (await battleRow(stub))!;
     await runInDurableObject(stub, (room) => {
       const r = room as unknown as ItemInternals;
@@ -348,9 +358,9 @@ describe("items", () => {
 
   test("a heal at full health is refused and the item is kept; an item the player does not have does nothing", async () => {
     const { stub } = await parkedMatch(120);
-    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000);
     await seedItems(stub, [[1, "heal_large", 0, "a", null]]);
-    await arrive(stub, "a", 5);
+    await arrive(stub, "a", at(1, 1));
     const battle = (await battleRow(stub))!;
     await runInDurableObject(stub, (room) => {
       const r = room as unknown as ItemInternals;
