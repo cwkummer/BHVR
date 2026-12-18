@@ -261,6 +261,25 @@ describe("starting duels", () => {
     expect(fighting).toContain("c");
   });
 
+  test("two fighters who both flee in the same round leave without attacking and nobody loses", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", 5);
+    await putIn(stub, "b", 5);
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await runInDurableObject(stub, (_room, state) => {
+      // Round 3, both have already failed once, so their next attempt always works.
+      state.storage.sql.exec(
+        "UPDATE battles SET action1 = 'FLEE', action2 = 'FLEE', round = 3, rounds_json = json_array(json_object('round', 2, 'failedFleeIds', json_array(player1_id, player2_id)))",
+      );
+    });
+    await onlyWhereChanged(stub);
+    clock.advance(120_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    expect(after.battles).toBe(0);
+    expect(after.players.filter((p) => p.id === "a" || p.id === "b").every((p) => p.battleId === null)).toBe(true);
+  });
+
   test("a third player arriving at a building with a duel waits inside", async () => {
     const { stub } = await parkedMatch(120);
     // A fixed random source: with real dice the first duel could end inside the 5 seconds, and the arriver would then

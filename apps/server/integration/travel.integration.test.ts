@@ -110,6 +110,8 @@ describe("what is hidden", () => {
   const BYSTANDER_TYPES = new Set<ServerMessage["type"]>([
     "SYNC_STATE",
     "TRIPS_STARTED",
+    "DUEL_BUILDINGS",
+    "ROCKETS_LAUNCHED",
     "SELF_UPDATE",
     "PLAYER_KILLED",
     "MATCH_UPDATE",

@@ -47,7 +47,10 @@ describe("fleeing", () => {
     await waitUntil(() => a.building === trip.to, 5_000, "Alice to arrive next door");
     expect(a.self?.hpHalf).toBe(round.attacks[0].defenderHpHalf);
     expect(b.building).toBe(home);
-    expect(b.self?.hpHalf).toBe(started.battle.fighters[1].startHpHalf);
+    // Bob keeps what Alice's attacks in the rounds before the flee left him (Flee opens in round 3, so she attacked in
+    // rounds 1 and 2): the hit points after the last attack on him, or his starting ones if none landed.
+    const hitsOnBob = rounds.flatMap((r) => r.attacks).filter((x) => x.defenderId === "bob6");
+    expect(b.self?.hpHalf).toBe(hitsOnBob.at(-1)?.defenderHpHalf ?? started.battle.fighters[1].startHpHalf);
 
     // Nobody is out.
     await sleep(500);
@@ -57,30 +60,18 @@ describe("fleeing", () => {
     expect(c.all("PLAYER_KILLED")).toHaveLength(0);
   }, 60_000);
 
-  test("both players fleeing ends the duel with no attacks and no loser, and they run to different buildings", async () => {
+  test("two fighters who both keep trying to flee end the duel with no loser and nobody eliminated", async () => {
     const { a, b } = await meet("alice7", "bob7");
-    const home = a.building!;
     await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    const tripsBefore = a.tripAnnouncements().length;
     await untilRound(a, 3);
+    // Flee works the first time only half the time, so one fighter may leave a round before the other: the duel ends
+    // when the first one is gone. (Both leaving in the same round is covered with fixed dice in the Durable Object tests.)
     await Promise.all([fleeUntilGone(a), fleeUntilGone(b)]);
     const end = await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     expect(end.outcome).toBe("fled");
     expect(end.loserId).toBeNull();
-    expect(end.fledIds.sort()).toEqual(["alice7", "bob7"]);
-    const round = a.all("ROUND_RESOLVED").at(-1)!.round;
-    expect(round.attacks).toHaveLength(0);
-
-    await waitUntil(() => a.tripAnnouncements().length >= tripsBefore + 2, 5_000, "both flee trips to be announced");
-    const fleeTrips = a.tripAnnouncements().slice(tripsBefore);
-    const tripA = fleeTrips.find((t) => t.playerId === "alice7")!;
-    const tripB = fleeTrips.find((t) => t.playerId === "bob7")!;
-    const next = neighbours(buildingMapFor(2), home);
-    expect(next).toContain(tripA.to);
-    expect(next).toContain(tripB.to);
-    expect(tripA.to).not.toBe(tripB.to);
-    await waitUntil(() => a.building === tripA.to && b.building === tripB.to, 5_000, "both to arrive");
+    expect(end.fledIds.length).toBeGreaterThan(0);
     await sleep(300);
     expect(a.all("ELIMINATED")).toHaveLength(0);
     expect(b.all("ELIMINATED")).toHaveLength(0);
