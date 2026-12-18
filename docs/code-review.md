@@ -42,7 +42,7 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 ## Keeping the plan complete
 
-`bun run check:review` checks this file against `git ls-files`. It fails if a tracked file is in no chunk, in more than one, or if a listed path matches nothing. Run it whenever a file is added, moved or deleted, and fix the plan in the same commit. It also prints the lines per chunk for the status table. Files kept outside the plan on purpose are passed to it with `--exclude <glob>`.
+`bun run check:review` checks this file against `git ls-files`. It fails if a tracked file is in no chunk, in more than one, or if a listed path matches nothing. Run it whenever a file is added, moved or deleted, and fix the plan in the same commit. It also prints the lines per chunk for the status table. Files kept outside the plan on purpose are passed to it with `--exclude <glob>`; the `check:review` script in `package.json` already excludes the project instructions (`CLAUDE.md`) and the `.claude/` settings and skill files, which are tooling rather than product code.
 
 ## Status
 
@@ -272,6 +272,7 @@ The match itself. It ties chunks 2 to 7 together: the match lifecycle, message h
 - `apps/server/src/game-room.ts`
 - `apps/server/src/match-stats.ts`
 - `apps/server/do-tests/game-room.do.test.ts`
+- `apps/server/do-tests/game-room-rockets.do.test.ts`
 - `apps/server/src/__tests__/match-stats.test.ts`
 
 **Splitting into two sittings:**
@@ -444,6 +445,7 @@ Everything a player sees during a match: the map, the header and timer, trips, t
 - `apps/client/src/components/BattleModal.tsx`
 - `apps/client/src/components/BattleResultModal.tsx`
 - `apps/client/src/components/FoundPopup.tsx`
+- `apps/client/src/components/TravelDelayNotice.tsx`
 - `apps/client/src/hooks/useDialogFocus.ts`
 - `apps/client/src/__tests__/battle-modal.test.tsx`
 - `apps/client/src/__tests__/interactions-battle.test.tsx`

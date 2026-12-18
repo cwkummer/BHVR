@@ -20,7 +20,7 @@
     "ci:watch": "sh scripts/ci-watch.sh",
     "ci:ship": "sh scripts/ship-main.sh",
     "check:authors": "sh scripts/check-authors.sh",
-    "check:review": "bun scripts/check-review-coverage.ts",
+    "check:review": "bun scripts/check-review-coverage.ts --exclude CLAUDE.md --exclude .claude/settings.json --exclude .claude/skills/session-handoff/SKILL.md",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "typecheck": "(cd shared && bun run typecheck) && (cd apps/server && bun run typecheck) && (cd apps/client && bun run typecheck)",
