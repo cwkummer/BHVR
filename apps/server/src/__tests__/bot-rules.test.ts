@@ -41,12 +41,11 @@ describe("chooseAction and wantsToFlee", () => {
     failedFleeLastRound,
   });
 
-  test("a hunter wants to flee only below 25% of its hit points, any other bot below 50%", () => {
-    expect(wantsToFlee(sit(19, true))).toBe(true);
-    expect(wantsToFlee(sit(20, true))).toBe(false); // exactly 25% is not below
+  test("a hunter never wants to flee, any other bot only below 50% of its hit points", () => {
+    expect(wantsToFlee(sit(1, true))).toBe(false);
+    expect(wantsToFlee(sit(1, true, true))).toBe(false); // not even after a failed flee
     expect(wantsToFlee(sit(39, false))).toBe(true);
     expect(wantsToFlee(sit(40, false))).toBe(false);
-    expect(wantsToFlee(sit(30, true))).toBe(false); // a hunter at 37% keeps fighting, a non-hunter would flee
     expect(wantsToFlee(sit(30, false))).toBe(true);
   });
 
@@ -55,11 +54,12 @@ describe("chooseAction and wantsToFlee", () => {
     expect(chooseAction(2, sit(1, false))).toBe("ATTACK");
     expect(chooseAction(3, sit(1, false))).toBe("FLEE");
     expect(chooseAction(9, sit(70, false))).toBe("ATTACK");
+    expect(chooseAction(9, sit(1, true))).toBe("ATTACK"); // a hunter never flees
   });
 
   test("a bot whose flee failed last round flees again, at any health, and uses no random numbers", () => {
-    expect(chooseAction(4, sit(80, true, true))).toBe("FLEE");
-    expect(chooseAction(2, sit(80, true, true))).toBe("ATTACK"); // (a failure cannot happen before round 3)
+    expect(chooseAction(4, sit(80, false, true))).toBe("FLEE");
+    expect(chooseAction(2, sit(80, false, true))).toBe("ATTACK"); // (a failure cannot happen before round 3)
   });
 });
 

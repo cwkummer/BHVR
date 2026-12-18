@@ -73,9 +73,9 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 A bot the room plays for an admin (`is_bot` in the roster) rolls **5 dice instead of 6 when it attacks or defends against a non-bot** (`ROOM_BOT_ATTACK_DICE`, `ROOM_BOT_DEFENSE_DICE`); against another room bot it rolls 6d6 both ways. Test bots (real accounts) roll 6d6.
 
-In a duel a bot chooses once per round, with no random draw (`chooseAction`, `wantsToFlee`): it **Flees** from round 3 (`FLEE_FROM_ROUND`) when its hit points are below **25%** of its maximum if it is a hunter, or below **50%** if not, or when its last flee attempt failed (the next try always works). Otherwise it Attacks. Before round 3 it always attacks.
+In a duel a bot chooses once per round, with no random draw (`chooseAction`, `wantsToFlee`): it **Flees** from round 3 (`FLEE_FROM_ROUND`) when its hit points are below **50%** of its maximum or when its last flee attempt failed (the next try always works), **unless it is hunting: a hunter never flees**. Otherwise it Attacks. Before round 3 it always attacks.
 
-Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load (a hunting bot that carries a **rocket** also fires it, before it sets off, at the building of the nearest player it has heard of when that building is within the rocket's range: `chooseRocketTarget`, used by the room's admin bots in `runBots` and by `integration/support/bot.ts`, so load tests exercise rockets): **chicken** whenever it would flee (its hit points are below its flee threshold), in any round, if it has one, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter and is attacking this round (haste forces an Attack, so a bot that is fleeing never uses it). The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
+Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load (a hunting bot that carries a **rocket** also fires it, before it sets off, at the building of the nearest player it has heard of when that building is within the rocket's range: `chooseRocketTarget`, used by the room's admin bots in `runBots` and by `integration/support/bot.ts`, so load tests exercise rockets): **chicken** whenever it would flee (its hit points are below its flee threshold; a hunter never does), in any round, if it has one, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter and is attacking this round (haste forces an Attack, so a bot that is fleeing never uses it). The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
 
 _Why:_ Flee is a real option with its own server rules (a fled round still takes the hit, a flee can fail, nobody is eliminated, a fled player can be fought again). Fleeing when hurt, like a player would, keeps those paths exercised under load without making matches endless. It replaced a random 1-in-10 flee.
 
@@ -95,13 +95,13 @@ Without hunting, bots wander at random. Players inside buildings are invisible, 
 
 When a bot hunts it heads for another player instead of wandering:
 
-- **From the 4-minute mark** (24 seconds at the fast pace), each bot still playing has a **one in two chance** of starting to hunt. The draw is made once per bot, at the start, from its own seeded random source (`seed ^ 0x5bd1e995`), so it does not depend on when the bot happens to look.
-- **From the 8-minute mark** (48 seconds at the fast pace), **every bot hunts.**
+- **From the 3-minute mark** (18 seconds at the fast pace), each bot still playing has a **one in two chance** of starting to hunt. The draw is made once per bot, at the start, from its own seeded random source (`seed ^ 0x5bd1e995`), so it does not depend on when the bot happens to look.
+- **From the 6-minute mark** (36 seconds at the fast pace), **every bot hunts.**
 - **Once three or fewer players are left in the match, every bot hunts**, at any time (`HUNT_ALL_WHEN_ALIVE`). A bot knows how many are left from the match updates it receives; until it has heard, it uses the times above.
 
 `isHunting` in `shared/bot-moves.ts` holds these rules.
 
-The rules are tested in two places. `bot-moves.integration.test.ts` checks `isHunting` alone. `apps/server/do-tests/game-room.do.test.ts` ("hunting") checks that a real room acts on them: with a fake clock it makes bots set off just before and at the 4- and 8-minute marks and with three players left, and checks that a hunter heads for a player it has heard of while a wanderer keeps out of that building. A bot only decides when it leaves a building, so it switches at its next departure, not at the exact mark.
+The rules are tested in two places. `bot-moves.integration.test.ts` checks `isHunting` alone. `apps/server/do-tests/game-room.do.test.ts` ("hunting") checks that a real room acts on them: with a fake clock it makes bots set off just before and at the 3- and 6-minute marks and with three players left, and checks that a hunter heads for a player it has heard of while a wanderer keeps out of that building. A bot only decides when it leaves a building, so it switches at its next departure, not at the exact mark.
 
 ### What a hunter knows
 
@@ -151,8 +151,8 @@ Everything a bot chooses at random comes from a seeded generator (`seededRandom`
 | --------------------------------------- | ---------- | ------------ |
 | Wait in a building (one time in five)   | 1 to 2 s   | 0.1 to 0.2 s |
 | Wait in a building (four times in five) | 3 to 8 s   | 0.3 to 0.8 s |
-| Half the bots start hunting             | 4 min      | 24 s         |
-| All bots hunt                           | 8 min      | 48 s         |
+| Half the bots start hunting             | 3 min      | 18 s         |
+| All bots hunt                           | 6 min      | 36 s         |
 | Waiting for an incoming player, at most | 11 s       | 1.1 s        |
 | A dropper closes its connection         | 5 min      | 30 s         |
 | A dropper stays away                    | 20 s       | 2 s          |

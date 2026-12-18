@@ -423,13 +423,13 @@ describe("bots an admin added", () => {
       });
     };
 
-    test("none hunt before 4 minutes, half from 4 minutes, all from 8 minutes", async () => {
+    test("none hunt before 3 minutes, half from 3 minutes, all from 6 minutes", async () => {
       const stub = await botMatch(5);
-      const before4 = await setOff(stub, HUNT_HALF_AFTER_MS - 1_000);
-      expect(before4.half).not.toBeNull();
-      expect(before4.half).not.toBe(TARGET);
-      expect(before4.rest).not.toBeNull();
-      expect(before4.rest).not.toBe(TARGET);
+      const before3 = await setOff(stub, HUNT_HALF_AFTER_MS - 1_000);
+      expect(before3.half).not.toBeNull();
+      expect(before3.half).not.toBe(TARGET);
+      expect(before3.rest).not.toBeNull();
+      expect(before3.rest).not.toBe(TARGET);
 
       expect(await setOff(stub, HUNT_HALF_AFTER_MS)).toMatchObject({ half: TARGET });
       expect((await setOff(stub, HUNT_HALF_AFTER_MS)).rest).not.toBe(TARGET);

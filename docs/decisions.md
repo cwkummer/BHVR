@@ -1125,3 +1125,10 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Decision:** `HP_BASE` is 25 (was 30), so a Stamina 3, 4 or 5 fighter has 34, 37 or 40 hit points (was 39, 42, 45). Duels are shorter: 9.67 rounds on average (was 10.99), shortest pairing 6.88 (7.85), longest 13.69 (15.60). Field win rates run from 48.84% (A3/D4/S5) to 51.08% (A4/D5/S3) (were 47.98% to 51.91%). One less weapon wins 35.69% (was 34.82%), one less armor 36.60% (35.77%).
 - **Why:** shorter duels. The balance targets in `apps/server/scripts/duel-targets.ts` (bands, gear tables) were re-baselined to the new exact values, and `balance:duel:exact` and `balance:duel` both pass.
 - **Where:** `shared/duel-config.ts`, `apps/server/scripts/duel-targets.ts`, `apps/client/scripts/screens.tsx`, the duel, room, DO and integration tests (hit points in half-points: 68, 74, 80).
+
+### Bots hunt from 3 and 6 minutes, and a hunter never flees
+
+- **Date:** 2026-12-18.
+- **Decision:** half of the bots start hunting 3 minutes into a match and all of them 6 minutes in (18 s and 36 s at the fast pace), instead of 4 and 8 minutes. A hunting bot never flees (`wantsToFlee` is false while it hunts, even after a failed flee), so it never uses a chicken either. A bot that does not hunt still flees below half of its hit points or after a failed flee.
+- **Why:** shorter matches, and hunters that fight to the end end duels (and the match) sooner. This replaces the 4 and 8 minute times and the hunter's flee threshold of 25% (`HUNTER_FLEE_BELOW`, removed). Older entries keep the numbers they were written with.
+- **Where:** `shared/bot-moves.ts`, `apps/server/src/__tests__/bot-rules.test.ts`, `apps/server/do-tests/game-room.do.test.ts`, `apps/server/integration/bot-moves.integration.test.ts`, the comments in `integration/support/bot.ts` and `integration/load/full-match.load.test.ts`, `docs/bots.md`, `docs/admin.md`.

@@ -59,14 +59,14 @@ export function moveToward(map: BuildingMap, from: number, target: number, rng: 
 }
 
 /** How far into a match (ms, at the real pace) half of the bots (chosen at random) start hunting, and when all of them do. */
-export const HUNT_HALF_AFTER_MS = 4 * 60_000;
-export const HUNT_ALL_AFTER_MS = 8 * 60_000;
+export const HUNT_HALF_AFTER_MS = 3 * 60_000;
+export const HUNT_ALL_AFTER_MS = 6 * 60_000;
 /** Every bot hunts, whatever the time, once this many players or fewer are left in its match. */
 export const HUNT_ALL_WHEN_ALIVE = 3;
 
 /**
- * Whether a bot hunts (heads for other players to start duels) `elapsedMs` into the match: never before the four-minute
- * mark; after it only the bots that drew `inHalf`; after the eight-minute mark all of them; and at any time all of them
+ * Whether a bot hunts (heads for other players to start duels) `elapsedMs` into the match: never before the three-minute
+ * mark; after it only the bots that drew `inHalf`; after the six-minute mark all of them; and at any time all of them
  * once `playersAlive` (as the bot knows it, null when it does not yet) is `HUNT_ALL_WHEN_ALIVE` or fewer. `scale`
  * shrinks both times (the load test's fast pace).
  */
@@ -84,9 +84,7 @@ export function dwellMs(rng: RandomSource, pace: number): number {
   return pace * (rng.nextInt(10) < 2 ? 1_000 + rng.nextInt(1_001) : 3_000 + rng.nextInt(5_001));
 }
 
-/** A bot that hunts wants to flee below this share of its maximum hit points... */
-export const HUNTER_FLEE_BELOW = 0.25;
-/** ...and one that does not hunt below this share. */
+/** A bot that does not hunt wants to flee below this share of its maximum hit points (a hunter never flees). */
 export const OTHER_FLEE_BELOW = 0.5;
 
 /** What a bot knows when deciding whether to flee: its hit points, whether it hunts and whether its last attempt failed. */
@@ -100,12 +98,13 @@ export type FleeSituation = {
 };
 
 /**
- * Whether a bot wants to leave the duel: its last attempt failed, or it is below a quarter of its hit points when it hunts
- * and below half when it does not. Whether it can try this round is another matter (`chooseAction`; a chicken works in any round).
+ * Whether a bot wants to leave the duel: never when it hunts; otherwise its last attempt failed, or it is below half of
+ * its hit points. Whether it can try this round is another matter (`chooseAction`; a chicken works in any round).
  */
 export function wantsToFlee(s: FleeSituation): boolean {
+  if (s.hunting) return false;
   if (s.failedFleeLastRound) return true;
-  return s.mineHalf < s.maxHalf * (s.hunting ? HUNTER_FLEE_BELOW : OTHER_FLEE_BELOW);
+  return s.mineHalf < s.maxHalf * OTHER_FLEE_BELOW;
 }
 
 /** A bot's choice for round `round`: Flee when it wants to and the round allows it (`FLEE_FROM_ROUND`), otherwise Attack. It draws no random numbers. */
