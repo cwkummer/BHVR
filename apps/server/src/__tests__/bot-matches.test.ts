@@ -98,6 +98,7 @@ describe("the test pace", () => {
       roundMs: 275,
       graceMs: 25,
       tripAnnounceMs: 100,
+      duelAvoidDelayMs: 300,
       matchMinutes: 2,
       noShowSeconds: 3,
       absentSeconds: 6,

@@ -88,6 +88,29 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
+  test("the buildings with a duel come with the sync and are replaced by each update; a delayed trip is noted until arrival", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    await run(() => s.ws().message(syncMsg({ duelBuildings: [3] } as never)));
+    expect(s.hook().duelBuildings).toEqual([3]);
+    await run(() => s.ws().message({ type: "DUEL_BUILDINGS", buildingIds: [3, 5] } as unknown as ServerMessage));
+    expect(s.hook().duelBuildings).toEqual([3, 5]);
+    await run(() => s.ws().message({ type: "DUEL_BUILDINGS", buildingIds: [] } as unknown as ServerMessage));
+    expect(s.hook().duelBuildings).toEqual([]);
+    await run(() => s.ws().message({ type: "TRAVEL_DELAYED", ms: 3000 } as unknown as ServerMessage));
+    expect(s.hook().travelDelayMs).toBe(3000);
+    await run(() => s.hook().dismissTravelDelay());
+    expect(s.hook().travelDelayMs).toBeNull();
+    await run(() => s.ws().message({ type: "TRAVEL_DELAYED", ms: 3000 } as unknown as ServerMessage));
+    await run(() =>
+      s
+        .ws()
+        .message({ type: "SELF_UPDATE", self: selfState({ buildingId: 6, trip: null }) } as unknown as ServerMessage),
+    ); // arrived
+    expect(s.hook().travelDelayMs).toBeNull();
+    await unmount(s);
+  });
+
   test("a new sync replaces the trips and the player's state", async () => {
     const s = await mount();
     await run(() => s.ws().open());

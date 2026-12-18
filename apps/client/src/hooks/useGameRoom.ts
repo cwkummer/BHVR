@@ -106,6 +106,10 @@ export function useGameRoom(
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const [self, setSelf] = useState<SelfState | null>(null);
   const [trips, setTrips] = useState<Record<string, Trip>>({});
+  // The buildings where a duel is running (public), and, while a player's trip is longer because they left a building
+  // where a duel was running, how much longer (ms).
+  const [duelBuildings, setDuelBuildings] = useState<number[]>([]);
+  const [travelDelayMs, setTravelDelayMs] = useState<number | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const nextAnnouncementId = useRef(1);
   // What the player picked up on arriving, shown in a popup until they close it; pickups made meanwhile are added.
@@ -255,6 +259,7 @@ export function useGameRoom(
             setDuelOver(null);
             setSelf(msg.self);
             setTrips(Object.fromEntries(msg.trips.map((t) => [t.playerId, t])));
+            setDuelBuildings(msg.duelBuildings ?? []);
             setBattle(msg.battle);
             setCanPauseDuels(msg.canPauseDuels === true);
             setMatchInfo(msg.match);
@@ -264,6 +269,15 @@ export function useGameRoom(
 
           case "SELF_UPDATE":
             setSelf(msg.self);
+            if (!msg.self.trip) setTravelDelayMs(null); // arrived: the notice has done its job
+            break;
+
+          case "DUEL_BUILDINGS":
+            setDuelBuildings(msg.buildingIds);
+            break;
+
+          case "TRAVEL_DELAYED":
+            setTravelDelayMs(msg.ms);
             break;
 
           case "TRIPS_STARTED":
@@ -395,6 +409,8 @@ export function useGameRoom(
       old?.close();
       setSelf(null);
       setTrips({});
+      setDuelBuildings([]);
+      setTravelDelayMs(null);
       setAnnouncements([]);
       setFound(null);
       setBattle(null);
@@ -413,6 +429,8 @@ export function useGameRoom(
   const dismissBattleResult = useCallback(() => setBattleResult(null), []);
   /** The player closes the popup of what they found. */
   const dismissFound = useCallback(() => setFound(null), []);
+  /** The player closes the notice that their trip was delayed. */
+  const dismissTravelDelay = useCallback(() => setTravelDelayMs(null), []);
   /** The player leaves the duel screen they were kept on after winning. */
   const dismissDuelOver = useCallback(() => {
     // Only while the finished duel is still the one on screen: a new duel that has just started is not closed by this.
@@ -484,6 +502,9 @@ export function useGameRoom(
     latencyMs,
     self,
     trips,
+    duelBuildings,
+    travelDelayMs,
+    dismissTravelDelay,
     announcements,
     found,
     dismissFound,

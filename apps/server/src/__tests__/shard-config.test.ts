@@ -85,6 +85,7 @@ describe("matchConfigFromEnv", () => {
         MATCH_FINALIZE_RETRY_MS: "600",
         MATCH_TRAVEL_STEP_MS: "200",
         MATCH_TRIP_ANNOUNCE_MS: "50",
+        MATCH_DUEL_AVOID_DELAY_MS: "300",
         MATCH_ALARM_TICK_MS: "250",
         MATCH_BUILDINGS_PER_PLAYER: "2",
         MATCH_ORDERED_START: "1",
@@ -102,6 +103,7 @@ describe("matchConfigFromEnv", () => {
       finalizeRetryMs: 600,
       travelStepMs: 200,
       tripAnnounceMs: 50,
+      duelAvoidDelayMs: 300,
       alarmTickMs: 250,
       buildingsPerPlayer: 2,
       orderedStart: true,
@@ -123,6 +125,10 @@ describe("matchConfigFromEnv", () => {
     for (const bad of ["abc", "-1", "60001", "1.5", ""]) {
       expect(matchConfigFromEnv({ MATCH_TRIP_ANNOUNCE_MS: bad }).tripAnnounceMs).toBe(1000);
     }
+    expect(matchConfigFromEnv({ MATCH_DUEL_AVOID_DELAY_MS: "0" }).duelAvoidDelayMs).toBe(0); // 0 turns the delay off
+    for (const bad of ["abc", "-1", "60001", "1.5", ""]) {
+      expect(matchConfigFromEnv({ MATCH_DUEL_AVOID_DELAY_MS: bad }).duelAvoidDelayMs).toBe(3000);
+    }
     expect(matchConfigFromEnv({ MATCH_ALARM_TICK_MS: "100" }).alarmTickMs).toBe(100); // a tick can be switched on
     expect(matchConfigFromEnv({ MATCH_ALARM_TICK_MS: "0" }).alarmTickMs).toBe(0);
     for (const bad of ["abc", "-1", "5001", "1.5", ""]) {
@@ -143,6 +149,7 @@ describe("matchConfigFromEnv", () => {
     expect(MATCH_CONFIG).toMatchObject({
       travelStepMs: 5000,
       tripAnnounceMs: 1000,
+      duelAvoidDelayMs: 3000,
       alarmTickMs: 0,
       orderedStart: false,
     });

@@ -154,6 +154,7 @@ async function boot(users: SeedUser[], options: StartOptions, started: Started):
         DUEL_ACTION_GRACE_MS: String(pace.graceMs),
         MATCH_TRAVEL_STEP_MS: String(pace.stepMs),
         MATCH_TRIP_ANNOUNCE_MS: String(pace.tripAnnounceMs),
+        MATCH_DUEL_AVOID_DELAY_MS: String(pace.duelAvoidDelayMs),
         MATCH_NO_SHOW_SECONDS: String(pace.noShowSeconds),
         MATCH_ABSENT_SECONDS: String(pace.absentSeconds),
         MATCH_SOCKET_SILENCE_MS: String(pace.socketSilenceMs),

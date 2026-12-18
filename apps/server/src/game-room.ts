@@ -111,6 +111,8 @@ import {
   deleteBattle,
   dueArrivals,
   dueBattleIds,
+  duelBuildingIds,
+  duelStartedIn,
   eliminate,
   insertBattle,
   insideAnyBuilding,
@@ -170,6 +172,7 @@ export class GameRoom extends DurableObject<Env> {
   // Trips that have started but are not yet announced, and the timer that announces them.
   private tripBatch: Trip[] = [];
   private tripTimer: ReturnType<typeof setTimeout> | null = null;
+  private duelBuildingsDirty = false;
   // What this room has done, logged as the match ends when `MATCH_STATS=1` (see `match-stats.ts`).
   private readonly stats = new RoomStats();
   // The roster's size and how many are still alive (see `rosterCounts`); null until counted, and again after an elimination.
@@ -431,6 +434,7 @@ export class GameRoom extends DurableObject<Env> {
    */
   private sendInitialSync(server: WebSocket, entry: RosterRow, canPauseDuels: boolean): void {
     const rawBattle = entry.battleId ? (battleById(this.sql, entry.battleId) ?? null) : null;
+    const duelBuildings = duelBuildingIds(this.sql);
 
     const syncMsg: ServerMessage = {
       type: "SYNC_STATE",
@@ -438,6 +442,7 @@ export class GameRoom extends DurableObject<Env> {
       selfId: entry.playerId,
       self: this.selfState(entry),
       trips: this.currentTrips(),
+      ...(duelBuildings.length > 0 ? { duelBuildings } : {}),
       battle: rawBattle ? toBattleState(rawBattle, entry.playerId) : null,
       match: this.matchInfo(this.getMatch()!),
       ...(this.env.BUILD_ID ? { buildId: this.env.BUILD_ID } : {}),
@@ -614,12 +619,16 @@ export class GameRoom extends DurableObject<Env> {
     const map = this.map();
     if (!isBuildingId(map, to) || to === entry.buildingId) return null;
     const stepMs = this.config.travelStepMs;
+    // Leaving a building where a duel was already running when the player walked in costs extra time (the duel is in the way).
+    const duelStartedAt = duelStartedIn(this.sql, entry.buildingId);
+    const delayMs = duelStartedAt !== undefined && duelStartedAt <= entry.arrivedAt ? this.config.duelAvoidDelayMs : 0;
     const trip = this.startTripInTx(
       entry,
       to,
-      travelDurationMs(distanceBetween(map, entry.buildingId, to), stepMs),
+      travelDurationMs(distanceBetween(map, entry.buildingId, to), stepMs) + delayMs,
       now,
     );
+    if (delayMs > 0) this.hub.sendToPlayers([entry.playerId], { type: "TRAVEL_DELAYED", ms: delayMs });
     this.announceTrip(trip);
     this.sendSelf(entry.playerId, {
       ...entry,
@@ -651,8 +660,24 @@ export class GameRoom extends DurableObject<Env> {
     this.tripTimer = null;
     const trips = this.tripBatch;
     this.tripBatch = [];
-    if (this.wiped || trips.length === 0) return;
-    this.hub.broadcast({ type: "TRIPS_STARTED", trips });
+    const duelsChanged = this.duelBuildingsDirty;
+    this.duelBuildingsDirty = false;
+    if (this.wiped) return;
+    if (trips.length > 0) this.hub.broadcast({ type: "TRIPS_STARTED", trips });
+    if (duelsChanged) this.hub.broadcast({ type: "DUEL_BUILDINGS", buildingIds: duelBuildingIds(this.sql) });
+  }
+
+  /**
+   * A duel started or ended: everyone is told which buildings have one running, in the next batch with the trips (or at once
+   * when trips are announced at once). The batch is in memory like the trips'; a reconnecting player gets the list in `SYNC_STATE`.
+   */
+  private announceDuelBuildings(): void {
+    if (this.config.tripAnnounceMs === 0) {
+      this.hub.broadcast({ type: "DUEL_BUILDINGS", buildingIds: duelBuildingIds(this.sql) });
+      return;
+    }
+    this.duelBuildingsDirty = true;
+    this.tripTimer ??= setTimeout(() => this.flushTrips(), this.config.tripAnnounceMs);
   }
 
   /** Writes the start of a trip (call inside `transactionSync` when it must commit with other writes). */
@@ -902,6 +927,7 @@ export class GameRoom extends DurableObject<Env> {
       action2: null,
       status: "ACTIVE" as const,
       usesJson: "[]",
+      startedAt: now,
       pausedAt: null,
       // Whoever just arrived and was paired at once: they take the building's loot only if they win.
       arriverId: arrivingId === p1.id || arrivingId === p2.id ? arrivingId : null,
@@ -911,6 +937,7 @@ export class GameRoom extends DurableObject<Env> {
       insertBattle(this.sql, battle);
       for (const id of [p1.id, p2.id]) setBattle(this.rosterCache, id, battle.id);
     });
+    this.announceDuelBuildings();
 
     for (const id of [p1.id, p2.id]) {
       this.hub.sendToPlayers([id], { type: "BATTLE_STARTED", serverNow: now, battle: toBattleState(battle, id) });
@@ -1083,6 +1110,7 @@ export class GameRoom extends DurableObject<Env> {
       });
       return { elimination, gains: elimination?.gains ?? [], trips };
     });
+    this.announceDuelBuildings();
 
     const log = duelEndLog(fighters, {
       winnerId,
@@ -1353,6 +1381,7 @@ export class GameRoom extends DurableObject<Env> {
     if (this.tripTimer) clearTimeout(this.tripTimer);
     this.tripTimer = null;
     this.tripBatch = [];
+    this.duelBuildingsDirty = false;
     this.rosterCache.clear();
     this.items.clear();
     this.cachedMatch = null;

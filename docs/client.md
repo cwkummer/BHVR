@@ -126,3 +126,7 @@ The client's tests are in `src/__tests__` and run with `bun run test` from the r
 - **A new external script, image or connection** must be added to the Content-Security-Policy in `public/_headers`, or the browser blocks it. Images may come only from this site and `data:` URLs, and there are no `worker-src` or `font-src` rules (the page has none). `security-headers.test.ts` compares the whole policy with the expected list, so a new or wider directive fails it until the test is updated too.
 - **A new message type** goes in `shared/protocol.ts`, which both sides import, so the compiler catches a side that does not handle it.
 - **A new API route** is typed through the server's `AppType`; call it through `createApiClient` rather than `fetch`.
+
+## Duel buildings and the delay notice
+
+`useGameRoom` keeps `duelBuildings` (from `SYNC_STATE.duelBuildings` and `DUEL_BUILDINGS`) and `travelDelayMs` (from `TRAVEL_DELAYED`; cleared when the player closes the notice or a `SELF_UPDATE` shows no trip). `BuildingMap` draws a building with a running duel red (`border-red-500`) with the `duel-flash` animation from `index.css`, a brightness flash every 5 seconds that reduced-motion settings turn off, and adds ", a duel is on" to its label. `TravelDelayNotice` is a small status notice at the bottom of the screen, not a dialog: the map stays usable. `bun run screens match-duels` shows both.

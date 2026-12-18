@@ -29,6 +29,7 @@ import { MatchHeader, RulesDialog } from "../src/components/MatchHeader";
 import { MatchLayout } from "../src/components/MatchLayout";
 import { SignInScreen } from "../src/components/SignInScreen";
 import { StatChoiceScreen } from "../src/components/StatChoiceScreen";
+import { TravelDelayNotice } from "../src/components/TravelDelayNotice";
 import { UpdateRequired } from "../src/components/UpdateRequired";
 
 const CLIENT = join(import.meta.dir, "..");
@@ -78,6 +79,7 @@ function matchScreen(
     kills?: typeof kills;
     map?: MapSize;
     trips?: typeof trips;
+    duelBuildings?: number[];
   } = {},
 ) {
   return (
@@ -97,6 +99,7 @@ function matchScreen(
         here={s.buildingId}
         ownTrip={s.trip}
         trips={opts.trips ?? trips}
+        duelBuildings={opts.duelBuildings}
         clockOffsetMs={0}
         canTravel={s.trip === null}
         onTravel={() => {}}
@@ -318,6 +321,14 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
       matchScreen(self({ buildingId: 40 }), {
         map: buildingMapOfSize(81),
         trips: [{ playerId: "bob", username: "Bob", from: 10, to: 11, departedAt: now - 2000, arrivesAt: now + 3000 }],
+      }),
+  },
+  "match-duels": {
+    about: "Two buildings with a duel running (red, flashing), and the notice that leaving one cost time",
+    render: () =>
+      matchScreen(self(), {
+        duelBuildings: [0, 5],
+        over: <TravelDelayNotice ms={3000} onClose={() => {}} />,
       }),
   },
   "match-low": {

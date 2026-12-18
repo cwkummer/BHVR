@@ -201,6 +201,8 @@ export type ServerMessage =
       buildId?: string;
       /** Whether this player may pause their duels (the room runs with `DUEL_PAUSE_ENABLED` and the player is a real one). Absent means no. */
       canPauseDuels?: boolean;
+      /** The buildings where a duel is running (public: they show red on the map). Absent means none. */
+      duelBuildings?: number[];
     }
   | { type: "MATCH_UPDATE"; playersAlive: number }
   // This player lost a duel and is out; the room then closes their socket (`CLOSE_ELIMINATED`). There is no
@@ -212,6 +214,10 @@ export type ServerMessage =
   // batches, at most once per `tripAnnounceMs` (one second by default), so that a busy room sends one message to
   // each player instead of one per trip. A trip may therefore be announced up to that long after it started.
   | { type: "TRIPS_STARTED"; trips: Trip[] }
+  // The buildings where a duel is running changed: this is the whole list now. Sent to everyone, batched with the trips.
+  | { type: "DUEL_BUILDINGS"; buildingIds: number[] }
+  // The receiving player left a building where a duel they walked into is still running, so their trip takes `ms` longer.
+  | { type: "TRAVEL_DELAYED"; ms: number }
   // The receiving player's own state changed (arrived in a building, hit points after a duel).
   | { type: "SELF_UPDATE"; self: SelfState }
   // A duel ended in a death. Sent to everyone, by name only: nothing about where it happened.

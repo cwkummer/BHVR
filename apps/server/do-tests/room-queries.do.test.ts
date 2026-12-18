@@ -182,6 +182,7 @@ const battle = (id: string, over: Partial<BattleRow> = {}): BattleRow => ({
   status: "ACTIVE",
   usesJson: "[]",
   arriverId: null,
+  startedAt: 100,
   pausedAt: null,
   ...over,
 });

@@ -4,3 +4,26 @@
  * BuildingMap.tsx are compiled into the client bundle.
  */
 @import "tailwindcss";
+
+/*
+ * A building where a duel is running: red, and it flashes brighter for a moment every 5 seconds so it catches the eye
+ * without being a constant strobe. Nothing flashes for players who ask for reduced motion.
+ */
+@keyframes duel-flash {
+  0%,
+  16%,
+  100% {
+    filter: none;
+  }
+  4% {
+    filter: brightness(1.9) saturate(1.4);
+  }
+}
+.duel-flash {
+  animation: duel-flash 5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .duel-flash {
+    animation: none;
+  }
+}

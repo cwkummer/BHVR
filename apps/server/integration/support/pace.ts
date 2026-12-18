@@ -15,6 +15,8 @@ export type Pace = {
   /** How long late duel choices still count after a round ends. */
   graceMs: number;
   tripAnnounceMs: number;
+  /** Extra trip time for a player who leaves a building where a duel they arrived into is still running. */
+  duelAvoidDelayMs: number;
   matchMinutes: number;
   /** Seconds after the match starts that a player who has not connected forfeits. */
   noShowSeconds: number;
@@ -54,6 +56,7 @@ export const paceAt = (scale: number): Pace => ({
   roundMs: Math.round(DUEL_CONFIG.ROUND_MS * scale),
   graceMs: Math.round(DUEL_CONFIG.ACTION_GRACE_MS * scale),
   tripAnnounceMs: Math.round(MATCH_CONFIG.tripAnnounceMs * scale),
+  duelAvoidDelayMs: Math.round(MATCH_CONFIG.duelAvoidDelayMs * scale),
   matchMinutes: Math.round(MATCH_CONFIG.maxMinutes * scale),
   // The settings take whole seconds, at least one.
   noShowSeconds: Math.max(1, Math.round(MATCH_CONFIG.noShowSeconds * scale)),

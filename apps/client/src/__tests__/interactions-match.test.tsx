@@ -11,6 +11,7 @@ import type { MatchInfo, SelfState, Trip } from "shared/protocol";
 import { BuildingMap } from "../components/BuildingMap";
 import { FoundPopup } from "../components/FoundPopup";
 import { MatchHeader, RULES_TEXT } from "../components/MatchHeader";
+import { TravelDelayNotice } from "../components/TravelDelayNotice";
 import { button, click, frames, installDom, mount, roots } from "./dom-support";
 
 installDom();
@@ -53,6 +54,24 @@ describe("BuildingMap", () => {
     expect((host.querySelector("button[aria-label='Building B2, you are here']") as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  test("a building with a duel is red and flashes, and says so; the others are not", async () => {
+    const host = await mount(<BuildingMap {...props} duelBuildings={[0, 4]} />);
+    const hot = host.querySelector("button[aria-label='Building B2, you are here, a duel is on']");
+    expect(hot?.querySelector("span")?.className).toContain("duel-flash");
+    expect(hot?.querySelector("span")?.className).toContain("border-red-500");
+    expect(host.querySelector("button[aria-label='Travel to building A1, 7.1 seconds, a duel is on']")).not.toBeNull();
+    const calm = host.querySelector("button[aria-label='Travel to building B3, 5 seconds']");
+    expect(calm?.querySelector("span")?.className).not.toContain("duel-flash");
+  });
+
+  test("the delay notice says how much longer the trip takes and can be closed", async () => {
+    let closed = 0;
+    const host = await mount(<TravelDelayNotice ms={3000} onClose={() => closed++} />);
+    expect(host.textContent).toContain("Delayed avoiding the ongoing duel (+3 s)");
+    await click(host.querySelector("button[aria-label='Close notice']") as HTMLButtonElement);
+    expect(closed).toBe(1);
   });
 
   test("a trip takes five seconds for every cell of straight-line distance, shown to a tenth of a second", async () => {

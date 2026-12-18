@@ -75,6 +75,8 @@ export const battles = sqliteTable("battles", {
   // The duel's two fighters (`DuelFighter[]` in shared/protocol.ts) and the rounds resolved so far (`DuelRound[]`).
   fightersJson: text("fighters_json").notNull(),
   roundsJson: text("rounds_json").notNull().default("[]"),
+  // When the duel started (epoch ms). A player who arrived in the building before this and is still there is not "avoiding" it.
+  startedAt: integer("started_at").notNull().default(0),
   // The round being played (1-based), when it started and when the alarm resolves it (epoch ms).
   round: integer("round").notNull().default(1),
   roundStartedAt: integer("round_started_at").notNull(),

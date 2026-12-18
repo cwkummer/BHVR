@@ -24,6 +24,8 @@ export const READ_SQL = {
   dueBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL AND round_ends_at <= ?",
   pausedBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NOT NULL",
   battleById: "SELECT * FROM battles WHERE id = ?",
+  duelStartedIn: "SELECT started_at FROM battles WHERE status = 'ACTIVE' AND building_id = ? LIMIT 1",
+  duelBuildings: "SELECT DISTINCT building_id FROM battles WHERE status = 'ACTIVE' ORDER BY building_id",
   battleForAction:
     "SELECT id, status, round, round_ends_at, player1_id, paused_at, uses_json FROM battles WHERE id = ?",
 } as const;
@@ -38,7 +40,7 @@ export const WRITE_SQL = {
   setGear: "UPDATE roster SET weapon_bonus = ?, armor_bonus = ? WHERE player_id = ?",
   eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL WHERE player_id = ?",
   insertBattle:
-    "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status, uses_json, arriver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status, uses_json, arriver_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   setAction1: "UPDATE battles SET action1 = ? WHERE id = ?",
   setAction2: "UPDATE battles SET action2 = ? WHERE id = ?",
   nextRound:
@@ -241,6 +243,7 @@ export const insertBattle = (sql: SqlStorage, b: BattleRow) =>
     b.status,
     b.usesJson,
     b.arriverId,
+    b.startedAt,
   );
 
 /** Records what one fighter chose for the current round. */
@@ -288,8 +291,22 @@ const toBattle = (r: Row): BattleRow => ({
   status: r.status as BattleRow["status"],
   usesJson: r.uses_json as string,
   arriverId: r.arriver_id as string | null,
+  startedAt: r.started_at as number,
   pausedAt: r.paused_at as number | null,
 });
+
+/** When the duel running in a building started (epoch ms), or undefined when none is running there. */
+export const duelStartedIn = (sql: SqlStorage, buildingId: number): number | undefined => {
+  const row = sql.exec(READ_SQL.duelStartedIn, buildingId).toArray()[0];
+  return row ? (row.started_at as number) : undefined;
+};
+
+/** The buildings where a duel is running, in order. */
+export const duelBuildingIds = (sql: SqlStorage): number[] =>
+  sql
+    .exec(READ_SQL.duelBuildings)
+    .toArray()
+    .map((r) => r.building_id as number);
 
 /** A duel by id. */
 export const battleById = (sql: SqlStorage, battleId: string): BattleRow | undefined => {

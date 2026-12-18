@@ -38,6 +38,11 @@ export type MatchConfig = {
   /** Milliseconds the room waits before telling the players about the trips that have started (they go out together). */
   tripAnnounceMs: number;
   /**
+   * Milliseconds added to the trip of a player who arrived in a building where a duel was already running and leaves it
+   * before the duel ends (3 seconds in a real game). 0 turns the delay off.
+   */
+  duelAvoidDelayMs: number;
+  /**
    * Milliseconds the room's alarm is rounded up to: an alarm that is wanted at some time goes off at the next multiple
    * of this, so events due within the same tick are handled by one alarm (each alarm has a fixed cost). 0 (the default)
    * turns it off: every alarm then goes off exactly when it is due. A load test at the real pace saved about one point
@@ -63,6 +68,7 @@ export const MATCH_CONFIG: MatchConfig = {
   finalizeRetryMs: 5_000,
   travelStepMs: TRAVEL_STEP_MS,
   tripAnnounceMs: 1000,
+  duelAvoidDelayMs: 3000,
   alarmTickMs: 0,
   buildingsPerPlayer: BUILDINGS_PER_PLAYER,
   orderedStart: false,
@@ -81,6 +87,7 @@ export type MatchConfigEnv = {
   MATCH_FINALIZE_RETRY_MS?: string;
   MATCH_TRAVEL_STEP_MS?: string;
   MATCH_TRIP_ANNOUNCE_MS?: string;
+  MATCH_DUEL_AVOID_DELAY_MS?: string;
   MATCH_ALARM_TICK_MS?: string;
   MATCH_BUILDINGS_PER_PLAYER?: string;
   MATCH_ORDERED_START?: string;
@@ -117,6 +124,7 @@ export function matchConfigFromEnv(env: MatchConfigEnv, base: MatchConfig = MATC
     finalizeRetryMs: intOr(env.MATCH_FINALIZE_RETRY_MS, base.finalizeRetryMs, 50, 60_000),
     travelStepMs: intOr(env.MATCH_TRAVEL_STEP_MS, base.travelStepMs, 10, 60_000),
     tripAnnounceMs: intOr(env.MATCH_TRIP_ANNOUNCE_MS, base.tripAnnounceMs, 0, 60_000),
+    duelAvoidDelayMs: intOr(env.MATCH_DUEL_AVOID_DELAY_MS, base.duelAvoidDelayMs, 0, 60_000),
     alarmTickMs: intOr(env.MATCH_ALARM_TICK_MS, base.alarmTickMs, 0, 5_000),
     buildingsPerPlayer: intOr(env.MATCH_BUILDINGS_PER_PLAYER, base.buildingsPerPlayer, 1, 8),
     orderedStart: env.MATCH_ORDERED_START === undefined ? base.orderedStart : env.MATCH_ORDERED_START.trim() === "1",

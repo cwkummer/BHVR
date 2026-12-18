@@ -34,6 +34,7 @@ import { MatchHeader } from "./components/MatchHeader";
 import { MatchLayout } from "./components/MatchLayout";
 import { SignInScreen } from "./components/SignInScreen";
 import { StatChoiceScreen } from "./components/StatChoiceScreen";
+import { TravelDelayNotice } from "./components/TravelDelayNotice";
 import { UpdateRequired } from "./components/UpdateRequired";
 import { useGameRoom } from "./hooks/useGameRoom";
 import { useLobbyPoll } from "./hooks/useLobbyPoll";
@@ -435,6 +436,9 @@ function Screens() {
     self,
     trips,
     announcements,
+    duelBuildings,
+    travelDelayMs,
+    dismissTravelDelay,
     found,
     dismissFound,
     battle,
@@ -568,6 +572,9 @@ function Screens() {
         <FoundPopup items={found} onExit={dismissFound} />
       )}
 
+      {/* Told once when leaving a building with a running duel adds time to the trip */}
+      {travelDelayMs !== null && <TravelDelayNotice ms={travelDelayMs} onClose={dismissTravelDelay} />}
+
       {/* The map: travel is possible from a building, when connected and not in a duel */}
       {map && (
         <ErrorBoundary title="The map could not be drawn" message="Reload the page to try again.">
@@ -577,6 +584,7 @@ function Screens() {
             here={self?.buildingId ?? null}
             ownTrip={self?.trip ?? null}
             trips={Object.values(trips)}
+            duelBuildings={duelBuildings}
             clockOffsetMs={clockOffsetMs}
             canTravel={canTravel}
             onTravel={sendTravel}

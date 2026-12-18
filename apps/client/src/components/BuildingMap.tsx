@@ -28,9 +28,11 @@ type GridProps = {
   heading: number | null;
   canTravel: boolean;
   onTravel: (to: number) => void;
+  /** The buildings where a duel is running: drawn red, flashing every 5 seconds. */
+  duelBuildings: readonly number[];
 };
 
-const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: GridProps) {
+const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel, duelBuildings }: GridProps) {
   const cells = Array.from({ length: map.cols * map.rows }, (_, id) => id);
   return (
     <div
@@ -46,25 +48,28 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel }: Gri
         const isHere = id === here;
         const isHeading = id === heading;
         const seconds = here !== null && !isHere ? tripSeconds(map, here, id) : null;
-        const tone = isHere
-          ? "border-sky-400 bg-sky-900/50"
-          : isHeading
-            ? "border-sky-400/70 border-dashed bg-slate-800"
-            : "border-amber-400/50 bg-slate-800 group-enabled:group-hover:bg-slate-700";
+        const hasDuel = duelBuildings.includes(id);
+        const tone = hasDuel
+          ? `border-red-500 bg-red-900/70 duel-flash${isHere ? " ring-2 ring-sky-400" : ""}`
+          : isHere
+            ? "border-sky-400 bg-sky-900/50"
+            : isHeading
+              ? "border-sky-400/70 border-dashed bg-slate-800"
+              : "border-amber-400/50 bg-slate-800 group-enabled:group-hover:bg-slate-700";
         return (
           <button
             key={id}
             type="button"
             disabled={!canTravel || isHere}
             onClick={() => onTravel(id)}
-            title={isHere ? `${label} (you are here)` : seconds === null ? label : `${label} · ${seconds} s`}
-            aria-label={
+            title={`${isHere ? `${label} (you are here)` : seconds === null ? label : `${label} · ${seconds} s`}${hasDuel ? ", a duel is on" : ""}`}
+            aria-label={`${
               isHere
                 ? `Building ${label}, you are here`
                 : seconds === null
                   ? `Building ${label}`
                   : `Travel to building ${label}, ${seconds} seconds`
-            }
+            }${hasDuel ? ", a duel is on" : ""}`}
             className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default sm:pointer-events-none"
           >
             <span
@@ -152,9 +157,23 @@ type Props = {
   clockOffsetMs: number;
   canTravel: boolean;
   onTravel: (to: number) => void;
+  /** The buildings where a duel is running (public). Default none. */
+  duelBuildings?: readonly number[];
 };
 
-export function BuildingMap({ map, selfId, here, ownTrip, trips, clockOffsetMs, canTravel, onTravel }: Props) {
+const NO_DUELS: readonly number[] = [];
+
+export function BuildingMap({
+  map,
+  selfId,
+  here,
+  ownTrip,
+  trips,
+  clockOffsetMs,
+  canTravel,
+  onTravel,
+  duelBuildings = NO_DUELS,
+}: Props) {
   return (
     // The map takes the space left under the panel above it (a size container), and the grid is as large as fits in
     // it, keeping its shape. It is never narrower than 16rem; on a very short window the page scrolls instead.
@@ -167,7 +186,14 @@ export function BuildingMap({ map, selfId, here, ownTrip, trips, clockOffsetMs, 
           minWidth: "16rem",
         }}
       >
-        <Grid map={map} here={here} heading={ownTrip?.to ?? null} canTravel={canTravel} onTravel={onTravel} />
+        <Grid
+          map={map}
+          here={here}
+          heading={ownTrip?.to ?? null}
+          canTravel={canTravel}
+          onTravel={onTravel}
+          duelBuildings={duelBuildings}
+        />
         <Travellers map={map} trips={trips} selfId={selfId} ownTrip={ownTrip} clockOffsetMs={clockOffsetMs} />
       </div>
     </div>

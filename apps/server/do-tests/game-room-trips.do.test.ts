@@ -17,6 +17,7 @@ import {
   onlyWhereChanged,
   parkedMatch,
   putIn,
+  recording,
   startDuels,
   travel,
   useRng,
@@ -275,6 +276,82 @@ describe("starting duels", () => {
     const after = await whereabouts(stub);
     expect(after.battles).toBe(1);
     expect(after.players.find((p) => p.id === "c")).toMatchObject({ building: 5, travelTo: null, battleId: null });
+  });
+
+  describe("avoiding a duel that is running", () => {
+    const DELAY_MS = 3_000;
+    const oneStep = 5_000;
+
+    test("a player who walked into a building with a duel and leaves before it ends takes 3 seconds longer", async () => {
+      const { stub } = await parkedMatch(120);
+      await useRng(stub, seededRandom(1));
+      await putIn(stub, "a", 5);
+      await putIn(stub, "b", 5);
+      await putIn(stub, "c", 4);
+      await runInDurableObject(stub, (room) => startDuels(room));
+      await travel(stub, "c", 5);
+      clock.advance(oneStep);
+      await runDurableObjectAlarm(stub);
+      const left = Date.now();
+      await travel(stub, "c", 4);
+      const c = (await whereabouts(stub)).players.find((p) => p.id === "c")!;
+      expect(c.arrivesAt).toBe(left + oneStep + DELAY_MS);
+    });
+
+    test("nobody is delayed once the duel is over", async () => {
+      const { stub } = await parkedMatch(120);
+      await putIn(stub, "a", 5);
+      await putIn(stub, "b", 5);
+      await runInDurableObject(stub, (room) => startDuels(room));
+      await putIn(stub, "c", 5); // walked in while the duel ran
+      await runInDurableObject(stub, (_room, state) => {
+        state.storage.sql.exec("DELETE FROM battles"); // the duel is over
+      });
+      await travel(stub, "c", 4);
+      const c = (await whereabouts(stub)).players.find((p) => p.id === "c")!;
+      expect(c.arrivesAt).toBe(Date.now() + oneStep);
+    });
+
+    test("the delayed player is told, and nobody else is", async () => {
+      const { stub } = await parkedMatch(120);
+      await useRng(stub, seededRandom(1));
+      await putIn(stub, "a", 5);
+      await putIn(stub, "b", 5);
+      await runInDurableObject(stub, (room) => startDuels(room));
+      await putIn(stub, "c", 5);
+      const sent = await recording(stub, async (room) => {
+        const r = room as unknown as Internals;
+        await r.requestTravel(r.rosterRow("c") as object, 4, Date.now());
+      });
+      expect(sent.messages.filter((m) => m.type === "TRAVEL_DELAYED")).toEqual([
+        { ids: ["c"], type: "TRAVEL_DELAYED", ms: 3_000 },
+      ]);
+    });
+
+    test("everyone is told, in the next batch, which buildings have a duel as it starts and ends", async () => {
+      const { stub } = await parkedMatch(120);
+      await putIn(stub, "a", 5);
+      await putIn(stub, "b", 5);
+      const told = await runInDurableObject(stub, (room, state) => {
+        type Hub = { broadcast(m: { type: string; buildingIds?: number[] }): void };
+        const r = room as unknown as { hub: Hub; flushTrips(): void };
+        const seen: (number[] | undefined)[] = [];
+        const { broadcast } = r.hub;
+        r.hub.broadcast = (m) => {
+          if (m.type === "DUEL_BUILDINGS") seen.push(m.buildingIds);
+          broadcast.call(r.hub, m as never);
+        };
+        startDuels(room);
+        expect(seen).toEqual([]); // batched, not sent at once
+        r.flushTrips();
+        state.storage.sql.exec("DELETE FROM battles");
+        (room as unknown as { announceDuelBuildings(): void }).announceDuelBuildings();
+        r.flushTrips();
+        r.hub.broadcast = broadcast;
+        return seen;
+      });
+      expect(told).toEqual([[5], []]);
+    });
   });
 
   test("players who arrive together are paired in the order they set off, not by id", async () => {

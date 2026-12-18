@@ -199,6 +199,15 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Rejected:** fewer dice on defense too; a lower Attack stat (visible and misleading).
 - **Where:** `shared/duel-config.ts`, `apps/server/src/duel/rules.ts` (`rollDice`, `Fighter.attackDice`), `apps/server/src/room/duels.ts`, `apps/server/src/game-room.ts` (`duelist`), tests in `duel.test.ts`, `room-logic.test.ts`, `game-room.do.test.ts`, `docs/bots.md`, `docs/configuration.md`.
 
+### Leaving a building with a running duel costs 3 seconds; duel buildings show red
+
+- **Date:** 2026-12-18.
+- **Decision:** a player who walked into a building where a duel was already running, and leaves before it ends, has their trip made `MATCH_DUEL_AVOID_DELAY_MS` (3 s) longer and is sent `TRAVEL_DELAYED {ms}`, which the client shows as a small, closable notice ("Delayed avoiding the ongoing duel (+3 s)") that goes away on arrival. A player who was in the building before the duel started is not delayed (`battles.started_at <= roster.arrived_at` decides; the duel's start time is stored in the new column, DO migration `0003`). Bots get the delay too. The extra time is part of the public trip, so other players can see it (accepted). The buildings with a running duel are public: `SYNC_STATE.duelBuildings` and `DUEL_BUILDINGS`, batched with the trip announcements, and the map draws them red with a flash every 5 seconds (`.duel-flash`, off for reduced motion).
+- **Why:** a third player waiting beside a duel could step out for free; the delay makes waiting inside or leaving a real choice. The red building tells everyone where a fight is.
+- **Reverses:** the earlier decision to drop "buildings red during battle"; Chris asked for it again with this change.
+- **Rejected:** hiding the delay from other players (a separate private trip time would break the shared trip timing); a modal dialog for the notice.
+- **Where:** `apps/server/src/game-room.ts` (`beginTrip`, `announceDuelBuildings`), `room/queries.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0003_*`, `match-config.ts`, `shared/protocol.ts`, `apps/client/src/components/BuildingMap.tsx`, `TravelDelayNotice.tsx`, `hooks/useGameRoom.ts`, `index.css`, `integration/support/pace.ts`, `docs/configuration.md`, `docs/client.md`, `CLAUDE.md`.
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace
