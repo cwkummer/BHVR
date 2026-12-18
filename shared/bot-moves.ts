@@ -92,7 +92,7 @@ const HEALS: readonly ConsumableKind[] = ["heal_large", "heal_medium", "heal_min
 
 /**
  * The consumable a bot uses this round of a duel, if any (the room allows one a round): chicken in place of a flee it was
- * going to make, the biggest heal it has when it is below half its hit points, haste when it has fewer hit points than
+ * going to make, the biggest heal it has when it is below half its hit points, haste (only in a round it attacks) when it has fewer hit points than
  * the other fighter. It takes no random draws, so what a bot does with its items does not change anything else it chooses.
  */
 export function chooseItem(
@@ -106,7 +106,8 @@ export function chooseItem(
     const heal = HEALS.find(have);
     if (heal) return heal;
   }
-  if (hpHalf.mine < hpHalf.theirs && have("haste")) return "haste";
+  // Haste forces an Attack, so a bot that is fleeing never uses it.
+  if (action === "ATTACK" && hpHalf.mine < hpHalf.theirs && have("haste")) return "haste";
   return null;
 }
 

@@ -102,7 +102,7 @@ export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: 
   heal_minor: { name: "3D4 Heal", text: "Restores 3d4 hit points now." },
   heal_medium: { name: "6D4 Heal", text: "Restores 6d4 hit points now." },
   heal_large: { name: "9D4 Heal", text: "Restores 9d4 hit points now." },
-  haste: { name: "Haste", text: "You attack first this round." },
+  haste: { name: "Haste", text: "You attack first and strike twice; locks Attack this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
 };
 

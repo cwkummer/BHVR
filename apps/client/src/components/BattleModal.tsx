@@ -15,8 +15,8 @@
  * loser) and an Exit button. The player leaves when they choose (`onExit`); if a new duel starts first, it replaces this one.
  *
  * Under the Attack and Flee buttons the player's consumables are always listed, each as a large button: a heal works at
- * once (hit points change on the spot), haste makes the user strike first this round, and chicken makes them flee this
- * round without being hit. One may be used per round. Both fighters see what was used. Neither fighter sees the other's
+ * once (hit points change on the spot), haste makes the user strike first and twice this round (and locks Attack), and chicken makes
+ * them flee this round without being hit (and locks Flee). One may be used per round. Both fighters see what was used. Neither fighter sees the other's
  * gear, and an attack shows only its damage: the dice and totals stay on the server.
  *
  * Dev only: when the room lets this player pause (`onPause` is set; see `DUEL_PAUSE_ENABLED`), a Pause button sits by the
@@ -107,7 +107,10 @@ export function BattleModal({
     `${nameOf(a.attackerId)} hits ${nameOf(a.defenderId)} for ${halfText(a.damageHalf)} damage.`;
   // One consumable per round: this round's uses decide what is still allowed and how the round will go for me.
   const myUse = battle.uses.find((u) => u.playerId === myId);
-  const choice: DuelAction = myUse?.kind === "chicken" ? "FLEE" : (battle.myAction ?? "ATTACK");
+  // Haste locks in Attack and chicken locks in Flee: the choice cannot be changed for the rest of the round.
+  const choiceLocked = myUse?.kind === "chicken" || myUse?.kind === "haste";
+  const choice: DuelAction =
+    myUse?.kind === "chicken" ? "FLEE" : myUse?.kind === "haste" ? "ATTACK" : (battle.myAction ?? "ATTACK");
   const secondsLeft = Math.max(0, Math.ceil((left * (barEnd - roundStartedAt)) / 1000));
   // Out of time: a choice made now would arrive too late, so the buttons lock until the next round.
   const paused = pausedAt !== null;
@@ -125,7 +128,7 @@ export function BattleModal({
       type="button"
       ref={action === "ATTACK" ? attackRef : undefined}
       onClick={() => onAction(action)}
-      disabled={locked || myUse?.kind === "chicken"}
+      disabled={locked || choiceLocked}
       aria-pressed={choice === action}
       className={`flex-1 py-5 rounded-lg font-bold text-2xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 border ${
         choice === action

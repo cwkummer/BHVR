@@ -371,7 +371,16 @@ describe("BattleModal", () => {
       expect(isDisabled(itemButton(html, "Chicken"))).toBe(true);
       expect(isDisabled(itemButton(html, "3D4 Heal"))).toBe(true);
       expect(isDisabled(itemButton(html, "Haste"))).toBe(true);
-      expect(html).toContain("You will strike first this round.");
+      expect(html).toContain("You will strike first, twice, this round.");
+    });
+
+    test("haste locks Attack in and chicken locks Flee in: neither button can be changed", () => {
+      const hasted = render(battle({ uses: [{ playerId: "me", kind: "haste", healedHalf: 0, hpHalf: 20 }] }));
+      expect(disabledActionButtons(hasted)).toBe(2);
+      expect(hasted).toMatch(/aria-pressed="true"[^>]*>Attack/);
+      const chicken = render(battle({ uses: [{ playerId: "me", kind: "chicken", healedHalf: 0, hpHalf: 20 }] }));
+      expect(disabledActionButtons(chicken)).toBe(2);
+      expect(chicken).toMatch(/aria-pressed="true"[^>]*>Flee/);
     });
 
     test("the opponent's use does not lock mine", () => {

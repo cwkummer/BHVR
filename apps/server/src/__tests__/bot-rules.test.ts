@@ -52,6 +52,9 @@ describe("chooseItem", () => {
     expect(chooseItem({ haste: 1 }, "ATTACK", { mine: 40, theirs: 30, max: 80 })).toBeNull();
     expect(chooseItem({}, "FLEE", healthy)).toBeNull();
   });
+  test("never uses haste in a round it flees, because haste would force an Attack", () => {
+    expect(chooseItem({ haste: 1 }, "FLEE", { mine: 30, theirs: 40, max: 80 })).toBeNull();
+  });
 });
 
 describe("TripMemory and chooseDestination", () => {

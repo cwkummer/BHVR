@@ -148,8 +148,8 @@ The room is the authoritative game server for one match. It is created by the lo
     item, because it can be taken from the loser of a duel.
   - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste and 2 chicken, and listed in the duel screen. A player may use
     **one per round, free** (it does not replace Attack or Flee): `USE_ITEM`. A heal works at once (never above the
-    maximum; refused at full health). **Haste** makes its user attack first that round (if both use it, the coin
-    decides). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
+    maximum; refused at full health). **Haste** makes its user attack first and twice in a row that round (A, A, then
+    the other fighter), and locks their choice to Attack; if both use it, the coin picks who goes first and each attacks twice (A, A, B, B). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
     (`ITEM_USED`).
   - **Pause (dev deployment only).** A real player (not a bot) may pause and resume their duel with `DUEL_PAUSE`; the
     round's clock stops for both fighters and no choice is accepted until it is resumed (`DUEL_PAUSE_CHANGED`). The

@@ -400,6 +400,7 @@ test("the hand-written duel reads return what the query builder's rows say", asy
       roundEndsAt: 400,
       player1Id: "a",
       pausedAt: null,
+      usesJson: "[]",
     });
     expect(battleForAction(sql, "missing")).toBeUndefined();
   });

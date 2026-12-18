@@ -17,6 +17,7 @@ describe("items", () => {
     rng: { nextInt(n: number): number };
     rosterRow(id: string): object;
     useItem(entry: object, msg: object): void;
+    recordDuelAction(entry: object, msg: object): void;
     shareOutItemsInTx(loser: string, building: number, winner: string | null, arriver: string | null): unknown;
     eliminateInTx(id: string, now: number): unknown;
   };
@@ -288,6 +289,40 @@ describe("items", () => {
     expect(a.travelTo).not.toBeNull();
     expect(a.hp).toBe(42); // 44 after the heal, 1 lost in each of rounds 1 and 2, nothing in the chicken round
     expect(await ownedBy(stub, "a")).toEqual([]);
+  });
+
+  test("haste locks Attack in and chicken locks Flee in: a later choice in the same round is ignored", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await seedItems(stub, [
+      [1, "haste", 0, "a", null],
+      [2, "chicken", 0, "b", null],
+    ]);
+    await arrive(stub, "a", 5);
+    const act = async (id: string, action: string) => {
+      const battle = (await battleRow(stub))!;
+      await runInDurableObject(stub, (room) => {
+        const r = room as unknown as ItemInternals;
+        r.recordDuelAction(r.rosterRow(id), { type: "DUEL_ACTION", battleId: battle.id, round: 1, action });
+      });
+    };
+    const use = async (id: string, kind: string) => {
+      const battle = (await battleRow(stub))!;
+      await runInDurableObject(stub, (room) => {
+        const r = room as unknown as ItemInternals;
+        r.useItem(r.rosterRow(id), { type: "USE_ITEM", battleId: battle.id, round: 1, kind });
+      });
+    };
+    await act("a", "FLEE");
+    expect((await battleRow(stub))!.action2).toBe("FLEE"); // a arrived last, so a is the second fighter
+    await use("a", "haste");
+    expect((await battleRow(stub))!.action2).toBe("ATTACK"); // haste writes Attack over the earlier choice
+    await act("a", "FLEE");
+    expect((await battleRow(stub))!.action2).toBe("ATTACK"); // and a later change is ignored
+    await use("b", "chicken");
+    expect((await battleRow(stub))!.action1).toBe("FLEE");
+    await act("b", "ATTACK");
+    expect((await battleRow(stub))!.action1).toBe("FLEE");
   });
 
   test("a heal at full health is refused and the item is kept; an item the player does not have does nothing", async () => {

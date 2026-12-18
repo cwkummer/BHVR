@@ -130,7 +130,7 @@ describe("duelHintText", () => {
   test("says how the round will go in each state", () => {
     expect(duelHintText({ ...base, over: true })).toBe("The duel is over. Exit when you are ready.");
     expect(duelHintText({ ...base, usedItem: "chicken" })).toContain("flee at the end of this round and nothing");
-    expect(duelHintText({ ...base, usedItem: "haste" })).toBe("You will strike first this round.");
+    expect(duelHintText({ ...base, usedItem: "haste" })).toBe("You will strike first, twice, this round.");
     expect(duelHintText({ ...base, locked: true })).toBe("Locked in: you will attack this round.");
     expect(duelHintText({ ...base, locked: true, myAction: "FLEE" })).toBe("Locked in: you will flee this round.");
     expect(duelHintText(base)).toBe("No choice yet: you will attack in 2s.");

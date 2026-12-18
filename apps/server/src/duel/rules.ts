@@ -59,6 +59,7 @@ export type RoundResult = {
   /**
    * The attacks that happened, in order: none if neither fighter attacked (both fled, or one fled and the other
    * used a chicken), one if only one fighter attacked or the first attack defeated the defender, otherwise two.
+   * A fighter who used haste attacks twice in a row, so there can be up to four (A, A, B, B).
    */
   attacks: AttackResult[];
   /** The fighter defeated this round, or null if both are still standing. */
@@ -226,8 +227,9 @@ export function startDuel(a: Fighter, b: Fighter): DuelState {
  * attack, but is still hit by an enemy attack made before they leave; a fighter who flees and survives the round
  * leaves the duel. The initiative coin decides who attacks first, and a defeated defender never strikes back.
  *
- * `effects` are the consumables used this round. Haste makes its user attack first (when both used it, the coin
- * decides as usual). Chicken makes its user flee, whatever they chose, and no attack against them is made that round.
+ * `effects` are the consumables used this round. Haste makes its user attack (whatever they chose) first and
+ * twice in a row, then the other fighter attacks (when both used it, the coin decides who goes first and each
+ * attacks twice: A, A, B, B). Chicken makes its user flee, whatever they chose, and no attack against them is made that round.
  *
  * Random draws, in order: the initiative coin (always drawn, so haste does not change what the dice do after it), then
  * the attack and defense dice of the first attack, then those of the second attack if there is one. A fighter who
@@ -249,25 +251,34 @@ export function resolveRound(
   const firstIndex = hasted[0] !== hasted[1] ? (hasted[0] ? 0 : 1) : coin;
   const first = fighters[firstIndex];
   const second = fighters[1 - firstIndex];
-  const chosen: Record<string, DuelAction> = {
-    [first.id]: effects[first.id]?.chicken ? "FLEE" : (actions[first.id] ?? "ATTACK"),
-    [second.id]: effects[second.id]?.chicken ? "FLEE" : (actions[second.id] ?? "ATTACK"),
-  };
+  const choose = (f: Fighter): DuelAction =>
+    effects[f.id]?.chicken ? "FLEE" : effects[f.id]?.haste ? "ATTACK" : (actions[f.id] ?? "ATTACK");
+  const chosen: Record<string, DuelAction> = { [first.id]: choose(first), [second.id]: choose(second) };
+
+  // The strikes in order: the first fighter's, then the second's. A hasted fighter strikes twice in a row.
+  const strikes: [Fighter, Fighter][] = [];
+  for (const [attacker, defender] of [
+    [first, second],
+    [second, first],
+  ] as const) {
+    if (chosen[attacker.id] !== "ATTACK" || effects[defender.id]?.chicken) continue;
+    strikes.push([attacker, defender]);
+    if (effects[attacker.id]?.haste) strikes.push([attacker, defender]);
+  }
 
   const attacks: AttackResult[] = [];
   let defeatedId: string | null = null;
-
-  if (chosen[first.id] === "ATTACK" && !effects[second.id]?.chicken) {
+  for (const [attacker, defender] of strikes) {
+    if (defeatedId !== null) break; // the defeated never strikes back, and nothing more is thrown at them
     attacks.push(
-      applyAttack(first, second, { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) }, config),
+      applyAttack(
+        attacker,
+        defender,
+        { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) },
+        config,
+      ),
     );
-    if (second.hpHalf <= 0) defeatedId = second.id; // the defeated defender does not strike back
-  }
-  if (defeatedId === null && chosen[second.id] === "ATTACK" && !effects[first.id]?.chicken) {
-    attacks.push(
-      applyAttack(second, first, { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) }, config),
-    );
-    if (first.hpHalf <= 0) defeatedId = first.id;
+    if (defender.hpHalf <= 0) defeatedId = defender.id;
   }
 
   const fledIds = [first.id, second.id].filter((id) => chosen[id] === "FLEE" && id !== defeatedId);

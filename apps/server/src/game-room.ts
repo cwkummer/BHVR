@@ -781,7 +781,7 @@ export class GameRoom extends DurableObject<Env> {
    * Uses one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. Ignored
    * unless it is in time (like a choice, see `ACTION_GRACE_MS`), the player has not used one this round and has one of
    * that kind, and, for a heal, has hit points to restore. A heal works at once; haste and chicken are applied when
-   * the round is resolved. Both fighters are told, and the user is told their new inventory.
+   * the round is resolved, and lock the user's choice for the round (haste to Attack, chicken to Flee). Both fighters are told, and the user is told their new inventory.
    */
   private useItem(p: RosterRow, msg: Extract<ClientMessage, { type: "USE_ITEM" }>): void {
     if (!p.battleId || msg.battleId !== p.battleId || !isConsumableKind(msg.kind)) return;
@@ -807,6 +807,9 @@ export class GameRoom extends DurableObject<Env> {
     this.transact(() => {
       this.items.remove(item.id);
       setUses(this.sql, battle.id, hpHalf[0], hpHalf[1], JSON.stringify(uses));
+      // Haste locks in Attack and chicken locks in Flee (`recordDuelAction` refuses a change after either).
+      if (msg.kind === "haste") setAction(this.sql, battle.id, mine === 0, "ATTACK");
+      if (msg.kind === "chicken") setAction(this.sql, battle.id, mine === 0, "FLEE");
     });
     this.hub.sendToPlayers([battle.player1Id, battle.player2Id], {
       type: "ITEM_USED",
@@ -915,6 +918,9 @@ export class GameRoom extends DurableObject<Env> {
     if (battle?.status !== "ACTIVE" || battle.pausedAt !== null) return;
     // A choice made just before the timer ran out may arrive a moment after it: it still counts (see `ACTION_GRACE_MS`).
     if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig)) return;
+    // A fighter who used haste or chicken this round has no choice left: haste means Attack, chicken means Flee.
+    const uses = JSON.parse(battle.usesJson) as DuelItemUse[];
+    if (uses.some((u) => u.playerId === p.playerId && (u.kind === "haste" || u.kind === "chicken"))) return;
     setAction(this.sql, battle.id, battle.player1Id === p.playerId, msg.action);
   }
 

@@ -321,12 +321,17 @@ describe("haste and chicken in a round", () => {
         { a: { haste: true }, b: { haste: true } },
       ).result;
       expect(both.firstAttackerId).toBe(plain.firstAttackerId);
-      expect(both.attacks).toEqual(plain.attacks);
+      expect(both.attacks[0]).toEqual(plain.attacks[0]); // the same dice for the first attack
+      if (both.attacks.length === 4) {
+        expect(both.attacks.map((x) => x.attackerId)).toEqual(
+          [plain.firstAttackerId, plain.firstAttackerId].concat(both.attacks[2].attackerId, both.attacks[2].attackerId),
+        );
+      }
     }
   });
 
-  test("haste does not change the dice: the same seed gives the same rolls in the same order", () => {
-    // With the coin already agreeing with haste, the whole round is identical.
+  test("haste does not change the first attack's dice: the same seed gives the same first roll, then the extra attack follows", () => {
+    // With the coin already agreeing with haste, the first attack is identical and the extra one comes right after it.
     for (let seed = 1; seed <= 20; seed++) {
       const plain = resolveRound(state(), seededRandom(seed), DUEL_CONFIG).result;
       const hasted = resolveRound(
@@ -336,7 +341,9 @@ describe("haste and chicken in a round", () => {
         {},
         { [plain.firstAttackerId]: { haste: true } },
       ).result;
-      expect(hasted).toEqual(plain);
+      expect(hasted.attacks[0]).toEqual(plain.attacks[0]);
+      if (hasted.attacks.length > 1) expect(hasted.attacks[1].attackerId).toBe(plain.firstAttackerId);
+      expect(hasted.actions).toEqual(plain.actions);
     }
   });
 

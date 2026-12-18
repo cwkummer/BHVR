@@ -174,6 +174,14 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** less loot makes each item matter more and fewer items to stack into one reliable build; d4 dice make a heal's size more predictable; carrying fewer haste and chicken and more of the big heals keeps healing the main use of loot.
 - **Where:** `shared/item-config.ts`, `apps/server/src/room/items.ts` (`canTake`), `apps/server/src/__tests__/items.test.ts`, `apps/server/do-tests/game-room-items.do.test.ts`, the client tests that name the heals, `README.md`, `docs/configuration.md`.
 
+### Haste strikes twice and locks Attack; chicken locks Flee
+
+- **Date:** 2026-12-18.
+- **Decision:** a fighter who uses haste attacks first and then makes one extra attack straight away, then the other fighter attacks once (A, A, B). Using haste locks that fighter's choice to Attack for the round (the server writes the choice and `recordDuelAction` ignores later changes), and using chicken locks Flee the same way. If both use haste the coin picks who goes first and each attacks twice (A, A, B, B). The coin is still drawn first and each attack draws its own dice in order. The extra attack is skipped if the defender is already defeated or used chicken. A bot never uses haste in a round it flees.
+- **Why:** before, haste only chose who struck first, which is worth little; two strikes make it a real choice. Locking the choice avoids a hasted fighter who "flees" and still attacks, and keeps the buttons honest.
+- **Rejected:** attacking first twice in a round for the haste user and also letting them keep their Flee choice (conflicting: a fleeing fighter would attack); a second strike drawn by a separate coin.
+- **Where:** `apps/server/src/duel/rules.ts` (`resolveRound`), `apps/server/src/game-room.ts` (`useItem`, `recordDuelAction`), `shared/bot-moves.ts` (`chooseItem`), `apps/client/src/components/BattleModal.tsx`, `shared/item-config.ts` (label), `README.md`, `docs/bots.md`.
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace

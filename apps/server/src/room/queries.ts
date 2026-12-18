@@ -24,7 +24,8 @@ export const READ_SQL = {
   dueBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NULL AND round_ends_at <= ?",
   pausedBattleIds: "SELECT id FROM battles WHERE status = 'ACTIVE' AND paused_at IS NOT NULL",
   battleById: "SELECT * FROM battles WHERE id = ?",
-  battleForAction: "SELECT id, status, round, round_ends_at, player1_id, paused_at FROM battles WHERE id = ?",
+  battleForAction:
+    "SELECT id, status, round, round_ends_at, player1_id, paused_at, uses_json FROM battles WHERE id = ?",
 } as const;
 
 /** The room's writes, as plain SQL too (see the top of the file). */
@@ -307,6 +308,7 @@ export const battleForAction = (sql: SqlStorage, battleId: string) => {
         roundEndsAt: r.round_ends_at as number,
         player1Id: r.player1_id as string,
         pausedAt: r.paused_at as number | null,
+        usesJson: r.uses_json as string,
       }
     : undefined;
 };

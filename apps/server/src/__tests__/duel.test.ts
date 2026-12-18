@@ -631,3 +631,54 @@ describe("duel updates from the room's messages (withItemUsed, withRoundResolved
     expect(withRoundResolved(null, last)).toBeNull();
   });
 });
+
+describe("haste (resolveRound)", () => {
+  const a: Fighter = createFighter("a", { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 });
+  const b: Fighter = createFighter("b", { attack: 4, defense: 4, stamina: 4, weaponBonus: 0, armorBonus: 0 });
+  const dice = (n: number) => [...diceFor(n), ...diceFor(n)];
+  const order = (r: { attacks: { attackerId: string }[] }) => r.attacks.map((x) => x.attackerId).join("");
+
+  test("the hasted fighter strikes twice, then the other fighter once, even when the coin favours the other", () => {
+    const rng = scripted([COIN_FIRST, ...dice(20), ...dice(20), ...dice(20)]);
+    const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, {}, { b: { haste: true } });
+    expect(result.firstAttackerId).toBe("b");
+    expect(order(result)).toBe("bba");
+  });
+
+  test("haste forces an Attack, even when the fighter chose Flee", () => {
+    const rng = scripted([COIN_FIRST, ...dice(20), ...dice(20), ...dice(20)]);
+    const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, { b: "FLEE" }, { b: { haste: true } });
+    expect(result.actions.b).toBe("ATTACK");
+    expect(result.fledIds).toEqual([]);
+    expect(order(result)).toBe("bba");
+  });
+
+  test("when both fighters use haste the coin picks who goes first and each strikes twice (A, A, B, B)", () => {
+    const rng = scripted([COIN_SECOND, ...dice(20), ...dice(20), ...dice(20), ...dice(20)]);
+    const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, {}, { a: { haste: true }, b: { haste: true } });
+    expect(result.firstAttackerId).toBe("b");
+    expect(order(result)).toBe("bbaa");
+  });
+
+  test("a defender defeated by the first strike takes no more and strikes back at nothing", () => {
+    const weak = hurt(startDuel(a, b), "b", 1);
+    const rng = scripted([COIN_FIRST, ...diceFor(36), ...diceFor(6), ...dice(20), ...dice(20)]);
+    const { result, state } = resolveRound(weak, rng, DUEL_CONFIG, {}, { a: { haste: true } });
+    expect(order(result)).toBe("a");
+    expect(result.defeatedId).toBe("b");
+    expect(state.winnerId).toBe("a");
+  });
+
+  test("a hasted fighter makes no strike against someone who used chicken", () => {
+    const rng = scripted([COIN_FIRST, ...dice(20)]);
+    const { result } = resolveRound(
+      startDuel(a, b),
+      rng,
+      DUEL_CONFIG,
+      {},
+      { a: { haste: true }, b: { chicken: true } },
+    );
+    expect(result.attacks).toEqual([]);
+    expect(result.fledIds).toEqual(["b"]);
+  });
+});

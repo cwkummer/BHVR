@@ -51,7 +51,7 @@ export type DuelAttack = {
 
 /**
  * A consumable used during a round. A heal restores `healedHalf` half-points at once (never past the maximum) and
- * leaves the user with `hpHalf`; haste and chicken change how the round resolves and have no numbers.
+ * leaves the user with `hpHalf`; haste (attack first and twice, Attack locked in) and chicken (flee untouched, Flee locked in) change how the round resolves and have no numbers.
  */
 export type DuelItemUse = {
   playerId: string;
