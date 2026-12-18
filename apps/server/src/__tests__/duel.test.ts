@@ -683,6 +683,25 @@ describe("haste (resolveRound)", () => {
   });
 });
 
+describe("a fighter with fewer attack dice (resolveRound)", () => {
+  const a: Fighter = {
+    ...createFighter("a", { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 }),
+    attackDice: DUEL_CONFIG.ROOM_BOT_ATTACK_DICE,
+  };
+  const b: Fighter = createFighter("b", { attack: 4, defense: 4, stamina: 4, weaponBonus: 0, armorBonus: 0 });
+
+  test("rolls 5 dice when attacking and 6 when defending; the other fighter rolls 6 and 6", () => {
+    // a strikes first: 5 attack dice (all 3s = 15) and 6 defense dice for b; then b strikes: 6 attack dice, 6 defense dice for a.
+    const rng = scripted([COIN_FIRST, 2, 2, 2, 2, 2, ...diceFor(12), ...diceFor(20), ...diceFor(11)]);
+    const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, {});
+    expect(rng.remaining()).toBe(0);
+    expect(result.attacks.map((x) => [x.attackRoll, x.defenseRoll])).toEqual([
+      [15, 12],
+      [20, 11],
+    ]);
+  });
+});
+
 describe("fleeing (resolveRound)", () => {
   const a: Fighter = createFighter("a", { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 });
   const b: Fighter = createFighter("b", { attack: 4, defense: 4, stamina: 4, weaponBonus: 0, armorBonus: 0 });

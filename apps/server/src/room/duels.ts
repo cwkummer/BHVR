@@ -79,7 +79,12 @@ export function isActionOnTime(now: number, roundEndsAt: number, config: Pick<Du
  * A duelist as the room stores it: what the players are shown (`DuelFighter`) plus the gear, which only the room knows.
  * `toBattleState` (`snapshots.ts`) sends the public part only.
  */
-export type StoredFighter = DuelFighter & { weaponBonus: number; armorBonus: number };
+export type StoredFighter = DuelFighter & {
+  weaponBonus: number;
+  armorBonus: number;
+  /** Dice rolled when attacking, set only for the room's own bots (`ROOM_BOT_ATTACK_DICE`); missing means `DICE_COUNT`. Never sent. */
+  attackDice?: number;
+};
 
 /** A fighter without the gear: what a player is allowed to see of another. */
 export function publicFighter(f: StoredFighter): DuelFighter {
@@ -96,7 +101,7 @@ export function publicFighter(f: StoredFighter): DuelFighter {
 }
 
 /** A player about to duel: their stats and the hit points (half-points) they bring, which carry over from earlier duels. */
-export type Duelist = { id: string; username: string; stats: DuelStats; hpHalf: number };
+export type Duelist = { id: string; username: string; stats: DuelStats; hpHalf: number; isBot?: boolean };
 
 /** A player's maximum hit points (half-points) for the stats they chose: what they start the match with. */
 export function maxHpHalfFor(stats: DuelStats, config: DuelConfig = DUEL_CONFIG): number {
@@ -122,6 +127,7 @@ export function createDuelFighters(
       maxHpHalf: f.maxHpHalf,
       startHpHalf: d.hpHalf,
       drHalf: f.drHalf,
+      ...(d.isBot ? { attackDice: config.ROOM_BOT_ATTACK_DICE } : {}),
     };
   };
   return [wire(first), wire(second)];
@@ -163,6 +169,7 @@ export function resolveDuelRound(
     },
     maxHpHalf: f.maxHpHalf,
     drHalf: f.drHalf,
+    ...(f.attackDice === undefined ? {} : { attackDice: f.attackDice }),
     hpHalf: hp,
   });
   const state = {

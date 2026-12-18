@@ -191,6 +191,14 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Where:** `shared/duel-config.ts`, `apps/server/src/duel/rules.ts` (`resolveRound`), `apps/server/src/room/duels.ts`, `apps/server/src/game-room.ts` (`recordDuelAction`, `botsPlayRound`, `botHunts`), `shared/bot-moves.ts` (`wantsToFlee`, `chooseAction`, `chooseItem`), `shared/protocol.ts` (`DuelRound.failedFleeIds`), `apps/client/src/components/BattleModal.tsx`, the integration helpers `untilRound` and `fleeUntilGone`, `README.md`, `docs/bots.md`, `docs/client.md`, `docs/configuration.md`.
 - **Replaced:** the 1-in-10 random flee for bots (see "One copy of the bot rules" in the review log).
 
+### Fill-queue bots attack with 5d6
+
+- **Date:** 2026-12-18.
+- **Decision:** a bot the room plays for an admin ("Fill with bots") rolls `ROOM_BOT_ATTACK_DICE` (5) dice when it attacks, instead of 6. Its defense roll stays 6d6. The count is stored on the duel's fighter (`StoredFighter.attackDice`, set from `Duelist.isBot`), never sent to players, and a missing value means `DICE_COUNT`, so duels stored earlier are unchanged. Test bots in the integration and load tests are real accounts and keep 6d6.
+- **Why:** the room bots are filler opponents; a slightly weaker attack makes them beatable without changing how a player's duel works.
+- **Rejected:** fewer dice on defense too; a lower Attack stat (visible and misleading).
+- **Where:** `shared/duel-config.ts`, `apps/server/src/duel/rules.ts` (`rollDice`, `Fighter.attackDice`), `apps/server/src/room/duels.ts`, `apps/server/src/game-room.ts` (`duelist`), tests in `duel.test.ts`, `room-logic.test.ts`, `game-room.do.test.ts`, `docs/bots.md`, `docs/configuration.md`.
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace

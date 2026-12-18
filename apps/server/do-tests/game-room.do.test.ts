@@ -11,6 +11,7 @@ import { HUNT_ALL_AFTER_MS, HUNT_HALF_AFTER_MS } from "shared/bot-moves";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm } from "../src/cf-async";
 import type { GameRoom } from "../src/game-room";
+import { createDuelFighters, type Duelist } from "../src/room/duels";
 import { useFakeClock } from "./clock";
 import {
   breakD1,
@@ -334,6 +335,15 @@ describe("bots an admin added", () => {
     expect(roster.filter((r) => r.bot).every((r) => r.absent === null)).toBe(true);
     expect(roster.find((r) => r.id === "a")?.absent).not.toBeNull();
     expect((await inspect(stub)).alarm).toBeLessThan(clock.start() + NO_SHOW_MS);
+  });
+
+  test("room bots duel with 5 attack dice, which the stored fighter carries and only the room knows", async () => {
+    const stub = await botMatch();
+    const fighters = await runInDurableObject(stub, (room) => {
+      const duelist = (room as unknown as { duelist(id: string): Duelist | null }).duelist.bind(room);
+      return createDuelFighters(duelist("bot-1")!, duelist("a")!);
+    });
+    expect(fighters.map((f) => f.attackDice)).toEqual([5, undefined]);
   });
 
   test("are not forfeited when the human no-show deadline passes", async () => {

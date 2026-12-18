@@ -71,6 +71,8 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 ### Fighting
 
+A bot the room plays for an admin (`is_bot` in the roster) rolls **5 dice instead of 6 when it attacks** (`ROOM_BOT_ATTACK_DICE`); its defense roll is still 6d6. Test bots (real accounts) roll 6d6.
+
 In a duel a bot chooses once per round, with no random draw (`chooseAction`, `wantsToFlee`): it **Flees** from round 3 (`FLEE_FROM_ROUND`) when its hit points are below **25%** of its maximum if it is a hunter, or below **50%** if not, or when its last flee attempt failed (the next try always works). Otherwise it Attacks. Before round 3 it always attacks.
 
 Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load: **chicken** whenever it would flee (its hit points are below its flee threshold), in any round, if it has one, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter and is attacking this round (haste forces an Attack, so a bot that is fleeing never uses it). The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.

@@ -873,7 +873,9 @@ export class GameRoom extends DurableObject<Env> {
   /** A player as a duelist: their username, the stats they chose for this game and the hit points they have left. */
   private duelist(playerId: string): Duelist | null {
     const entry = this.rosterRow(playerId);
-    return entry ? { id: entry.playerId, username: entry.username, stats: entry, hpHalf: entry.hpHalf } : null;
+    return entry
+      ? { id: entry.playerId, username: entry.username, stats: entry, hpHalf: entry.hpHalf, isBot: entry.isBot }
+      : null;
   }
 
   /**

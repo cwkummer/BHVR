@@ -32,6 +32,8 @@ export type Fighter = {
   readonly stats: Readonly<DuelStats>;
   readonly maxHpHalf: number;
   readonly drHalf: number;
+  /** Dice this fighter rolls when attacking; missing means `DICE_COUNT`. Defense always rolls `DICE_COUNT`. */
+  readonly attackDice?: number;
   /** Current hit points in half-points. 0 or below means defeated. */
   hpHalf: number;
 };
@@ -143,10 +145,14 @@ export function createFighter(id: string, stats: DuelStats, config: DuelConfig =
 // Attack resolution
 // ---------------------------------------------------------------------------------------------------------
 
-/** DICE_COUNT dice of DICE_SIDES sides, summed (6d6 by default). */
-export function rollDice(rng: RandomSource, config: DuelConfig = DUEL_CONFIG): number {
+/** `count` dice (DICE_COUNT, 6, by default) of DICE_SIDES sides, summed. */
+export function rollDice(
+  rng: RandomSource,
+  config: DuelConfig = DUEL_CONFIG,
+  count: number = config.DICE_COUNT,
+): number {
   let total = 0;
-  for (let i = 0; i < config.DICE_COUNT; i++) total += 1 + rng.nextInt(config.DICE_SIDES);
+  for (let i = 0; i < count; i++) total += 1 + rng.nextInt(config.DICE_SIDES);
   return total;
 }
 
@@ -280,7 +286,7 @@ export function resolveRound(
       applyAttack(
         attacker,
         defender,
-        { attackRoll: rollDice(rng, config), defenseRoll: rollDice(rng, config) },
+        { attackRoll: rollDice(rng, config, attacker.attackDice), defenseRoll: rollDice(rng, config) },
         config,
       ),
     );
