@@ -81,7 +81,10 @@ export type DuelRound = {
   /** The consumables used during this round, in order. They happened before the attacks. */
   uses: DuelItemUse[];
   attacks: DuelAttack[];
+  /** Fighters who fled and got away: the duel ends. */
   fledIds: string[];
+  /** Fighters who tried to flee and failed (they did not attack and stay in the duel). Absent means none. */
+  failedFleeIds?: string[];
 };
 
 /**

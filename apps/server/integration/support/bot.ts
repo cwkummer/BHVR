@@ -7,7 +7,7 @@
  * Every time here is for the real pace and is multiplied by `pace.scale`, so a server running at a tenth of production
  * (see `pace.ts`) gets bots that are a tenth as patient.
  */
-import { chooseAction, chooseItem as chooseItemFor, dwellMs, isHunting } from "shared/bot-moves";
+import { chooseAction, chooseItem as chooseItemFor, dwellMs, isHunting, wantsToFlee } from "shared/bot-moves";
 import { buildingMapOfSize, stepsBetween } from "shared/building-map";
 import { hpNow } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
@@ -61,16 +61,22 @@ export type BotOptions = {
  * The consumable a bot uses this round of a duel, if any (the choice itself is `chooseItem` in `shared/bot-moves.ts`,
  * which the room's own bots use too; this works out the hit points from what the client knows).
  */
-export function chooseItem(c: GameClient, battle: BattleState, action: "ATTACK" | "FLEE"): ConsumableKind | null {
+export function chooseItem(
+  c: GameClient,
+  battle: BattleState,
+  action: "ATTACK" | "FLEE",
+  wantsFlee: boolean,
+): ConsumableKind | null {
   const hp = hpNow(battle.fighters, battle.rounds, battle.uses);
   const me = battle.fighters.find((f) => f.id === c.selfId);
   const other = battle.fighters.find((f) => f.id !== c.selfId);
   if (!me || !other) return null;
-  return chooseItemFor(c.self?.inventory ?? {}, action, {
-    mine: hp[me.id] ?? 0,
-    theirs: hp[other.id] ?? 0,
-    max: me.maxHpHalf,
-  });
+  return chooseItemFor(
+    c.self?.inventory ?? {},
+    action,
+    { mine: hp[me.id] ?? 0, theirs: hp[other.id] ?? 0, max: me.maxHpHalf },
+    wantsFlee,
+  );
 }
 
 /** One bot: travels, fights, and drops once if it is a dropper. Runs until the player is out or the match is over. */
@@ -135,9 +141,17 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       const key = `${battle.id}:${battle.round}`;
       if (key !== lastRound) {
         lastRound = key;
-        const action = chooseAction(rng);
+        const hp = hpNow(battle.fighters, battle.rounds, battle.uses);
+        const me = battle.fighters.find((f) => f.id === c.selfId);
+        const situation = {
+          mineHalf: hp[c.selfId ?? ""] ?? 0,
+          maxHalf: me?.maxHpHalf ?? 1,
+          hunting: hunting(),
+          failedFleeLastRound: battle.rounds.at(-1)?.failedFleeIds?.includes(c.selfId ?? "") ?? false,
+        };
+        const action = chooseAction(battle.round, situation);
         c.chooseAction(action);
-        const item = chooseItem(c, battle, action);
+        const item = chooseItem(c, battle, action, wantsToFlee(situation));
         if (item) c.useItem(item);
       }
       await wait(() => c.battle !== battle, lookMs); // a round resolved, or the duel ended

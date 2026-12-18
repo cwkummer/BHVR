@@ -150,6 +150,7 @@ export function resolveDuelRound(
   config: DuelConfig = DUEL_CONFIG,
   effects: RoundEffects = {},
   uses: readonly DuelItemUse[] = [],
+  earlierRounds: readonly Pick<DuelRound, "failedFleeIds">[] = [],
 ): ResolvedRound {
   const toFighter = (f: StoredFighter, hp: number): Fighter => ({
     id: f.id,
@@ -169,7 +170,10 @@ export function resolveDuelRound(
     fighters: [toFighter(fighters[0], hpHalf[0]), toFighter(fighters[1], hpHalf[1])] as [Fighter, Fighter],
     winnerId: null,
   };
-  const { state: next, result } = resolveRound(state, rng, config, actions, effects);
+  // A fighter whose earlier attempt to flee failed always gets away on the next one.
+  const fleeAttempts: Record<string, number> = {};
+  for (const r of earlierRounds) for (const id of r.failedFleeIds ?? []) fleeAttempts[id] = (fleeAttempts[id] ?? 0) + 1;
+  const { state: next, result } = resolveRound(state, rng, config, actions, effects, fleeAttempts);
   // The dice and totals stay here: they would tell a player the other's gear (see shared/protocol.ts).
   const round: DuelRound = {
     round: result.round,
@@ -183,6 +187,7 @@ export function resolveDuelRound(
       defenderHpHalf: x.defenderHpHalf,
     })),
     fledIds: result.fledIds,
+    ...(result.failedFleeIds.length > 0 ? { failedFleeIds: result.failedFleeIds } : {}),
   };
   return {
     round,

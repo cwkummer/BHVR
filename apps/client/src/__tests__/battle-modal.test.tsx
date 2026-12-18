@@ -200,10 +200,27 @@ describe("BattleModal", () => {
   });
 
   test("a full bar at the round start, with the buttons enabled", () => {
-    const html = render(battle());
+    const html = render(battle({ round: 3 }));
     expect(html).toContain('aria-valuenow="100"');
     expect(actionButtons(html)).toHaveLength(2);
     expect(disabledActionButtons(html)).toBe(0);
+  });
+
+  test("Flee is closed before round 3 and says when it opens; Attack stays open", () => {
+    for (const round of [1, 2]) {
+      const html = render(battle({ round }));
+      expect(disabledActionButtons(html)).toBe(1);
+      expect(html).toMatch(/disabled=""[^>]*>Flee \(from round 3\)/);
+    }
+  });
+
+  test("Flee shows its chance: 50% on the first try, 100% after a failed one, with the failure in the log", () => {
+    expect(render(battle({ round: 3 }))).toContain("Flee (50%)");
+    const failed: DuelRound = { ...attackRound, round: 3, failedFleeIds: ["me"] };
+    const html = render(battle({ rounds: [failed], round: 4 }));
+    expect(html).toContain("Flee (100%)");
+    expect(html).toContain("Me tried to flee but failed.");
+    expect(html).not.toContain("tried to flee but was defeated");
   });
 
   test("once the round is over the bar is empty and the buttons lock", () => {

@@ -35,7 +35,16 @@ import { DurableObject } from "cloudflare:workers";
 import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
-import { botPace, chooseAction, chooseDestination, chooseItem, dwellMs, isHunting, TripMemory } from "shared/bot-moves";
+import {
+  botPace,
+  chooseAction,
+  chooseDestination,
+  chooseItem,
+  dwellMs,
+  isHunting,
+  TripMemory,
+  wantsToFlee,
+} from "shared/bot-moves";
 import { type BuildingMap, buildingMapFor, distanceBetween, isBuildingId, travelDurationMs } from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
@@ -916,6 +925,8 @@ export class GameRoom extends DurableObject<Env> {
     if (!isDuelAction(msg.action)) return;
     const battle = battleForAction(this.sql, p.battleId);
     if (battle?.status !== "ACTIVE" || battle.pausedAt !== null) return;
+    // Flee only opens in round `FLEE_FROM_ROUND` (a chicken works in any round).
+    if (msg.action === "FLEE" && battle.round < this.duelConfig.FLEE_FROM_ROUND) return;
     // A choice made just before the timer ran out may arrive a moment after it: it still counts (see `ACTION_GRACE_MS`).
     if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig)) return;
     // A fighter who used haste or chicken this round has no choice left: haste means Attack, chicken means Flee.
@@ -1002,6 +1013,7 @@ export class GameRoom extends DurableObject<Env> {
       config,
       roundEffects(uses),
       uses,
+      rounds,
     );
     rounds.push(resolved.round);
     this.stats.rounds++;
@@ -1034,6 +1046,7 @@ export class GameRoom extends DurableObject<Env> {
         round: next.round,
         hp1Half: resolved.hpHalf[0],
         hp2Half: resolved.hpHalf[1],
+        failedFleeIds: resolved.round.failedFleeIds ?? [],
       });
       return;
     }
@@ -1123,6 +1136,8 @@ export class GameRoom extends DurableObject<Env> {
     round: number;
     hp1Half: number;
     hp2Half: number;
+    /** Who tried to flee in the round just resolved and failed. */
+    failedFleeIds?: readonly string[];
   }): void {
     if (!this.mayHaveBots) return;
     for (const [id, mine, theirs] of [
@@ -1131,9 +1146,21 @@ export class GameRoom extends DurableObject<Env> {
     ] as const) {
       const entry = this.rosterRow(id);
       if (!entry?.isBot) continue;
-      const action = chooseAction(this.rng);
+      const max = maxHpHalfFor(entry);
+      const situation = {
+        mineHalf: mine,
+        maxHalf: max,
+        hunting: this.botHunts(entry, Date.now()),
+        failedFleeLastRound: b.failedFleeIds?.includes(id) ?? false,
+      };
+      const action = chooseAction(b.round, situation);
       setAction(this.sql, b.id, b.player1Id === id, action);
-      const kind = chooseItem(inventoryOf(this.items.ownedBy(id)), action, { mine, theirs, max: maxHpHalfFor(entry) });
+      const kind = chooseItem(
+        inventoryOf(this.items.ownedBy(id)),
+        action,
+        { mine, theirs, max },
+        wantsToFlee(situation),
+      );
       if (kind) this.useItem(entry, { type: "USE_ITEM", battleId: b.id, round: b.round, kind });
     }
   }
@@ -1169,12 +1196,7 @@ export class GameRoom extends DurableObject<Env> {
       }
       if (at > now) continue;
       this.botNextMoveAt.delete(bot.playerId);
-      let inHalf = this.botHunterHalf.get(bot.playerId);
-      if (inHalf === undefined) {
-        inHalf = this.rng.nextInt(2) === 0;
-        this.botHunterHalf.set(bot.playerId, inHalf);
-      }
-      const hunting = isHunting(now - match.startedAt, inHalf, pace, aliveIds.size);
+      const hunting = this.botHunts(bot, now);
       const { to } = chooseDestination(
         this.map(),
         this.botMemory,
@@ -1187,6 +1209,22 @@ export class GameRoom extends DurableObject<Env> {
       );
       this.beginTrip(bot, to, now);
     }
+  }
+
+  /**
+   * Whether a bot hunts now (see `isHunting`). The half of the bots that start hunting early is drawn the first time
+   * a bot is asked, so it is the same for the destination and the duel choices.
+   */
+  private botHunts(bot: RosterRow, now: number): boolean {
+    const match = this.getMatch();
+    if (!match) return false;
+    let inHalf = this.botHunterHalf.get(bot.playerId);
+    if (inHalf === undefined) {
+      inHalf = this.rng.nextInt(2) === 0;
+      this.botHunterHalf.set(bot.playerId, inHalf);
+    }
+    const alive = aliveRows(this.sql, this.rosterCache).length;
+    return isHunting(now - match.startedAt, inHalf, botPace(this.config.travelStepMs), alive);
   }
 
   /** When the next bot sets off, or undefined while none is waiting. */

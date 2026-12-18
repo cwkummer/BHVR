@@ -50,6 +50,17 @@ export const DUEL_CONFIG = {
    */
   ACTION_GRACE_MS: 250,
   /**
+   * Fleeing: a player may choose Flee only from this round on (the rounds before it are always fought). A chicken
+   * (see `shared/item-config.ts`) works in any round. Pacing and risk, not stats: `balance:duel:exact` fights to the
+   * end and does not model fleeing.
+   */
+  FLEE_FROM_ROUND: 3,
+  /**
+   * The chance, in percent, that a fighter's first attempt to flee in a duel works. A fighter whose first attempt
+   * failed always escapes on the next one. A failed attempt costs the round: no attack, and the opponent still strikes.
+   */
+  FLEE_FIRST_CHANCE_PCT: 50,
+  /**
    * Not a balance value: the limit `runDuel` (the balance tools' whole-duel loop) enforces, so a config that can no
    * longer deal damage throws instead of looping forever. The room does not use it: a live duel runs round by round
    * until someone is defeated or flees. Real duels average about 6 rounds at full gear, and the slowest gear (+0

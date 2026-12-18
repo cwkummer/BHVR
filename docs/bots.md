@@ -71,11 +71,11 @@ _Why random, and not a fixed time:_ two bots that both leave at the same moment,
 
 ### Fighting
 
-In a duel a bot chooses once per round: **Attack nine times in ten, Flee one time in ten.**
+In a duel a bot chooses once per round, with no random draw (`chooseAction`, `wantsToFlee`): it **Flees** from round 3 (`FLEE_FROM_ROUND`) when its hit points are below **25%** of its maximum if it is a hunter, or below **50%** if not, or when its last flee attempt failed (the next try always works). Otherwise it Attacks. Before round 3 it always attacks.
 
-Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load: **chicken** in place of a Flee it was going to make, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter and is attacking this round (haste forces an Attack, so a bot that is fleeing never uses it). The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
+Each round a bot also uses **at most one consumable** (`chooseItem` in `shared/bot-moves.ts`, called by `integration/support/bot.ts`), so the item paths run under load: **chicken** whenever it would flee (its hit points are below its flee threshold), in any round, if it has one, otherwise a **heal** (the largest it has) when it is below half its hit points, otherwise **haste** when it has fewer hit points than the other fighter and is attacking this round (haste forces an Attack, so a bot that is fleeing never uses it). The choice takes no random draws, so a bot's other choices do not change when it carries items. Bots pick up whatever buildings hold by travelling; they do not seek loot.
 
-_Why:_ Flee is a real option with its own server rules (a fled round still takes the hit, nobody is eliminated, a fled player can be fought again). A little of it in every match keeps those paths exercised under load without making matches endless.
+_Why:_ Flee is a real option with its own server rules (a fled round still takes the hit, a flee can fail, nobody is eliminated, a fled player can be fought again). Fleeing when hurt, like a player would, keeps those paths exercised under load without making matches endless. It replaced a random 1-in-10 flee.
 
 ### Dropping and coming back
 

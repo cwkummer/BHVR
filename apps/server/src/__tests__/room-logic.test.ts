@@ -104,17 +104,60 @@ describe("duels for the room", () => {
     }
   });
 
-  test("a fleeing fighter ends the duel, makes no attack and is not defeated by an unharmed exit", () => {
+  const failedBefore = [{ failedFleeIds: ["a"] }, { failedFleeIds: ["b"] }];
+
+  test("a fighter whose earlier attempt failed always gets away, makes no attack and is not defeated by an unharmed exit", () => {
     for (let seed = 1; seed <= 20; seed++) {
-      const r = resolveDuelRound(fighters, full, 1, { a: "FLEE", b: "ATTACK" }, seededRandom(seed));
+      const r = resolveDuelRound(
+        fighters,
+        full,
+        3,
+        { a: "FLEE", b: "ATTACK" },
+        seededRandom(seed),
+        undefined,
+        {},
+        [],
+        [failedBefore[0]],
+      );
       expect(r.over).toBe(true);
       expect(r.round.attacks.every((x) => x.attackerId === "b")).toBe(true);
       if (r.defeatedId === null) expect(r.fledIds).toEqual(["a"]);
     }
   });
 
-  test("both fleeing ends the duel with no attacks and no loser", () => {
-    const r = resolveDuelRound(fighters, full, 1, { a: "FLEE", b: "FLEE" }, seededRandom(1));
+  test("a first attempt to flee works about half the time; a failure is recorded, ends nothing and costs the fleer's attack", () => {
+    let fled = 0;
+    let failed = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = resolveDuelRound(fighters, full, 3, { a: "FLEE", b: "ATTACK" }, seededRandom(seed));
+      expect(r.round.attacks.every((x) => x.attackerId === "b")).toBe(true);
+      if (r.defeatedId !== null) continue;
+      if (r.over) {
+        fled++;
+        expect(r.fledIds).toEqual(["a"]);
+        expect(r.round.failedFleeIds).toBeUndefined();
+      } else {
+        failed++;
+        expect(r.round.failedFleeIds).toEqual(["a"]);
+        expect(r.round.fledIds).toEqual([]);
+      }
+    }
+    expect(fled).toBeGreaterThan(70);
+    expect(failed).toBeGreaterThan(70);
+  });
+
+  test("both fleeing after failed attempts ends the duel with no attacks and no loser", () => {
+    const r = resolveDuelRound(
+      fighters,
+      full,
+      4,
+      { a: "FLEE", b: "FLEE" },
+      seededRandom(1),
+      undefined,
+      {},
+      [],
+      failedBefore,
+    );
     expect(r.over).toBe(true);
     expect(r.round.attacks).toHaveLength(0);
     expect(r.defeatedId).toBeNull();

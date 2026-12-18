@@ -245,7 +245,10 @@ describe("starting duels", () => {
     await putIn(stub, "c", 5, Date.now() + 1);
     await runInDurableObject(stub, (room) => startDuels(room));
     await runInDurableObject(stub, (_room, state) => {
-      state.storage.sql.exec("UPDATE battles SET action1 = 'FLEE', action2 = NULL");
+      // Round 3 (Flee opens then), after a failed attempt by the first fighter, whose next attempt always works.
+      state.storage.sql.exec(
+        "UPDATE battles SET action1 = 'FLEE', action2 = NULL, round = 3, rounds_json = json_array(json_object('round', 2, 'failedFleeIds', json_array(player1_id)))",
+      );
     });
     await onlyWhereChanged(stub);
     clock.advance(120_000);

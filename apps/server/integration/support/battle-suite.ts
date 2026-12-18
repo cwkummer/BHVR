@@ -4,15 +4,40 @@
  * lifecycle hooks, so call `useBattleServer()` once at the top of a test file.
  */
 import { afterAll, afterEach, beforeAll, expect } from "bun:test";
-import type { CoreStats } from "shared/duel-config";
+import { type CoreStats, DUEL_CONFIG } from "shared/duel-config";
 import type { BattleState, DuelRound } from "shared/protocol";
-import { GameClient, sleep } from "./client";
+import { GameClient, sleep, waitUntil } from "./client";
 import { startServer, type TestServer } from "./server";
 
 /** A round long enough for a scripted client to act within it. */
 export const ROUND = 800;
 /** The grace period for late choices: production's, which the late-choice tests rely on. */
 export const GRACE = 250;
+
+/** Resolves when the player's duel has reached `round` (Flee opens in round `DUEL_CONFIG.FLEE_FROM_ROUND`, which takes a few rounds). */
+export async function untilRound(c: GameClient, round: number, timeoutMs = 20_000): Promise<BattleState> {
+  await waitUntil(() => (c.battle?.round ?? 0) >= round, timeoutMs, `${c.userId}'s duel to reach round ${round}`);
+  return c.battle!;
+}
+
+/**
+ * Has the player choose Flee in every round from `FLEE_FROM_ROUND` until their duel is over. The first attempt works half
+ * the time and one after a failure always does, so this takes one or two rounds, and always ends with them gone.
+ */
+export async function fleeUntilGone(c: GameClient, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let chosenFor = "";
+  while (c.battle && Date.now() < deadline) {
+    const b = c.battle;
+    const key = `${b.id}:${b.round}`;
+    if (b.round >= DUEL_CONFIG.FLEE_FROM_ROUND && key !== chosenFor) {
+      chosenFor = key;
+      c.chooseAction("FLEE");
+    }
+    await sleep(25);
+  }
+  if (c.battle) throw new Error(`${c.userId} did not get away in time`);
+}
 
 /** Every user any duel test needs; each test uses its own, because a player stays in their match until it is over. */
 const IDS = [

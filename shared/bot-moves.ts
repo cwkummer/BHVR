@@ -6,6 +6,7 @@
  * everyone has announced (`TripMemory`), never where somebody stands inside a building.
  */
 import { type BuildingMap, neighbours, stepsBetween, TRAVEL_STEP_MS } from "./building-map";
+import { DUEL_CONFIG } from "./duel-config";
 import type { ConsumableKind } from "./item-config";
 import type { DuelAction, Trip } from "./protocol";
 
@@ -83,25 +84,51 @@ export function dwellMs(rng: RandomSource, pace: number): number {
   return pace * (rng.nextInt(10) < 2 ? 1_000 + rng.nextInt(1_001) : 3_000 + rng.nextInt(5_001));
 }
 
-/** One time in ten a bot flees. */
-export function chooseAction(rng: RandomSource): DuelAction {
-  return rng.nextInt(10) === 0 ? "FLEE" : "ATTACK";
+/** A bot that hunts wants to flee below this share of its maximum hit points... */
+export const HUNTER_FLEE_BELOW = 0.25;
+/** ...and one that does not hunt below this share. */
+export const OTHER_FLEE_BELOW = 0.5;
+
+/** What a bot knows when deciding whether to flee: its hit points, whether it hunts and whether its last attempt failed. */
+export type FleeSituation = {
+  /** Its hit points and its maximum, in half-points. */
+  mineHalf: number;
+  maxHalf: number;
+  hunting: boolean;
+  /** It tried to flee in the previous round and failed: it tries again, whatever its hit points. */
+  failedFleeLastRound: boolean;
+};
+
+/**
+ * Whether a bot wants to leave the duel: its last attempt failed, or it is below a quarter of its hit points when it hunts
+ * and below half when it does not. Whether it can try this round is another matter (`chooseAction`; a chicken works in any round).
+ */
+export function wantsToFlee(s: FleeSituation): boolean {
+  if (s.failedFleeLastRound) return true;
+  return s.mineHalf < s.maxHalf * (s.hunting ? HUNTER_FLEE_BELOW : OTHER_FLEE_BELOW);
+}
+
+/** A bot's choice for round `round`: Flee when it wants to and the round allows it (`FLEE_FROM_ROUND`), otherwise Attack. It draws no random numbers. */
+export function chooseAction(round: number, s: FleeSituation): DuelAction {
+  return round >= DUEL_CONFIG.FLEE_FROM_ROUND && wantsToFlee(s) ? "FLEE" : "ATTACK";
 }
 
 const HEALS: readonly ConsumableKind[] = ["heal_large", "heal_medium", "heal_minor"];
 
 /**
- * The consumable a bot uses this round of a duel, if any (the room allows one a round): chicken in place of a flee it was
- * going to make, the biggest heal it has when it is below half its hit points, haste (only in a round it attacks) when it has fewer hit points than
+ * The consumable a bot uses this round of a duel, if any (the room allows one a round): chicken whenever it wants to flee
+ * (`wantsFlee`, `action === "FLEE"` if not given) and has one, in any round, because a chicken works at once; otherwise the
+ * biggest heal it has when it is below half its hit points; otherwise haste (only in a round it attacks) when it has fewer hit points than
  * the other fighter. It takes no random draws, so what a bot does with its items does not change anything else it chooses.
  */
 export function chooseItem(
   inventory: Partial<Record<ConsumableKind, number>>,
   action: DuelAction,
   hpHalf: { mine: number; theirs: number; max: number },
+  wantsFlee: boolean = action === "FLEE",
 ): ConsumableKind | null {
   const have = (kind: ConsumableKind) => (inventory[kind] ?? 0) > 0;
-  if (action === "FLEE" && have("chicken")) return "chicken";
+  if (wantsFlee && have("chicken")) return "chicken";
   if (hpHalf.mine * 2 < hpHalf.max) {
     const heal = HEALS.find(have);
     if (heal) return heal;

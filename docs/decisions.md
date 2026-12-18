@@ -182,6 +182,15 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Rejected:** attacking first twice in a round for the haste user and also letting them keep their Flee choice (conflicting: a fleeing fighter would attack); a second strike drawn by a separate coin.
 - **Where:** `apps/server/src/duel/rules.ts` (`resolveRound`), `apps/server/src/game-room.ts` (`useItem`, `recordDuelAction`), `shared/bot-moves.ts` (`chooseItem`), `apps/client/src/components/BattleModal.tsx`, `shared/item-config.ts` (label), `README.md`, `docs/bots.md`.
 
+### Flee opens in round 3 and can fail; bots flee by hit points
+
+- **Date:** 2026-12-18.
+- **Decision:** choosing Flee is refused before round 3 (`FLEE_FROM_ROUND`, the room and the Flee button enforce it). The first attempt works 50% of the time (`FLEE_FIRST_CHANCE_PCT`); after a failed attempt the next one always works. A failed fleer makes no attack, still takes the opponent's attack, stays in the duel, and the log reads "X tried to flee but failed". A chicken always escapes, in any round. The failed attempts are read from earlier rounds' `failedFleeIds` in `rounds_json`, so there is no schema change. Bots no longer flee at random (1 round in 10): a bot flees from round 3 when its hit points are below 25% (hunters) or 50% (others), and a bot whose flee failed flees again the next round. A bot that wants to flee and has a chicken uses it, in any round.
+- **Why:** an early flee made duels too easy to escape; a chance to fail, and a gate, make a duel a commitment, and the chicken becomes the sure way out. Bots that flee when hurt behave like players and exercise the failed-flee path.
+- **Rejected:** a random flee for bots (it ignored the state of the duel); letting a failed fleer still attack.
+- **Where:** `shared/duel-config.ts`, `apps/server/src/duel/rules.ts` (`resolveRound`), `apps/server/src/room/duels.ts`, `apps/server/src/game-room.ts` (`recordDuelAction`, `botsPlayRound`, `botHunts`), `shared/bot-moves.ts` (`wantsToFlee`, `chooseAction`, `chooseItem`), `shared/protocol.ts` (`DuelRound.failedFleeIds`), `apps/client/src/components/BattleModal.tsx`, the integration helpers `untilRound` and `fleeUntilGone`, `README.md`, `docs/bots.md`, `docs/client.md`, `docs/configuration.md`.
+- **Replaced:** the 1-in-10 random flee for bots (see "One copy of the bot rules" in the review log).
+
 ## Tests and pace
 
 ### The integration suite and the load tests share one fast pace

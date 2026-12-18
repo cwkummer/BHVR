@@ -1,6 +1,14 @@
 /** Unit tests for the choices every bot makes, the test bots and the ones the room plays for an admin (`shared/bot-moves.ts`). */
 import { describe, expect, test } from "bun:test";
-import { botPace, chooseAction, chooseDestination, chooseItem, dwellMs, TripMemory } from "shared/bot-moves";
+import {
+  botPace,
+  chooseAction,
+  chooseDestination,
+  chooseItem,
+  dwellMs,
+  TripMemory,
+  wantsToFlee,
+} from "shared/bot-moves";
 import { buildingMapFor } from "shared/building-map";
 import type { Trip } from "shared/protocol";
 import { seededRandom } from "../duel/random";
@@ -24,14 +32,33 @@ describe("botPace and dwellMs", () => {
   });
 });
 
-describe("chooseAction", () => {
-  test("flees about one time in ten and attacks otherwise", () => {
-    const rng = seededRandom(7);
-    const picks = Array.from({ length: 2_000 }, () => chooseAction(rng));
-    const flees = picks.filter((a) => a === "FLEE").length;
-    expect(flees).toBeGreaterThan(120);
-    expect(flees).toBeLessThan(280);
-    expect(picks.every((a) => a === "FLEE" || a === "ATTACK")).toBe(true);
+describe("chooseAction and wantsToFlee", () => {
+  const sit = (mineHalf: number, hunting: boolean, failedFleeLastRound = false) => ({
+    mineHalf,
+    maxHalf: 80,
+    hunting,
+    failedFleeLastRound,
+  });
+
+  test("a hunter wants to flee only below 25% of its hit points, any other bot below 50%", () => {
+    expect(wantsToFlee(sit(19, true))).toBe(true);
+    expect(wantsToFlee(sit(20, true))).toBe(false); // exactly 25% is not below
+    expect(wantsToFlee(sit(39, false))).toBe(true);
+    expect(wantsToFlee(sit(40, false))).toBe(false);
+    expect(wantsToFlee(sit(30, true))).toBe(false); // a hunter at 37% keeps fighting, a non-hunter would flee
+    expect(wantsToFlee(sit(30, false))).toBe(true);
+  });
+
+  test("a bot only flees from round 3, and attacks before it however hurt it is", () => {
+    expect(chooseAction(1, sit(1, false))).toBe("ATTACK");
+    expect(chooseAction(2, sit(1, false))).toBe("ATTACK");
+    expect(chooseAction(3, sit(1, false))).toBe("FLEE");
+    expect(chooseAction(9, sit(70, false))).toBe("ATTACK");
+  });
+
+  test("a bot whose flee failed last round flees again, at any health, and uses no random numbers", () => {
+    expect(chooseAction(4, sit(80, true, true))).toBe("FLEE");
+    expect(chooseAction(2, sit(80, true, true))).toBe("ATTACK"); // (a failure cannot happen before round 3)
   });
 });
 
@@ -40,6 +67,13 @@ describe("chooseItem", () => {
   test("uses chicken when fleeing, and only then", () => {
     expect(chooseItem({ chicken: 1 }, "FLEE", healthy)).toBe("chicken");
     expect(chooseItem({ chicken: 1 }, "ATTACK", healthy)).toBeNull();
+  });
+  test("uses chicken whenever it wants to flee, even in a round it cannot choose Flee yet", () => {
+    expect(chooseItem({ chicken: 1 }, "ATTACK", healthy, true)).toBe("chicken");
+    expect(chooseItem({ chicken: 1, heal_large: 1 }, "ATTACK", { mine: 10, theirs: 40, max: 80 }, true)).toBe(
+      "chicken",
+    );
+    expect(chooseItem({ chicken: 1 }, "ATTACK", healthy, false)).toBeNull();
   });
   test("uses the biggest heal it has when below half its hit points", () => {
     const hurt = { mine: 20, theirs: 40, max: 80 };

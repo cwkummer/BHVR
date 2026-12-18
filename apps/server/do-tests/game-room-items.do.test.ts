@@ -299,18 +299,21 @@ describe("items", () => {
       [2, "chicken", 0, "b", null],
     ]);
     await arrive(stub, "a", 5);
+    await runInDurableObject(stub, (_room, state) => {
+      state.storage.sql.exec("UPDATE battles SET round = 3"); // Flee opens in round 3
+    });
     const act = async (id: string, action: string) => {
       const battle = (await battleRow(stub))!;
       await runInDurableObject(stub, (room) => {
         const r = room as unknown as ItemInternals;
-        r.recordDuelAction(r.rosterRow(id), { type: "DUEL_ACTION", battleId: battle.id, round: 1, action });
+        r.recordDuelAction(r.rosterRow(id), { type: "DUEL_ACTION", battleId: battle.id, round: 3, action });
       });
     };
     const use = async (id: string, kind: string) => {
       const battle = (await battleRow(stub))!;
       await runInDurableObject(stub, (room) => {
         const r = room as unknown as ItemInternals;
-        r.useItem(r.rosterRow(id), { type: "USE_ITEM", battleId: battle.id, round: 1, kind });
+        r.useItem(r.rosterRow(id), { type: "USE_ITEM", battleId: battle.id, round: 3, kind });
       });
     };
     await act("a", "FLEE");
@@ -323,6 +326,24 @@ describe("items", () => {
     expect((await battleRow(stub))!.action1).toBe("FLEE");
     await act("b", "ATTACK");
     expect((await battleRow(stub))!.action1).toBe("FLEE");
+  });
+
+  test("a choice to Flee is refused before round 3, but a chicken works in round 1", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", 5, Date.now() - 1_000);
+    await seedItems(stub, [[1, "chicken", 0, "a", null]]);
+    await arrive(stub, "a", 5);
+    const battle = (await battleRow(stub))!;
+    await runInDurableObject(stub, (room) => {
+      const r = room as unknown as ItemInternals;
+      r.recordDuelAction(r.rosterRow("a"), { type: "DUEL_ACTION", battleId: battle.id, round: 1, action: "FLEE" });
+    });
+    expect((await battleRow(stub))!.action2).toBeNull();
+    await runInDurableObject(stub, (room) => {
+      const r = room as unknown as ItemInternals;
+      r.useItem(r.rosterRow("a"), { type: "USE_ITEM", battleId: battle.id, round: 1, kind: "chicken" });
+    });
+    expect((await battleRow(stub))!.action2).toBe("FLEE");
   });
 
   test("a heal at full health is refused and the item is kept; an item the player does not have does nothing", async () => {

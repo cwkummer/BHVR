@@ -682,3 +682,53 @@ describe("haste (resolveRound)", () => {
     expect(result.fledIds).toEqual(["b"]);
   });
 });
+
+describe("fleeing (resolveRound)", () => {
+  const a: Fighter = createFighter("a", { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 });
+  const b: Fighter = createFighter("b", { attack: 4, defense: 4, stamina: 4, weaponBonus: 0, armorBonus: 0 });
+  const dice = (n: number) => [...diceFor(n), ...diceFor(n)];
+
+  test("the first attempt works below FLEE_FIRST_CHANCE_PCT and fails at or above it; the roll comes after the attacks", () => {
+    const works = resolveRound(startDuel(a, b), scripted([COIN_FIRST, ...dice(20), 49]), DUEL_CONFIG, { a: "FLEE" });
+    expect(works.result.fledIds).toEqual(["a"]);
+    expect(works.result.failedFleeIds).toEqual([]);
+    const fails = resolveRound(startDuel(a, b), scripted([COIN_FIRST, ...dice(20), 50]), DUEL_CONFIG, { a: "FLEE" });
+    expect(fails.result.fledIds).toEqual([]);
+    expect(fails.result.failedFleeIds).toEqual(["a"]);
+    expect(fails.result.attacks.map((x) => x.attackerId)).toEqual(["b"]); // no attack from the fleer, the other still strikes
+    expect(fails.state.winnerId).toBeNull();
+  });
+
+  test("a second attempt always works and draws no random number", () => {
+    const rng = scripted([COIN_FIRST, ...dice(20)]);
+    const { result } = resolveRound(startDuel(a, b), rng, DUEL_CONFIG, { a: "FLEE" }, {}, { a: 1 });
+    expect(result.fledIds).toEqual(["a"]);
+    expect(rng.remaining()).toBe(0);
+  });
+
+  test("a chicken always works and draws no roll, and a defeated fleer does not roll", () => {
+    const chicken = scripted([COIN_FIRST]);
+    const c = resolveRound(startDuel(a, b), chicken, DUEL_CONFIG, {}, { a: { chicken: true } });
+    expect(c.result.fledIds).toEqual(["a"]);
+    const dead = resolveRound(
+      hurt(startDuel(a, b), "a", 1),
+      scripted([COIN_SECOND, ...diceFor(36), ...diceFor(6)]),
+      DUEL_CONFIG,
+      {
+        a: "FLEE",
+      },
+    );
+    expect(dead.result.defeatedId).toBe("a");
+    expect(dead.result.failedFleeIds).toEqual([]);
+  });
+
+  test("two fleeing fighters each roll, first fighter first", () => {
+    const { result } = resolveRound(startDuel(a, b), scripted([COIN_SECOND, 10, 90]), DUEL_CONFIG, {
+      a: "FLEE",
+      b: "FLEE",
+    });
+    expect(result.attacks).toEqual([]);
+    expect(result.fledIds).toEqual(["b"]); // b won the coin, so b rolls first (10: works), then a (90: fails)
+    expect(result.failedFleeIds).toEqual(["a"]);
+  });
+});

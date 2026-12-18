@@ -70,7 +70,7 @@ describe("pausing a duel", () => {
     // Well past the round's deadline and its grace: nothing is resolved, and a choice is refused.
     await sleep(ROUND + GRACE + 400);
     expect(a.all("ROUND_RESOLVED")).toHaveLength(0);
-    b.send({ type: "DUEL_ACTION", battleId, round: 1, action: "FLEE" });
+    b.send({ type: "DUEL_ACTION", battleId, round: 1, action: "ATTACK" }); // refused while paused (Flee is closed in round 1 anyway)
     await sleep(300);
 
     b.send({ type: "DUEL_PAUSE", battleId, paused: false }); // either real fighter may resume
@@ -81,7 +81,7 @@ describe("pausing a duel", () => {
 
     const round = await a.waitFor("ROUND_RESOLVED", undefined, 5_000);
     expect(round.round.round).toBe(1);
-    expect(round.round.actions.pausec).toBe("ATTACK"); // the refused FLEE was not recorded
+    expect(round.round.actions.pausec).toBe("ATTACK");
   });
 
   test("a bot cannot pause, even in a duel with a real player", async () => {

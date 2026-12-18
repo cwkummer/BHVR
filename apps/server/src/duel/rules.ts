@@ -64,8 +64,10 @@ export type RoundResult = {
   attacks: AttackResult[];
   /** The fighter defeated this round, or null if both are still standing. */
   defeatedId: string | null;
-  /** Fighters who chose to flee and were not defeated: they leave the duel at the end of this round. */
+  /** Fighters who chose to flee, were not defeated and got away: they leave the duel at the end of this round. */
   fledIds: string[];
+  /** Fighters who tried to flee (without a chicken), were not defeated and failed: they stay in the duel. */
+  failedFleeIds: string[];
 };
 
 /** What consumables did to a round, per fighter id (a fighter with no entry used none). Items are in `shared/item-config.ts`. */
@@ -224,8 +226,10 @@ export function startDuel(a: Fighter, b: Fighter): DuelState {
  * Resolves one round and returns the new state (the input state is not changed).
  *
  * Each fighter either attacks or flees (`actions`; a missing entry means attack). A fleeing fighter does not
- * attack, but is still hit by an enemy attack made before they leave; a fighter who flees and survives the round
- * leaves the duel. The initiative coin decides who attacks first, and a defeated defender never strikes back.
+ * attack, but is still hit by an enemy attack made before they leave; a fighter who flees, survives the round and
+ * gets away (see `FLEE_FIRST_CHANCE_PCT`; `fleeAttempts` is the number of earlier failed attempts per fighter) leaves
+ * the duel, and one who fails stays in it. This function does not check `FLEE_FROM_ROUND`: the room refuses an early
+ * Flee choice. The initiative coin decides who attacks first, and a defeated defender never strikes back.
  *
  * `effects` are the consumables used this round. Haste makes its user attack (whatever they chose) first and
  * twice in a row, then the other fighter attacks (when both used it, the coin decides who goes first and each
@@ -233,7 +237,8 @@ export function startDuel(a: Fighter, b: Fighter): DuelState {
  *
  * Random draws, in order: the initiative coin (always drawn, so haste does not change what the dice do after it), then
  * the attack and defense dice of the first attack, then those of the second attack if there is one. A fighter who
- * does not attack draws no dice, so the dice a round uses depend only on who attacks.
+ * does not attack draws no dice, so the dice a round uses depend only on who attacks. After the attacks, each fleeing
+ * fighter who is not defeated and has not failed before (and used no chicken) draws one `nextInt(100)` for the escape.
  */
 export function resolveRound(
   state: DuelState,
@@ -241,6 +246,7 @@ export function resolveRound(
   config: DuelConfig = DUEL_CONFIG,
   actions: Readonly<Record<string, DuelAction>> = {},
   effects: RoundEffects = {},
+  fleeAttempts: Readonly<Record<string, number>> = {},
 ): { state: DuelState; result: RoundResult } {
   if (state.winnerId) throw new Error("The duel is already over");
   const fighters: [Fighter, Fighter] = [{ ...state.fighters[0] }, { ...state.fighters[1] }];
@@ -281,11 +287,21 @@ export function resolveRound(
     if (defender.hpHalf <= 0) defeatedId = defender.id;
   }
 
-  const fledIds = [first.id, second.id].filter((id) => chosen[id] === "FLEE" && id !== defeatedId);
+  // Fleeing: a chicken always works. Otherwise the first attempt of a duel works `FLEE_FIRST_CHANCE_PCT` percent of the
+  // time, and a later one always does (an attempt that works ends the duel for that fighter, so a later one means the
+  // earlier failed). The rolls come after the attacks, first fighter first, and only for a fighter who needs one.
+  const fledIds: string[] = [];
+  const failedFleeIds: string[] = [];
+  for (const id of [first.id, second.id]) {
+    if (chosen[id] !== "FLEE" || id === defeatedId) continue;
+    const escapes =
+      effects[id]?.chicken === true || (fleeAttempts[id] ?? 0) > 0 || rng.nextInt(100) < config.FLEE_FIRST_CHANCE_PCT;
+    (escapes ? fledIds : failedFleeIds).push(id);
+  }
   const winnerId = defeatedId === null ? null : defeatedId === first.id ? second.id : first.id;
   return {
     state: { round, fighters, winnerId },
-    result: { round, firstAttackerId: first.id, actions: chosen, attacks, defeatedId, fledIds },
+    result: { round, firstAttackerId: first.id, actions: chosen, attacks, defeatedId, fledIds, failedFleeIds },
   };
 }
 

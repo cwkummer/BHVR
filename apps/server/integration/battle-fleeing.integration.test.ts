@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { buildingMapFor, distanceBetween, neighbours, travelDurationMs } from "shared/building-map";
-import { expectConsistentRounds, useBattleServer } from "./support/battle-suite";
+import { expectConsistentRounds, fleeUntilGone, untilRound, useBattleServer } from "./support/battle-suite";
 import { sleep, waitUntil } from "./support/client";
 import { STEP_MS } from "./support/server";
 
@@ -18,18 +18,23 @@ describe("fleeing", () => {
     await b.travelTo(home);
     const started = await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
-    a.chooseAction("FLEE");
+    // Flee opens in round 3; the first try works half the time and a second always does.
+    await untilRound(a, 3);
+    await fleeUntilGone(a);
     const end = await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     await b.waitFor("BATTLE_ENDED", undefined, 10_000);
 
-    const round = a.all("ROUND_RESOLVED")[0].round;
+    const rounds = a.all("ROUND_RESOLVED").map((m) => m.round);
+    const round = rounds.at(-1)!;
+    expect(rounds.length === 3 || rounds.length === 4).toBe(true);
+    for (const earlier of rounds.slice(0, 2)) expect(earlier.actions.alice6).toBe("ATTACK");
     expect(round.actions).toEqual({ alice6: "FLEE", bob6: "ATTACK" });
     expect(round.attacks.map((x) => x.attackerId)).toEqual(["bob6"]); // Alice did not attack, Bob did
     expect(round.attacks[0].defenderId).toBe("alice6");
     expect(round.fledIds).toEqual(["alice6"]);
-    expectConsistentRounds(started.battle, [round]);
+    expectConsistentRounds(started.battle, rounds);
     expect(end).toMatchObject({ outcome: "fled", loserId: null, fledIds: ["alice6"] });
-    expect(a.all("ROUND_RESOLVED")).toHaveLength(1);
+    if (rounds.length === 4) expect(rounds[2].failedFleeIds).toEqual(["alice6"]); // the 50% try failed, the next one worked
 
     // Alice starts a trip to a building next to the one she fled from; everyone sees it.
     const trip = await c.waitForTrip((t) => t.playerId === "alice6");
@@ -58,13 +63,13 @@ describe("fleeing", () => {
     await a.waitFor("BATTLE_STARTED");
     await b.waitFor("BATTLE_STARTED");
     const tripsBefore = a.tripAnnouncements().length;
-    a.chooseAction("FLEE");
-    b.chooseAction("FLEE");
+    await untilRound(a, 3);
+    await Promise.all([fleeUntilGone(a), fleeUntilGone(b)]);
     const end = await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     expect(end.outcome).toBe("fled");
     expect(end.loserId).toBeNull();
     expect(end.fledIds.sort()).toEqual(["alice7", "bob7"]);
-    const round = a.all("ROUND_RESOLVED")[0].round;
+    const round = a.all("ROUND_RESOLVED").at(-1)!.round;
     expect(round.attacks).toHaveLength(0);
 
     await waitUntil(() => a.tripAnnouncements().length >= tripsBefore + 2, 5_000, "both flee trips to be announced");
@@ -85,7 +90,8 @@ describe("fleeing", () => {
     const { a, b } = await meet("fleea", "fleeb");
     const home = a.building!;
     await a.waitFor("BATTLE_STARTED");
-    a.chooseAction("FLEE");
+    await untilRound(a, 3);
+    await fleeUntilGone(a);
     await a.waitFor("BATTLE_ENDED", undefined, 10_000);
     const trip = await a.waitForTrip((t) => t.playerId === "fleea");
     await waitUntil(() => a.building === trip.to, 5_000, "the fleer to arrive next door");
@@ -99,7 +105,7 @@ describe("fleeing", () => {
     // The second duel starts from the hit points the first one left them with.
     const second = a.all("BATTLE_STARTED")[1].battle;
     const me = second.fighters.find((f) => f.id === "fleea")!;
-    expect(me.startHpHalf).toBe(a.all("ROUND_RESOLVED").at(0)!.hpHalf.fleea);
+    expect(me.startHpHalf).toBe(a.all("ROUND_RESOLVED").at(-1)!.hpHalf.fleea);
   }, 60_000);
 });
 

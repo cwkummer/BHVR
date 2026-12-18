@@ -117,14 +117,16 @@ The room is the authoritative game server for one match. It is created by the lo
   and paired two by two at once; when a duel ends, the winner immediately fights the next waiting player. A waiting
   player who is not paired can leave at any time. Two unengaged players inside the same building start a duel (rules in `apps/server/src/duel/`,
   numbers in `shared/duel-config.ts`). A duel runs in **rounds of 2.75 seconds** (`ROUND_MS`; `DUEL_ROUND_MS`
-  overrides it). In each round both players choose **Attack** or **Flee**; the client shows a bar that empties over
+  overrides it). In each round both players choose **Attack** or **Flee** (Flee opens in round 3); the client shows a bar that empties over
   the round. A choice made just before the bar empties needs time to reach the server, so the room accepts choices for
   a further 0.25 seconds (`ACTION_GRACE_MS`; `DUEL_ACTION_GRACE_MS` overrides it) before it resolves the round: a round takes 3 seconds from one start to
   the next. The client measures the connection (the ping round trip) and ends the bar early, and locks the buttons,
   only for a connection slower than the grace covers (over 250 ms each way). A player who has not chosen when the
   time is up **attacks**. The room resolves the round at its deadline:
   - an attacker strikes (the first attacker is a coin flip); a player who **flees makes no attack that round** and
-    still takes the opponent's attack, if it comes before they flee;
+    still takes the opponent's attack, if it comes before they flee. Flee can be chosen from round 3 (`FLEE_FROM_ROUND`).
+    The first attempt works 50% of the time (`FLEE_FIRST_CHANCE_PCT`), and the next one always works; a failed
+    fleer stays in the duel ("X tried to flee but failed"). A chicken escapes at once, in any round;
   - a defeated player loses the duel and is eliminated; if nobody is defeated and someone chose Flee, **the duel
     ends at the end of the round** and the fleer leaves alive (both can flee); otherwise the next round starts.
     A duel gives no XP or gold, and there is no immunity after a duel; the winner takes some of the loser's items

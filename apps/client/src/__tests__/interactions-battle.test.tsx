@@ -143,7 +143,7 @@ describe("BattleModal buttons", () => {
       player2Id: "bob",
       fighters: [f("me"), f("bob")],
       rounds: [],
-      round: 1,
+      round: 3,
       roundStartedAt: t,
       roundEndsAt: t + 2750,
       roundMs: 2750,

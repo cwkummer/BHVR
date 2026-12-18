@@ -123,12 +123,22 @@ export function BattleModal({
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [rounds.length, battle.uses.length]);
 
-  const actionButton = (action: DuelAction, label: string, tone: string) => (
+  // Flee opens in round `FLEE_FROM_ROUND`; the first attempt works `FLEE_FIRST_CHANCE_PCT` percent of the time and one after a
+  // failed attempt always does. (A chicken works in any round and does not go through this button.)
+  const fleeOpen = battle.round >= DUEL_CONFIG.FLEE_FROM_ROUND;
+  const failedToFlee = rounds.some((r) => r.failedFleeIds?.includes(myId));
+  const fleeLabel = !fleeOpen
+    ? `Flee (from round ${DUEL_CONFIG.FLEE_FROM_ROUND})`
+    : failedToFlee
+      ? "Flee (100%)"
+      : `Flee (${DUEL_CONFIG.FLEE_FIRST_CHANCE_PCT}%)`;
+
+  const actionButton = (action: DuelAction, label: string, tone: string, closed = false) => (
     <button
       type="button"
       ref={action === "ATTACK" ? attackRef : undefined}
       onClick={() => onAction(action)}
-      disabled={locked || choiceLocked}
+      disabled={locked || choiceLocked || closed}
       aria-pressed={choice === action}
       className={`flex-1 py-5 rounded-lg font-bold text-2xl cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 border ${
         choice === action
@@ -238,7 +248,7 @@ export function BattleModal({
           <div className="col-span-2 sm:col-span-1 order-last sm:order-none flex flex-col gap-4 min-w-0">
             <div className="flex gap-3">
               {actionButton("ATTACK", "Attack", "bg-rose-400")}
-              {actionButton("FLEE", "Flee", "bg-sky-400")}
+              {actionButton("FLEE", fleeLabel, "bg-sky-400", !fleeOpen)}
             </div>
 
             {over ? (
@@ -336,8 +346,13 @@ export function BattleModal({
                       R{r.round}: {nameOf(id)} flees.
                     </div>
                   ))}
+                  {(r.failedFleeIds ?? []).map((id) => (
+                    <div key={`f${id}`}>
+                      R{r.round}: {nameOf(id)} tried to flee but failed.
+                    </div>
+                  ))}
                   {Object.entries(r.actions)
-                    .filter(([id, a]) => a === "FLEE" && !r.fledIds.includes(id))
+                    .filter(([id, a]) => a === "FLEE" && !r.fledIds.includes(id) && !r.failedFleeIds?.includes(id))
                     .map(([id]) => (
                       <div key={`d${id}`}>
                         R{r.round}: {nameOf(id)} tried to flee but was defeated.

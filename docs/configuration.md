@@ -51,7 +51,7 @@ Read by `duelConfigFromEnv` in `apps/server/src/room/duels.ts`. Each is checked 
 
 `DUEL_PAUSE_ENABLED` is not a timing: `1` lets real players pause their duels (a Pause button on the duel screen). It is set in the top-level `vars` of `wrangler.jsonc`, so it is on in dev and absent in prod (environments do not inherit `vars`). Anything but `1` leaves it off. Accounts with an `@example.test` email (the test and load-test bots) can never pause. See `docs/decisions.md`.
 
-The other duel numbers (stat arrays, damage, hit points) are in `shared/duel-config.ts` and are not configurable per deployment.
+The other duel numbers (stat arrays, damage, hit points) are in `shared/duel-config.ts` and are not configurable per deployment. That includes the flee rules: `FLEE_FROM_ROUND` (3: Flee cannot be chosen before this round) and `FLEE_FIRST_CHANCE_PCT` (50: the first attempt works this often; the next always works).
 
 ## Items (`shared/item-config.ts`)
 
