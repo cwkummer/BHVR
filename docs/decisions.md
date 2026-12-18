@@ -1010,3 +1010,16 @@ A **Where** list names the files as they were when the entry was written. Later 
   - Two playback tests: a hasted round's two attacks in a row, and a rocket hit on a duelist (a use with a negative heal).
 - **Left alone:** `buildingMapFor` does not validate `perPlayer` (the match config clamps it to 1 to 8 first); building labels wrap after 26 rows (the largest map has 13); `randomHex` needs an even length (its one caller passes 12).
 - **Where:** `shared/protocol.ts`, `shared/item-config.ts`, `shared/duel-playback.ts`, `apps/server/src/__tests__/duel.test.ts`, `items.test.ts`, `docs/code-review.md`.
+
+### Code review chunks 2 to 5, second pass: duel rules, balance tools, items, travel and alarms
+
+- **Date:** 2026-12-18.
+- **Why:** the first passes were before haste, chicken, the flee gate, rockets, the 75%/75% loot and the room bots' five attack dice, which touched all four chunks.
+- **Read:** every file in chunks 2 to 5, the code in `game-room.ts` that drives them (`advanceDuelLocked`, `transact`, `shareOutItemsInTx`, `useItem`, `fireRocket`, `requestTravel`, `syncNextAlarm`), the test lists, `room-logic.test.ts` and the README's duel and item rules. `bun run balance:duel:exact` has every metric within target.
+- **Found:** no bug. Every die comes from the `RandomSource`, half-points never round the wrong way, the defeated never strike back, a second flee always works, a defeat and a flee cannot share a round, the item copy is forgotten when a transaction rolls back, one use a round is enforced (rocket hits not counted), pairing order is fixed, and every deadline (rockets and bot moves too) feeds the alarm.
+- **Fixed (wording only):**
+  - The README said a duel ends when someone chose Flee (a failed first attempt keeps the fleer in) and that every consumable is free (haste locks Attack, chicken locks Flee; only a heal is free). The `useItem` comment had the same slip.
+  - The `MAX_ROUNDS` comment gave duel lengths from the old hit-point formula (about 6 and 30 rounds); the real figures are about 11 and 58.
+  - The `syncNextAlarm` comment left out rocket strikes and bot moves; the `RoundResult.attacks` comment left out an attack against a chicken user; a `layOutLoot` comment line was wrapped mid-sentence.
+- **Left alone:** the balance scripts model plain duels only (no items, flee or room-bot dice; by design, and the config comments say so); two overlapping `AlarmScheduler.schedule` calls cannot interleave, because the Durable Object holds other events while storage is awaited; `spreadBuildings` returns fewer spots than players only if asked for more players than buildings, which the room never does; `startDuel` starts both fighters at full health, but only `runDuel` and the balance tools use it.
+- **Where:** `README.md`, `shared/duel-config.ts`, `apps/server/src/game-room.ts`, `apps/server/src/duel/rules.ts`, `apps/server/src/room/items.ts`, `docs/code-review.md`.

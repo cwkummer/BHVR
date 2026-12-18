@@ -47,8 +47,8 @@ export function rollItem(rng: ItemRandom, slot: LootSlot, config: ItemConfig = I
 
 /**
  * The loot for the whole map: for each building in turn, one item per slot `config.lootSlots` returns (none, one or two
- * by default). Ids count up from
- * 1 in that order. Every building gets loot, including the ones players start in (they pick it up only by arriving).
+ * by default). Ids count up from 1
+ * in that order. Every building gets loot, including the ones players start in (they pick it up only by arriving).
  */
 export function layOutLoot(
   buildingCount: number,

@@ -864,7 +864,7 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Uses one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. Ignored
+   * Uses one consumable in the current round of the player's duel. A heal is free (it leaves their Attack or Flee choice alone). Ignored
    * unless it is in time (like a choice, see `ACTION_GRACE_MS`), the player has not used one this round and has one of
    * that kind, and, for a heal, has hit points to restore. A heal works at once; haste and chicken are applied when
    * the round is resolved, and lock the user's choice for the round (haste to Attack, chicken to Flee). Both fighters are told, and the user is told their new inventory.
@@ -1617,8 +1617,8 @@ export class GameRoom extends DurableObject<Env> {
 
   /**
    * Arms (or clears) the alarm for the earliest of: the end of an active duel's current round, the next trip's
-   * arrival, the match's time limit (once no duel is running), a finished match's final D1 write, the next forfeit,
-   * or the next check for silent sockets while anyone is connected.
+   * arrival, the next rocket strike, the match's time limit (once no duel is running), a finished match's final D1 write,
+   * the next bot move, the next forfeit, or the next check for silent sockets while anyone is connected.
    */
   private async syncNextAlarm() {
     const nextRound = nextRoundEnd(this.sql);

@@ -129,8 +129,8 @@ The room is the authoritative game server for one match. It is created by the lo
     still takes the opponent's attack, if it comes before they flee. Flee can be chosen from round 3 (`FLEE_FROM_ROUND`).
     The first attempt works 50% of the time (`FLEE_FIRST_CHANCE_PCT`), and the next one always works; a failed
     fleer stays in the duel ("X tried to flee but failed"). A chicken escapes at once, in any round;
-  - a defeated player loses the duel and is eliminated; if nobody is defeated and someone chose Flee, **the duel
-    ends at the end of the round** and the fleer leaves alive (both can flee); otherwise the next round starts.
+  - a defeated player loses the duel and is eliminated; if nobody is defeated and someone got away, **the duel
+    ends at the end of the round** and the fleer leaves alive (both can flee; a fleer whose attempt failed stays); otherwise the next round starts.
     A duel gives no XP or gold, and there is no immunity after a duel; the winner takes some of the loser's items
     (see **Items**).
     **HP carries over** between duels and never regenerates; it is shown in the player's own HUD and in the duel
@@ -151,8 +151,8 @@ The room is the authoritative game server for one match. It is created by the lo
     bonus (up to +5), and stacks. A piece that would pass the maximum stays in the building. It is still tracked as an
     item, because it can be taken from the loser of a duel.
   - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste, 2 chicken and 2 rockets, and listed in the duel screen. A player may use
-    **one per round, free** (it does not replace Attack or Flee): `USE_ITEM`. A heal works at once (never above the
-    maximum; refused at full health). **Haste** makes its user attack first and twice in a row that round (A, A, then
+    **one per round** (`USE_ITEM`). A heal is free: it works at once (never above the
+    maximum; refused at full health) and leaves the Attack or Flee choice alone. **Haste** makes its user attack first and twice in a row that round (A, A, then
     the other fighter), and locks their choice to Attack; if both use it, the coin picks who goes first and each attacks twice (A, A, B, B). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
     (`ITEM_USED`).
   - **Rocket.** The one consumable that is not used in a duel: a player in a building (not in a duel or on a trip) fires it

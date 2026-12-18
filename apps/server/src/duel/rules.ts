@@ -59,8 +59,9 @@ export type RoundResult = {
   /** What each fighter chose (a fighter with no entry attacks). */
   actions: Record<string, DuelAction>;
   /**
-   * The attacks that happened, in order: none if neither fighter attacked (both fled, or one fled and the other
-   * used a chicken), one if only one fighter attacked or the first attack defeated the defender, otherwise two.
+   * The attacks that happened, in order: none if no attack was made (both fled, or a fighter who chose Attack faced
+   * one who used a chicken, which nothing can hit), one if only one fighter attacked or the first attack defeated the
+   * defender, otherwise two.
    * A fighter who used haste attacks twice in a row, so there can be up to four (A, A, B, B).
    */
   attacks: AttackResult[];
