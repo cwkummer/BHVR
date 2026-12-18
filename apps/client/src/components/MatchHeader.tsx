@@ -32,6 +32,38 @@ type Props = {
 export const RULES_TEXT =
   "You are inside a building and nobody can see which. Travel to another building: if another player is there, you fight. Lose a duel and you are out; flee and you run to a building next door.";
 
+/** The sections of the help dialog under the opening paragraph: what to do, how fights and fleeing work, and each item. */
+export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
+  {
+    title: "Find loot by moving",
+    text: "Buildings hold weapons, armor and items. You pick up whatever you can carry when you arrive, so keep moving: the more buildings you visit, the better your gear and the fuller your pack. You start with nothing from the building you begin in until you come back to it.",
+  },
+  {
+    title: "Fights",
+    text: "When you arrive where another player stands, you duel at once. Each round you choose Attack or Flee (the round is short, and no choice means Attack). An attack is a roll against the other fighter's defense roll; your weapon adds to your hits and your armor takes some off theirs. Lose all your hit points and you are out. The last player standing wins.",
+  },
+  {
+    title: "Fleeing",
+    text: "Flee opens in round 3. The first try works half the time; if it fails you make no attack that round and still get hit, but your next try always works. A fighter who gets away runs to a building next door. Chicken (below) escapes at any round.",
+  },
+  {
+    title: "Heals",
+    text: "3D4, 6D4 and 9D4 Heals restore hit points when you use them in a duel, never above your maximum. You can use one item per round, and it does not replace Attack or Flee.",
+  },
+  {
+    title: "Haste",
+    text: "You attack first and strike twice that round. Using it locks your choice to Attack.",
+  },
+  {
+    title: "Chicken",
+    text: "You flee that round, always successfully, and nothing can hit you. Using it locks your choice to Flee.",
+  },
+  {
+    title: "Rocket",
+    text: "Use it from a building, not in a duel: tap the Rocket badge, then a building up to 2 steps away. It flies fast and everyone inside takes 2d6 damage, armor or not. Everyone sees it in the air, so players can run, and it can kill (you get the credit).",
+  },
+];
+
 export function MatchHeader({
   self,
   matchInfo,
@@ -49,7 +81,7 @@ export function MatchHeader({
   const pct = maxHalf > 0 ? Math.round((hpHalf / maxHalf) * 100) : 0;
 
   return (
-    <div className="@container w-full max-w-3xl shrink-0 lg:w-[20.5rem] lg:max-w-none lg:self-stretch bg-slate-900/80 p-3 rounded-lg border border-slate-700 flex flex-col gap-3">
+    <div className="@container relative w-full max-w-3xl shrink-0 lg:w-[20.5rem] lg:max-w-none lg:self-stretch bg-slate-900/80 p-3 rounded-lg border border-slate-700 flex flex-col gap-3">
       {!connected && (
         <div className="flex items-center gap-2 text-sm" data-testid="connection-problem">
           <span>{connectionStatusText(connected, superseded)}</span>
@@ -121,7 +153,7 @@ export function MatchHeader({
           with the kill feed beside them */}
       <div className="flex flex-col @lg:flex-row gap-3 lg:flex-1 lg:min-h-0">
         <ul
-          className="grid grid-cols-4 lg:grid-cols-2 lg:grid-rows-4 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
+          className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-3 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
           aria-label="Your items"
         >
           {CONSUMABLE_KINDS.map((kind) => {
@@ -158,16 +190,6 @@ export function MatchHeader({
               </li>
             );
           })}
-          <li className="flex">
-            <button
-              type="button"
-              onClick={() => setShowRules(true)}
-              aria-label="How to play"
-              className="flex-1 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-2xl font-bold text-slate-200 cursor-pointer"
-            >
-              ?
-            </button>
-          </li>
         </ul>
         {/*
           The kill feed fills the space beside the items (two lines under them on a narrow screen) and never
@@ -190,6 +212,16 @@ export function MatchHeader({
         </div>
       </div>
 
+      {/* A small help button in the bottom right corner of the panel, next to the map */}
+      <button
+        type="button"
+        onClick={() => setShowRules(true)}
+        aria-label="How to play"
+        className="absolute bottom-2 right-2 h-7 w-7 rounded-full border border-slate-600 bg-slate-800 hover:bg-slate-700 text-sm font-bold text-slate-200 cursor-pointer"
+      >
+        ?
+      </button>
+
       {showRules && <RulesDialog onClose={() => setShowRules(false)} />}
     </div>
   );
@@ -209,7 +241,15 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
         <h2 id="rules-title" className="text-lg font-bold">
           How to play
         </h2>
-        <p className="mt-2 text-sm text-slate-300">{RULES_TEXT}</p>
+        <div className="mt-2 max-h-[70vh] overflow-y-auto pr-1 text-sm text-slate-300 space-y-3">
+          <p>{RULES_TEXT}</p>
+          {RULES_SECTIONS.map((section) => (
+            <section key={section.title}>
+              <h3 className="font-semibold text-slate-100">{section.title}</h3>
+              <p>{section.text}</p>
+            </section>
+          ))}
+        </div>
         <div className="mt-5 flex justify-end">
           <button
             type="button"
