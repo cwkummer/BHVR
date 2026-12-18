@@ -1112,7 +1112,7 @@ A **Where** list names the files as they were when the entry was written. Later 
 ### Second review passes are four sittings
 
 - **Date:** 2026-12-18.
-- **Decision:** a second pass of the code review is four sittings (chunks 1 to 9, 10, 11 to 14, and 15 to 18), with one plan and one approval for the whole pass, one commit per sitting, and the status table filled in once at the end. The first pass stays one chunk at a time.
+- **Decision:** a second pass of the code review is four sittings (chunks 1 to 9, 10, 11 to 14, and 15 to 18), with one plan and one approval for each sitting (including the integration files it needs to run), one commit per sitting, and the status table filled in once at the end. The first pass stays one chunk at a time.
 - **Why:** the second pass of chunks 1 to 18 took seven sittings and eight commits, and most of the effort went into the per-sitting steps (plan, approval, checks, decision entry, table), not into reading. A second pass reads only what changed, so larger sittings are manageable.
 - **Rejected:** three sittings (shared and server in one): the first would be too large to keep the cross-chunk checks sharp. Keeping seven: the most overhead for the same reading.
 - **Where:** `docs/code-review.md` ("Second passes").

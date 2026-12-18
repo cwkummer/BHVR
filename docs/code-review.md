@@ -82,7 +82,7 @@ After a stretch of changes, the repository is reviewed again. A second pass read
 | 3       | 11 to 14 | The client                                           |
 | 4       | 15 to 18 | Tests, tooling and the documentation                 |
 
-- **Plan:** one plan and one approval for the whole pass, including the integration test files it needs to run. The sittings then run one after another; the summary at the end names what was found and fixed in each.
+- **Plan:** one plan and one approval for each sitting, including the integration test files it needs to run. The sitting's summary names what was found and fixed.
 - **Commits:** one commit per sitting, each with its fixes and its entry in [decisions.md](decisions.md) (Date, Why, Read, Found, Fixed, Left alone, Where). A fix that changes behaviour, or skips, loosens or deletes a test, is still agreed first.
 - **Status table:** the Second pass column is filled in once, in the last commit of the pass.
 - **Order:** the documentation (chunk 18) is read last, against the code the earlier sittings just reviewed.
