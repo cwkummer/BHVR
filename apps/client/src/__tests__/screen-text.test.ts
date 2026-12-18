@@ -52,6 +52,7 @@ describe("items", () => {
     expect(itemUseText("Ann", { kind: "heal_minor", healedHalf: 5 })).toBe("Ann used 3D4 Heal (+2.5 HP)");
     expect(itemUseText("Ann", { kind: "heal_large", healedHalf: 12 })).toBe("Ann used 9D4 Heal (+6 HP)");
     expect(itemUseText("Bob", { kind: "haste", healedHalf: 0 })).toBe("Bob used Haste");
+    expect(itemUseText("Bob", { kind: "rocket", healedHalf: -9 })).toBe("Bob was hit by a rocket (−4.5 HP)");
     expect(itemUseText("Bob", { kind: "heal_minor", healedHalf: 0 })).toBe("Bob used 3D4 Heal");
   });
 });

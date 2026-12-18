@@ -5,6 +5,10 @@
  * building is outlined. Each square of the grid is a button (clicking it starts the trip there), with no border or
  * gap between squares; the building itself is drawn smaller, centred in its square. From the `sm` breakpoint (anything wider
  * than a phone) only the building takes clicks, not the empty part of its square.
+ *
+ * Rockets in flight are public like trips and are drawn the same way, as a small marker between the two buildings
+ * from the firing to the strike. While the player is aiming a rocket (`targeting`), only the buildings within its
+ * range are clickable and a click fires the rocket there instead of starting a trip.
  */
 import { memo, useEffect, useState } from "react";
 import {
@@ -12,9 +16,11 @@ import {
   buildingLabel,
   distanceBetween,
   positionAlong,
+  stepsBetween,
   travelDurationMs,
 } from "shared/building-map";
-import type { Trip } from "shared/protocol";
+import { ITEM_CONFIG } from "shared/item-config";
+import type { Rocket, Trip } from "shared/protocol";
 
 /** Seconds a trip from `from` to `to` takes, to a tenth of a second (5, 7.1, 14.1, …). */
 export const tripSeconds = (map: BuildingMapSize, from: number, to: number) =>
@@ -30,9 +36,21 @@ type GridProps = {
   onTravel: (to: number) => void;
   /** The buildings where a duel is running: drawn red, flashing every 5 seconds. */
   duelBuildings: readonly number[];
+  /** True while the player is aiming a rocket: the click target is a building within range. */
+  targeting: boolean;
+  onFireRocket: (to: number) => void;
 };
 
-const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel, duelBuildings }: GridProps) {
+const Grid = memo(function Grid({
+  map,
+  here,
+  heading,
+  canTravel,
+  onTravel,
+  duelBuildings,
+  targeting,
+  onFireRocket,
+}: GridProps) {
   const cells = Array.from({ length: map.cols * map.rows }, (_, id) => id);
   return (
     <div
@@ -49,6 +67,8 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel, duelB
         const isHeading = id === heading;
         const seconds = here !== null && !isHere ? tripSeconds(map, here, id) : null;
         const hasDuel = duelBuildings.includes(id);
+        const inRocketRange =
+          targeting && here !== null && !isHere && stepsBetween(map, here, id) <= ITEM_CONFIG.ROCKET.RANGE_STEPS;
         const tone = hasDuel
           ? `border-red-500 bg-red-900/70 duel-flash${isHere ? " ring-2 ring-sky-400" : ""}`
           : isHere
@@ -56,24 +76,27 @@ const Grid = memo(function Grid({ map, here, heading, canTravel, onTravel, duelB
             : isHeading
               ? "border-sky-400/70 border-dashed bg-slate-800"
               : "border-amber-400/50 bg-slate-800 group-enabled:group-hover:bg-slate-700";
+        const aim = inRocketRange ? " ring-2 ring-orange-400" : "";
         return (
           <button
             key={id}
             type="button"
-            disabled={!canTravel || isHere}
-            onClick={() => onTravel(id)}
+            disabled={targeting ? !inRocketRange : !canTravel || isHere}
+            onClick={() => (targeting ? onFireRocket(id) : onTravel(id))}
             title={`${isHere ? `${label} (you are here)` : seconds === null ? label : `${label} · ${seconds} s`}${hasDuel ? ", a duel is on" : ""}`}
             aria-label={`${
-              isHere
-                ? `Building ${label}, you are here`
-                : seconds === null
-                  ? `Building ${label}`
-                  : `Travel to building ${label}, ${seconds} seconds`
+              inRocketRange
+                ? `Fire a rocket at building ${label}`
+                : isHere
+                  ? `Building ${label}, you are here`
+                  : seconds === null
+                    ? `Building ${label}`
+                    : `${targeting ? "Building" : "Travel to building"} ${label}, ${seconds} seconds`
             }${hasDuel ? ", a duel is on" : ""}`}
             className="group flex items-center justify-center enabled:cursor-pointer disabled:cursor-default sm:pointer-events-none"
           >
             <span
-              className={`flex h-[55%] w-[55%] sm:pointer-events-auto lg:h-[38%] lg:w-[38%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}`}
+              className={`flex h-[55%] w-[55%] sm:pointer-events-auto lg:h-[38%] lg:w-[38%] items-center justify-center rounded border text-[10px] leading-none text-amber-200 ${tone}${aim}`}
             >
               {label}
             </span>
@@ -148,6 +171,52 @@ function Travellers({
   );
 }
 
+/** Rockets in flight, moved every frame from their firing and strike times. */
+function RocketMarkers({
+  map,
+  rockets,
+  clockOffsetMs,
+}: {
+  map: BuildingMapSize;
+  rockets: readonly Rocket[];
+  clockOffsetMs: number;
+}) {
+  const [now, setNow] = useState(() => Date.now() + clockOffsetMs);
+  const lastStrike = Math.max(0, ...rockets.map((r) => r.strikesAt));
+  useEffect(() => {
+    if (lastStrike === 0) return;
+    let frame = 0;
+    const tick = () => {
+      const t = Date.now() + clockOffsetMs;
+      setNow(t);
+      if (t < lastStrike) frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [lastStrike, clockOffsetMs]);
+  return (
+    <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+      {rockets
+        .filter((r) => now < r.strikesAt)
+        .map((r) => {
+          const { col, row } = positionAlong(
+            map,
+            { from: r.from, to: r.to, departedAt: r.firedAt, arrivesAt: r.strikesAt },
+            now,
+          );
+          return (
+            <span
+              key={r.id}
+              data-testid={`rocket-${r.id}`}
+              className="absolute -translate-x-1/2 -translate-y-1/2 block w-2 h-2 rotate-45 bg-orange-400 shadow-[0_0_6px_2px_rgba(251,146,60,0.8)]"
+              style={{ left: `${((col + 0.5) / map.cols) * 100}%`, top: `${((row + 0.5) / map.rows) * 100}%` }}
+            />
+          );
+        })}
+    </div>
+  );
+}
+
 type Props = {
   map: BuildingMapSize;
   selfId: string | null;
@@ -159,9 +228,16 @@ type Props = {
   onTravel: (to: number) => void;
   /** The buildings where a duel is running (public). Default none. */
   duelBuildings?: readonly number[];
+  /** Rockets in flight (public). Default none. */
+  rockets?: readonly Rocket[];
+  /** True while the player is aiming a rocket. */
+  targeting?: boolean;
+  onFireRocket?: (to: number) => void;
 };
 
 const NO_DUELS: readonly number[] = [];
+const NO_ROCKETS: readonly Rocket[] = [];
+const NOOP = () => {};
 
 export function BuildingMap({
   map,
@@ -173,6 +249,9 @@ export function BuildingMap({
   canTravel,
   onTravel,
   duelBuildings = NO_DUELS,
+  rockets = NO_ROCKETS,
+  targeting = false,
+  onFireRocket = NOOP,
 }: Props) {
   return (
     // The map takes the space left under the panel above it (a size container), and the grid is as large as fits in
@@ -193,7 +272,10 @@ export function BuildingMap({
           canTravel={canTravel}
           onTravel={onTravel}
           duelBuildings={duelBuildings}
+          targeting={targeting}
+          onFireRocket={onFireRocket}
         />
+        <RocketMarkers map={map} rockets={rockets} clockOffsetMs={clockOffsetMs} />
         <Travellers map={map} trips={trips} selfId={selfId} ownTrip={ownTrip} clockOffsetMs={clockOffsetMs} />
       </div>
     </div>

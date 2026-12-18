@@ -187,6 +187,11 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       continue;
     }
     forgetBuilding();
+    // A hunter with a rocket fires it at the nearest player it has heard of when that is within range, then sets off as usual.
+    if (hunts && (c.self?.inventory.rocket ?? 0) > 0) {
+      const aim = world.rocketTarget(c.selfId, here, rng);
+      if (aim !== null) c.send({ type: "FIRE_ROCKET", to: aim });
+    }
     // A wanderer keeps out of buildings somebody is heading for (a duel there would not be of its choosing), unless
     // every building within two steps is one of them; a hunter does not mind.
     const { to, target } = world.destinationFor(c.selfId, here, hunts, Date.now(), rng);

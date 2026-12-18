@@ -140,7 +140,7 @@ The room is the authoritative game server for one match. It is created by the lo
 - **Items.** Every building starts the match with loot, laid out by the room when it is created
   (`room/items.ts`; every number is in `shared/item-config.ts`). By default each building can hold **one piece of gear**
   (a weapon or an armor, 50/50; weapons are +1/+2/+3 at 50/35/15%, armor +1/+2 at 60/40%) and **one consumable**
-  (a heal 70%, haste 15% or chicken 15%; a heal is 3d4, 6d4 or 9d4 hit points at 50/35/15%), but each is only there
+  (a heal 70%, haste 10%, chicken 10% or rocket 10%; a heal is 3d4, 6d4 or 9d4 hit points at 50/35/15%), but each is only there
   **75% of the time**, rolled separately, so a building holds nothing, one item or both. The number of items per
   building is a function (`lootSlots`), so it can become another formula.
   - **Picking up.** A player who arrives in a building takes everything there that they can carry, and is told what
@@ -150,11 +150,21 @@ The room is the authoritative game server for one match. It is created by the lo
   - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor
     bonus (up to +5), and stacks. A piece that would pass the maximum stays in the building. It is still tracked as an
     item, because it can be taken from the loser of a duel.
-  - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste and 2 chicken, and listed in the duel screen. A player may use
+  - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste, 2 chicken and 2 rockets, and listed in the duel screen. A player may use
     **one per round, free** (it does not replace Attack or Flee): `USE_ITEM`. A heal works at once (never above the
     maximum; refused at full health). **Haste** makes its user attack first and twice in a row that round (A, A, then
     the other fighter), and locks their choice to Attack; if both use it, the coin picks who goes first and each attacks twice (A, A, B, B). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
     (`ITEM_USED`).
+  - **Rocket.** The one consumable that is not used in a duel: a player in a building (not in a duel or on a trip) fires it
+    (`FIRE_ROCKET { to }`, or the Rocket badge and then a click on the map) at **another building up to 2 steps away in any
+    direction**. It flies at ten times the speed of a trip (`ITEM_CONFIG.ROCKET`) and, when it lands, **everyone inside that
+    building** takes **2d6 hit points of damage, which ignores damage reduction**. A rocket in flight is public, like a trip
+    (`ROCKETS_LAUNCHED`, `SYNC_STATE.rockets`); the players hit are told (`ROCKET_HIT`) and the shooter is only told that it
+    struck (`ROCKET_STRUCK`). It can kill, and the shooter is credited ("Shooter killed Victim"); what the victim carried is
+    drawn as for a defeat and left in the target building. A fighter in a duel is hit too (the damage is recorded in the duel
+    as a use of kind `rocket`); if a fighter dies the duel just ends: the survivor neither wins nor loots (`BATTLE_ENDED`
+    with outcome `rocket`). Rockets still in the air when the match ends never land. Room bots that hunt fire a rocket at
+    the building of the nearest player they have heard of when it is within range.
   - **Pause (dev deployment only).** A real player (not a bot) may pause and resume their duel with `DUEL_PAUSE`; the
     round's clock stops for both fighters and no choice is accepted until it is resumed (`DUEL_PAUSE_CHANGED`). The
     setting is `DUEL_PAUSE_ENABLED` in the dev `vars`; prod does not have it. A paused duel is resumed when the match's

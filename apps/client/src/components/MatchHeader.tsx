@@ -22,6 +22,10 @@ type Props = {
   connected: boolean;
   superseded: boolean;
   onReconnect: () => void;
+  /** Starts (or, while aiming, cancels) aiming a rocket; absent while a rocket cannot be fired (in a duel or on a trip). */
+  onAimRocket?: () => void;
+  /** True while the player is choosing a building to fire a rocket at. */
+  aiming?: boolean;
 };
 
 /** What the "?" button shows. */
@@ -36,6 +40,8 @@ export function MatchHeader({
   connected,
   superseded,
   onReconnect,
+  onAimRocket,
+  aiming = false,
 }: Props) {
   const [showRules, setShowRules] = useState(false);
   const hpHalf = Math.max(0, self?.hpHalf ?? 0);
@@ -115,21 +121,35 @@ export function MatchHeader({
           with the kill feed beside them */}
       <div className="flex flex-col @lg:flex-row gap-3 lg:flex-1 lg:min-h-0">
         <ul
-          className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-3 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
+          className="grid grid-cols-4 lg:grid-cols-2 lg:grid-rows-4 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
           aria-label="Your items"
         >
           {CONSUMABLE_KINDS.map((kind) => {
             const count = self?.inventory[kind] ?? 0;
+            const aimable = kind === "rocket" && count > 0 && onAimRocket !== undefined;
             return (
               <li
                 key={kind}
                 data-testid={`badge-${kind}`}
                 className={`grid grid-cols-[2fr_1fr] items-stretch rounded-lg border overflow-hidden ${count > 0 ? "border-emerald-500/60 bg-slate-950" : "border-slate-700 bg-slate-900 opacity-40"}`}
               >
-                {/* The name centred in the left two thirds, the count centred in the right third */}
-                <div className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight text-slate-300">
-                  {ITEM_LABELS[kind].name}
-                </div>
+                {/* The name centred in the left two thirds, the count centred in the right third. The rocket's name is a
+                    button that starts aiming. */}
+                {aimable ? (
+                  <button
+                    type="button"
+                    onClick={onAimRocket}
+                    aria-pressed={aiming}
+                    title={aiming ? "Cancel (Esc)" : ITEM_LABELS[kind].text}
+                    className={`flex items-center justify-center px-1 py-2 text-center text-xs leading-tight cursor-pointer ${aiming ? "bg-orange-500 text-slate-950 font-bold" : "text-orange-300 hover:bg-slate-800"}`}
+                  >
+                    {aiming ? "Pick target" : ITEM_LABELS[kind].name}
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight text-slate-300">
+                    {ITEM_LABELS[kind].name}
+                  </div>
+                )}
                 <div
                   className={`flex items-center justify-center border-l font-mono text-xl font-bold ${count > 0 ? "border-emerald-500/40" : "border-slate-700"}`}
                 >

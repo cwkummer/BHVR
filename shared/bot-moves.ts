@@ -7,7 +7,7 @@
  */
 import { type BuildingMap, neighbours, stepsBetween, TRAVEL_STEP_MS } from "./building-map";
 import { DUEL_CONFIG } from "./duel-config";
-import type { ConsumableKind } from "./item-config";
+import { type ConsumableKind, ITEM_CONFIG } from "./item-config";
 import type { DuelAction, Trip } from "./protocol";
 
 /** The one thing the choices need from a random source (the server's `RandomSource` fits). */
@@ -196,6 +196,22 @@ export class TripMemory {
       .map((d) => d.arrivesAt);
     return arrivals.length === 0 ? null : Math.min(...arrivals);
   }
+}
+
+/**
+ * The building a hunting bot that carries a rocket fires at before it sets off: where the nearest player it has heard of is
+ * (see `TripMemory.nearestOpponent`) when that is within the rocket's range, otherwise null (the bot holds on to it).
+ */
+export function chooseRocketTarget(
+  map: BuildingMap,
+  memory: TripMemory,
+  selfId: string,
+  from: number,
+  isIn: StillIn,
+  rng: RandomSource,
+): number | null {
+  const target = memory.nearestOpponent(map, selfId, from, isIn, rng);
+  return target !== null && stepsBetween(map, from, target) <= ITEM_CONFIG.ROCKET.RANGE_STEPS ? target : null;
 }
 
 /**

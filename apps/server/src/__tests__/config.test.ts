@@ -78,7 +78,7 @@ describe("Durable Object migrations", () => {
       name: string;
       sql: string;
     }[];
-    expect(tables.map((table) => table.name).sort()).toEqual(["battles", "items", "match_state", "roster"]);
+    expect(tables.map((table) => table.name).sort()).toEqual(["battles", "items", "match_state", "rockets", "roster"]);
     for (const { name, sql } of tables) {
       expect(sql, `${name} must be WITHOUT ROWID`).toMatch(/WITHOUT ROWID\s*$/i);
     }

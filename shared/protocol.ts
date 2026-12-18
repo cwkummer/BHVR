@@ -51,7 +51,8 @@ export type DuelAttack = {
 
 /**
  * A consumable used during a round. A heal restores `healedHalf` half-points at once (never past the maximum) and
- * leaves the user with `hpHalf`; haste (attack first and twice, Attack locked in) and chicken (flee untouched, Flee locked in) change how the round resolves and have no numbers.
+ * leaves the user with `hpHalf`; a rocket that hits a fighter in a duel is recorded as a use of kind `rocket` by the victim, with a
+ * negative `healedHalf` (the damage) and the hit points left; haste (attack first and twice, Attack locked in) and chicken (flee untouched, Flee locked in) change how the round resolves and have no numbers.
  */
 export type DuelItemUse = {
   playerId: string;
@@ -119,8 +120,21 @@ export type BattleState = {
   pausedAt?: number | null;
 };
 
-/** How a duel ended: someone was defeated, or someone fled. */
-export type BattleOutcome = "defeat" | "fled";
+/** How a duel ended: someone was defeated, someone fled, or a rocket killed a fighter (the survivor neither wins nor loots). */
+export type BattleOutcome = "defeat" | "fled" | "rocket";
+
+/**
+ * A rocket in flight (public, like a trip): who fired it, from which building to which, and when it was fired and
+ * strikes (epoch ms). The shooter's name is told, never their building's occupants.
+ */
+export type Rocket = {
+  id: string;
+  shooterName: string;
+  from: number;
+  to: number;
+  firedAt: number;
+  strikesAt: number;
+};
 
 /** One player's final standing: 1 is the winner, and a player eliminated while N were alive places Nth. */
 export type MatchPlacement = { playerId: string; username: string; place: number };
@@ -182,7 +196,9 @@ export type ClientMessage =
   // Use one consumable in the current round of the player's duel, at no cost to their Attack or Flee choice. One per round.
   | { type: "USE_ITEM"; battleId: string; round: number; kind: ConsumableKind }
   // Dev only, and only from a real player (never a bot): pause the player's duel, or resume it. See `DUEL_PAUSE_ENABLED`.
-  | { type: "DUEL_PAUSE"; battleId: string; paused: boolean };
+  | { type: "DUEL_PAUSE"; battleId: string; paused: boolean }
+  // Fire a rocket from the player's building at another building within range. Allowed only from a building, not in a duel or on a trip.
+  | { type: "FIRE_ROCKET"; to: number };
 
 /**
  * Messages broadcast or unicast by `GameRoom` to connected clients.
@@ -203,6 +219,8 @@ export type ServerMessage =
       canPauseDuels?: boolean;
       /** The buildings where a duel is running (public: they show red on the map). Absent means none. */
       duelBuildings?: number[];
+      /** The rockets in flight (public). Absent means none. */
+      rockets?: Rocket[];
     }
   | { type: "MATCH_UPDATE"; playersAlive: number }
   // This player lost a duel and is out; the room then closes their socket (`CLOSE_ELIMINATED`). There is no
@@ -216,6 +234,12 @@ export type ServerMessage =
   | { type: "TRIPS_STARTED"; trips: Trip[] }
   // The buildings where a duel is running changed: this is the whole list now. Sent to everyone, batched with the trips.
   | { type: "DUEL_BUILDINGS"; buildingIds: number[] }
+  // Rockets fired since the last announcement (anyone's, the shooter is told too), batched with the trips.
+  | { type: "ROCKETS_LAUNCHED"; rockets: Rocket[] }
+  // A rocket hit the receiving player: who fired it, the damage and the hit points left (half-points). Private to the victim.
+  | { type: "ROCKET_HIT"; shooterName: string; damageHalf: number; hpHalf: number }
+  // The receiving player's rocket struck building `to` (nothing more is told: not who was inside, nor what it did).
+  | { type: "ROCKET_STRUCK"; to: number }
   // The receiving player left a building where a duel they walked into is still running, so their trip takes `ms` longer.
   | { type: "TRAVEL_DELAYED"; ms: number }
   // The receiving player's own state changed (arrived in a building, hit points after a duel).

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildingMapFor, buildingMapOfSize, type BuildingMap as MapSize } from "shared/building-map";
-import type { BattleState, SelfState } from "shared/protocol";
+import type { BattleState, Rocket, SelfState } from "shared/protocol";
 import { BattleModal } from "../src/components/BattleModal";
 import { BattleResultModal } from "../src/components/BattleResultModal";
 import { BuildingMap } from "../src/components/BuildingMap";
@@ -80,6 +80,8 @@ function matchScreen(
     map?: MapSize;
     trips?: typeof trips;
     duelBuildings?: number[];
+    rockets?: Rocket[];
+    aiming?: boolean;
   } = {},
 ) {
   return (
@@ -92,6 +94,8 @@ function matchScreen(
         connected={opts.connected ?? true}
         superseded={opts.superseded ?? false}
         onReconnect={() => {}}
+        onAimRocket={(s.inventory.rocket ?? 0) > 0 ? () => {} : undefined}
+        aiming={opts.aiming}
       />
       <BuildingMap
         map={opts.map ?? map}
@@ -100,6 +104,8 @@ function matchScreen(
         ownTrip={s.trip}
         trips={opts.trips ?? trips}
         duelBuildings={opts.duelBuildings}
+        rockets={opts.rockets}
+        targeting={opts.aiming}
         clockOffsetMs={0}
         canTravel={s.trip === null}
         onTravel={() => {}}
@@ -329,6 +335,14 @@ const SAMPLES: Record<string, { about: string; render: () => ReactElement }> = {
       matchScreen(self(), {
         duelBuildings: [0, 5],
         over: <TravelDelayNotice ms={3000} onClose={() => {}} />,
+      }),
+  },
+  "match-rockets": {
+    about: "Aiming a rocket (buildings in range ringed) while another rocket is in the air",
+    render: () =>
+      matchScreen(self({ inventory: { rocket: 2, heal_minor: 1 } }), {
+        aiming: true,
+        rockets: [{ id: "r1", shooterName: "Bob", from: 0, to: 4, firedAt: now - 300_000, strikesAt: now + 300_000 }],
       }),
   },
   "match-low": {

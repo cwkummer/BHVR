@@ -106,7 +106,7 @@ export function BattleModal({
   const describe = (a: DuelAttack) =>
     `${nameOf(a.attackerId)} hits ${nameOf(a.defenderId)} for ${halfText(a.damageHalf)} damage.`;
   // One consumable per round: this round's uses decide what is still allowed and how the round will go for me.
-  const myUse = battle.uses.find((u) => u.playerId === myId);
+  const myUse = battle.uses.find((u) => u.playerId === myId && u.kind !== "rocket");
   // Haste locks in Attack and chicken locks in Flee: the choice cannot be changed for the rest of the round.
   const choiceLocked = myUse?.kind === "chicken" || myUse?.kind === "haste";
   const choice: DuelAction =
@@ -291,7 +291,7 @@ export function BattleModal({
               <fieldset className="min-w-0 border-0 p-0">
                 <legend className="mb-1.5 text-xs uppercase tracking-widest text-slate-400">Items</legend>
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {CONSUMABLE_KINDS.map((kind) => {
+                  {CONSUMABLE_KINDS.filter((k) => k !== "rocket").map((kind) => {
                     const count = inventory[kind] ?? 0;
                     const fullHealth = kind.startsWith("heal_") && me !== undefined && myHpHalf >= me.maxHpHalf;
                     return (

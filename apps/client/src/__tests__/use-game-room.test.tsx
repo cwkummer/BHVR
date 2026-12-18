@@ -88,6 +88,39 @@ describe("useGameRoom", () => {
     await unmount(s);
   });
 
+  test("rockets in flight come with the sync and each launch; a hit and a strike are announced; a rocket ends a duel without a win screen", async () => {
+    const s = await mount();
+    await run(() => s.ws().open());
+    const r1 = { id: "r1", shooterName: "Ann", from: 0, to: 1, firedAt: 1, strikesAt: 2 };
+    const r2 = { ...r1, id: "r2" };
+    await run(() => s.ws().message(syncMsg({ rockets: [r1] } as never)));
+    expect(s.hook().rockets).toEqual([r1]);
+    await run(() => s.ws().message({ type: "ROCKETS_LAUNCHED", rockets: [r2] } as unknown as ServerMessage));
+    expect(s.hook().rockets.map((r) => r.id)).toEqual(["r1", "r2"]);
+    await run(() =>
+      s.ws().message({ type: "ROCKET_HIT", shooterName: "Ann", damageHalf: 9, hpHalf: 20 } as unknown as ServerMessage),
+    );
+    await run(() => s.ws().message({ type: "ROCKET_STRUCK", to: 3 } as unknown as ServerMessage));
+    expect(s.hook().announcements.map((a) => a.text)).toEqual([
+      "Ann's rocket hit you for 4.5 HP.",
+      "Your rocket struck building 3.",
+    ]);
+    // The survivor of a duel that a rocket ended gets the plain result, not the win screen with loot.
+    await run(() =>
+      s.ws().message({
+        type: "BATTLE_ENDED",
+        outcome: "rocket",
+        loserId: "other",
+        fledIds: [],
+        participantIds: ["me", "other"],
+        log: "Ann killed Bob with a rocket.",
+      } as unknown as ServerMessage),
+    );
+    expect(s.hook().duelOver).toBeNull();
+    expect(s.hook().battleResult).toMatchObject({ outcome: "rocket", loserId: "other" });
+    await unmount(s);
+  });
+
   test("the buildings with a duel come with the sync and are replaced by each update; a delayed trip is noted until arrival", async () => {
     const s = await mount();
     await run(() => s.ws().open());

@@ -9,6 +9,7 @@
 
 import {
   chooseDestination,
+  chooseRocketTarget,
   HUNT_ALL_AFTER_MS,
   HUNT_ALL_WHEN_ALIVE,
   HUNT_HALF_AFTER_MS,
@@ -71,6 +72,11 @@ export class World {
   /** When the first of the players heading for `building` arrives (epoch ms), or null (see `TripMemory.incomingTo`). */
   incomingTo(selfId: string, building: number, now: number): number | null {
     return this.memory.incomingTo(selfId, this.isIn, building, now);
+  }
+
+  /** The building a hunting bot with a rocket fires at, or null (see `chooseRocketTarget`). */
+  rocketTarget(selfId: string, from: number, rng: RandomSource): number | null {
+    return chooseRocketTarget(this.map, this.memory, selfId, from, this.isIn, rng);
   }
 
   /** Where a bot in `from` sets off for, and whom it is chasing (see `chooseDestination`). */

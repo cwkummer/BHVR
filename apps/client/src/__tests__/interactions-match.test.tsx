@@ -92,6 +92,46 @@ describe("BuildingMap", () => {
     expect(asked).toEqual([7]);
   });
 
+  test("aiming a rocket: only buildings within two steps can be clicked, and a click fires there instead of travelling", async () => {
+    const big = buildingMapFor(20); // 9 × 9
+    const fired: number[] = [];
+    const traveled: number[] = [];
+    const host = await mount(
+      <BuildingMap
+        {...props}
+        map={big}
+        here={0}
+        targeting
+        onFireRocket={(to) => fired.push(to)}
+        onTravel={(to) => traveled.push(to)}
+      />,
+    );
+    expect(host.querySelector("button[aria-label='Fire a rocket at building A3']")).not.toBeNull(); // two steps
+    expect(host.querySelector("button[aria-label='Fire a rocket at building C3']")).not.toBeNull(); // diagonal, two steps
+    expect(host.querySelector("button[aria-label='Fire a rocket at building A4']")).toBeNull(); // three steps
+    expect((host.querySelector("button[aria-label='Building A4, 15 seconds']") as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await click(host.querySelector("button[aria-label='Fire a rocket at building A3']") as HTMLElement);
+    expect(fired).toEqual([2]);
+    expect(traveled).toEqual([]);
+  });
+
+  test("a rocket in flight is drawn between its two buildings", async () => {
+    const rocket = {
+      id: "r1",
+      shooterName: "Ann",
+      from: 0,
+      to: 2,
+      firedAt: Date.now() - 500,
+      strikesAt: Date.now() + 500,
+    };
+    const host = await mount(<BuildingMap {...props} rockets={[rocket]} />);
+    expect(host.querySelector("[data-testid='rocket-r1']")).not.toBeNull();
+    const gone = await mount(<BuildingMap {...props} rockets={[{ ...rocket, strikesAt: Date.now() - 1 }]} />);
+    expect(gone.querySelector("[data-testid='rocket-r1']")).toBeNull();
+  });
+
   test("nothing can be clicked when travel is not possible (in a duel, on a trip or disconnected)", async () => {
     const asked: number[] = [];
     const host = await mount(<BuildingMap {...props} canTravel={false} onTravel={(to) => asked.push(to)} />);
@@ -237,7 +277,7 @@ describe("MatchHeader", () => {
     expect(text(host, "players-left")).toBe("6 of 10");
   });
 
-  test("lists all five consumables in order, the count beside each name, greyed when there are none", async () => {
+  test("lists all six consumables in order, the count beside each name, greyed when there are none", async () => {
     const host = await mount(<MatchHeader {...props} />);
     const badges = [...host.querySelectorAll("[data-testid^='badge-']")];
     expect(badges.map((b) => b.getAttribute("data-testid"))).toEqual([
@@ -246,12 +286,27 @@ describe("MatchHeader", () => {
       "badge-heal_large",
       "badge-haste",
       "badge-chicken",
+      "badge-rocket",
     ]);
     expect(text(host, "badge-heal_minor")).toBe("3D4 Heal2");
     expect(badges[0].className).not.toContain("opacity-40");
     expect(text(host, "badge-chicken")).toBe("Chicken0");
     expect(badges[4].className).toContain("opacity-40");
     expect(text(host, "badge-heal_medium")).toBe("6D4 Heal0");
+  });
+
+  test("the rocket badge is a button that aims only with a rocket and while allowed; clicking it toggles aiming", async () => {
+    let aimed = 0;
+    const withRocket = me({ inventory: { rocket: 1 } });
+    const host = await mount(<MatchHeader {...props} self={withRocket} onAimRocket={() => aimed++} />);
+    await click(host.querySelector("[data-testid='badge-rocket'] button") as HTMLElement);
+    expect(aimed).toBe(1);
+    const none = await mount(<MatchHeader {...props} self={me()} onAimRocket={() => aimed++} />);
+    expect(none.querySelector("[data-testid='badge-rocket'] button")).toBeNull(); // no rocket
+    const blocked = await mount(<MatchHeader {...props} self={withRocket} />);
+    expect(blocked.querySelector("[data-testid='badge-rocket'] button")).toBeNull(); // in a duel or on a trip
+    const aiming = await mount(<MatchHeader {...props} self={withRocket} onAimRocket={() => {}} aiming />);
+    expect(aiming.querySelector("[data-testid='badge-rocket'] button")?.textContent).toBe("Pick target");
   });
 
   test("the kill feed shows each kill with its time, newest last in reading order", async () => {

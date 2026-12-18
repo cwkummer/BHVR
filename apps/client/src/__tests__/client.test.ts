@@ -15,6 +15,13 @@ describe("describeBattleResult", () => {
     expect(won.subtitle).toContain("Bob");
   });
 
+  test("a duel ended by a rocket has no winner: the dead fighter is killed, the survivor only sees it end", () => {
+    const dead = describeBattleResult({ outcome: "rocket", loserId: "me", fledIds: [] }, "me", "Bob");
+    expect(dead).toMatchObject({ title: "Killed by a rocket", tone: "bad" });
+    const alive = describeBattleResult({ outcome: "rocket", loserId: "bob", fledIds: [] }, "me", "Bob");
+    expect(alive).toMatchObject({ title: "Duel ended", tone: "neutral" });
+  });
+
   test("a defeat takes precedence even if the winner fled afterwards", () => {
     expect(describeBattleResult({ loserId: "bob", fledIds: ["me"] }, "me", "Bob").title).toBe("Victory!");
   });

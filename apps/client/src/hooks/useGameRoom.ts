@@ -27,6 +27,7 @@ import {
   type LootGain,
   type MatchInfo,
   type MatchResults,
+  type Rocket,
   type SelfState,
   type ServerMessage,
   type Trip,
@@ -110,6 +111,8 @@ export function useGameRoom(
   // where a duel was running, how much longer (ms).
   const [duelBuildings, setDuelBuildings] = useState<number[]>([]);
   const [travelDelayMs, setTravelDelayMs] = useState<number | null>(null);
+  // Rockets in flight (public, like trips); one is dropped by the client once its strike time has passed.
+  const [rockets, setRockets] = useState<Rocket[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const nextAnnouncementId = useRef(1);
   // What the player picked up on arriving, shown in a popup until they close it; pickups made meanwhile are added.
@@ -260,6 +263,7 @@ export function useGameRoom(
             setSelf(msg.self);
             setTrips(Object.fromEntries(msg.trips.map((t) => [t.playerId, t])));
             setDuelBuildings(msg.duelBuildings ?? []);
+            setRockets(msg.rockets ?? []);
             setBattle(msg.battle);
             setCanPauseDuels(msg.canPauseDuels === true);
             setMatchInfo(msg.match);
@@ -279,6 +283,24 @@ export function useGameRoom(
           case "TRAVEL_DELAYED":
             setTravelDelayMs(msg.ms);
             break;
+
+          case "ROCKETS_LAUNCHED":
+            setRockets((prev) => [...prev.filter((r) => !msg.rockets.some((n) => n.id === r.id)), ...msg.rockets]);
+            break;
+
+          case "ROCKET_HIT": {
+            const id = nextAnnouncementId.current++;
+            const text = `${msg.shooterName}'s rocket hit you for ${msg.damageHalf / 2} HP.`;
+            setAnnouncements((prev) => [...prev, { id, at: Date.now(), text }].slice(-MAX_ANNOUNCEMENTS));
+            break;
+          }
+
+          case "ROCKET_STRUCK": {
+            const id = nextAnnouncementId.current++;
+            const text = `Your rocket struck building ${msg.to}.`;
+            setAnnouncements((prev) => [...prev, { id, at: Date.now(), text }].slice(-MAX_ANNOUNCEMENTS));
+            break;
+          }
 
           case "TRIPS_STARTED":
             setTrips((prev) => ({ ...prev, ...Object.fromEntries(msg.trips.map((t) => [t.playerId, t])) }));
@@ -336,7 +358,7 @@ export function useGameRoom(
               battleRef.current?.fighters.find(
                 (f) => f.id === msg.participantIds.find((id) => id !== selfIdRef.current),
               )?.username ?? null;
-            if (msg.loserId !== null && msg.loserId !== selfIdRef.current) {
+            if (msg.outcome !== "rocket" && msg.loserId !== null && msg.loserId !== selfIdRef.current) {
               // The player defeated the other fighter: the duel screen stays open on the result and the loot.
               const loot = (msg.loot ?? []).filter((g) => g.items.length > 0);
               setDuelOver({ loserId: msg.loserId, opponentName, log: msg.log, loot });
@@ -410,6 +432,7 @@ export function useGameRoom(
       setSelf(null);
       setTrips({});
       setDuelBuildings([]);
+      setRockets([]);
       setTravelDelayMs(null);
       setAnnouncements([]);
       setFound(null);
@@ -493,6 +516,9 @@ export function useGameRoom(
   /** Asks the room to start a trip to building `to`. The room decides whether it is allowed. */
   const sendTravel = useCallback((to: number) => sendMessage({ type: "TRAVEL", to }), [sendMessage]);
 
+  /** Fires a rocket at building `to`. The room decides whether it is allowed; the answer is `ROCKETS_LAUNCHED`. */
+  const sendFireRocket = useCallback((to: number) => sendMessage({ type: "FIRE_ROCKET", to }), [sendMessage]);
+
   return {
     connected,
     synced,
@@ -503,6 +529,8 @@ export function useGameRoom(
     self,
     trips,
     duelBuildings,
+    rockets,
+    sendFireRocket,
     travelDelayMs,
     dismissTravelDelay,
     announcements,

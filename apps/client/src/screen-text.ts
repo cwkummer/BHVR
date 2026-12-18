@@ -31,6 +31,8 @@ export const halfText = (n: number): string => (n % 2 === 0 ? String(n / 2) : (n
 /** What a consumable used in a duel did, for the duel log: "Ann used 3D4 Heal (+2.5 HP)". */
 export function itemUseText(name: string, use: { kind: keyof typeof ITEM_LABELS; healedHalf: number }): string {
   const label = ITEM_LABELS[use.kind].name;
+  // A rocket hit is recorded as a use of the rocket by the victim, with the damage as a negative heal.
+  if (use.kind === "rocket") return `${name} was hit by a rocket (−${halfText(-use.healedHalf)} HP)`;
   return use.healedHalf > 0 ? `${name} used ${label} (+${halfText(use.healedHalf)} HP)` : `${name} used ${label}`;
 }
 

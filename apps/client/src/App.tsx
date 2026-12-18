@@ -437,6 +437,8 @@ function Screens() {
     trips,
     announcements,
     duelBuildings,
+    rockets,
+    sendFireRocket,
     travelDelayMs,
     dismissTravelDelay,
     found,
@@ -478,6 +480,21 @@ function Screens() {
   const buildingCount = matchInfo?.buildingCount ?? null;
   const map = useMemo(() => (buildingCount === null ? null : buildingMapOfSize(buildingCount)), [buildingCount]);
   const canTravel = connected && synced && !battle && !battleResult && self?.buildingId != null;
+  // Aiming a rocket: allowed from a building, outside a duel, with a rocket in the pack; Esc cancels. A change in what
+  // the player may do (a duel starts, the last rocket is gone, a trip begins) ends it.
+  const [aimingRocket, setAimingRocket] = useState(false);
+  const canAimRocket = canTravel && (self?.inventory.rocket ?? 0) > 0;
+  useEffect(() => {
+    if (!canAimRocket) setAimingRocket(false);
+  }, [canAimRocket]);
+  useEffect(() => {
+    if (!aimingRocket) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAimingRocket(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [aimingRocket]);
 
   // Error screen: with a session the player can try again or sign out; without one it only dismisses the notice.
   if (joinError) {
@@ -565,6 +582,8 @@ function Screens() {
         connected={connected}
         superseded={superseded}
         onReconnect={reconnectNow}
+        onAimRocket={canAimRocket ? () => setAimingRocket((a) => !a) : undefined}
+        aiming={aimingRocket}
       />
 
       {/* What the player picked up on arriving, until they close it; held while a duel or its result is on screen */}
@@ -588,6 +607,12 @@ function Screens() {
             clockOffsetMs={clockOffsetMs}
             canTravel={canTravel}
             onTravel={sendTravel}
+            rockets={rockets}
+            targeting={aimingRocket}
+            onFireRocket={(to) => {
+              setAimingRocket(false);
+              sendFireRocket(to);
+            }}
           />
         </ErrorBoundary>
       )}

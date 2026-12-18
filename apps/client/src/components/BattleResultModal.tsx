@@ -13,10 +13,16 @@ type Props = {
 
 /** The title and subtitle for how a duel ended from `myId`'s point of view. */
 export function describeBattleResult(
-  result: Pick<BattleResult, "loserId" | "fledIds">,
+  result: Pick<BattleResult, "loserId" | "fledIds"> & { outcome?: BattleResult["outcome"] },
   myId: string,
   opponentName: string,
 ): { title: string; subtitle: string; tone: "good" | "bad" | "neutral" } {
+  if (result.outcome === "rocket") {
+    // A rocket ended the duel: nobody won, and the survivor takes nothing.
+    return result.loserId === myId
+      ? { title: "Killed by a rocket", subtitle: "A rocket hit the building.", tone: "bad" }
+      : { title: "Duel ended", subtitle: "A rocket hit the building.", tone: "neutral" };
+  }
   if (result.loserId === myId) return { title: "Defeat", subtitle: `${opponentName} won this one.`, tone: "bad" };
   if (result.loserId !== null) return { title: "Victory!", subtitle: `You beat ${opponentName}.`, tone: "good" };
   const iFled = result.fledIds.includes(myId);

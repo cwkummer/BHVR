@@ -136,6 +136,16 @@ export function rollHealHalf(
   return Math.min(missingHalf, 2 * points);
 }
 
+/**
+ * The half-points of damage one rocket does to one player: its dice (`ROCKET`, whole hit points) rolled and doubled. Damage
+ * reduction does not apply (a rocket is not an attack), and it is not capped: the caller keeps hit points at 0 or more.
+ */
+export function rollRocketDamageHalf(rng: ItemRandom, config: ItemConfig = ITEM_CONFIG): number {
+  let points = 0;
+  for (let i = 0; i < config.ROCKET.DAMAGE_DICE; i++) points += 1 + rng.nextInt(config.ROCKET.DAMAGE_DIE_SIDES);
+  return 2 * points;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Looting a defeated player
 // ---------------------------------------------------------------------------------------------------------

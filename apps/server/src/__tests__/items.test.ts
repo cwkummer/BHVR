@@ -20,6 +20,7 @@ import {
   pickUpFromBuilding,
   rollHealHalf,
   rollItem,
+  rollRocketDamageHalf,
   takeFromDefeated,
   withItem,
 } from "../room/items";
@@ -57,14 +58,22 @@ describe("the loot tables", () => {
       "heal_medium:35",
       "heal_large:15",
     ]);
-    expect(ITEM_CONFIG.STACK_MAX).toEqual({ heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2 });
+    expect(ITEM_CONFIG.STACK_MAX).toEqual({
+      heal_minor: 3,
+      heal_medium: 4,
+      heal_large: 5,
+      haste: 2,
+      chicken: 2,
+      rocket: 2,
+    });
     expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 3, heal_medium: 6, heal_large: 9 });
     expect(ITEM_CONFIG.HEAL_DIE_SIDES).toBe(4);
     expect(total(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS)).toBe(100);
     expect(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS.map(([v, w]) => `${v}:${w}`)).toEqual([
       "heal:70",
-      "haste:15",
-      "chicken:15",
+      "haste:10",
+      "chicken:10",
+      "rocket:10",
     ]);
     expect([ITEM_CONFIG.GEAR_CHANCE_PCT, ITEM_CONFIG.CONSUMABLE_CHANCE_PCT]).toEqual([75, 75]);
   });
@@ -102,11 +111,12 @@ describe("the loot tables", () => {
     near("weapon+3", 0.15, weapons);
     near("armor+1", 0.6, armor);
     near("armor+2", 0.4, armor);
-    // Heal 70%, haste 15% and chicken 15%; a heal is minor 50%, medium 35%, large 15%.
+    // Heal 70%, and haste, chicken and rocket 10% each; a heal is minor 50%, medium 35%, large 15%.
     const heals = (count.heal_minor ?? 0) + (count.heal_medium ?? 0) + (count.heal_large ?? 0);
     expect(Math.abs(heals / n - 0.7)).toBeLessThan(0.02);
-    expect(Math.abs((count.haste ?? 0) / n - 0.15)).toBeLessThan(0.02);
-    expect(Math.abs((count.chicken ?? 0) / n - 0.15)).toBeLessThan(0.02);
+    expect(Math.abs((count.haste ?? 0) / n - 0.1)).toBeLessThan(0.02);
+    expect(Math.abs((count.chicken ?? 0) / n - 0.1)).toBeLessThan(0.02);
+    expect(Math.abs((count.rocket ?? 0) / n - 0.1)).toBeLessThan(0.02);
     near("heal_minor", 0.5, heals);
     near("heal_medium", 0.35, heals);
     near("heal_large", 0.15, heals);
@@ -116,10 +126,11 @@ describe("the loot tables", () => {
     // gear: kind draw 1 = armor, bonus draw 60 = +2 (60 is past the 60 weight of +1)
     expect(rollItem(scripted(1, 60), "gear")).toEqual({ kind: "armor", value: 2 });
     expect(rollItem(scripted(0, 99), "gear")).toEqual({ kind: "weapon", value: 3 });
-    // consumable: family draw 0 = heal (0 to 69), size draw 85 = large; family 70 to 84 = haste, 85 to 99 = chicken
+    // consumable: family draw 0 = heal (0 to 69), size draw 85 = large; family 70 to 79 = haste, 80 to 89 = chicken, 90 to 99 = rocket
     expect(rollItem(scripted(0, 85), "consumable")).toEqual({ kind: "heal_large", value: 0 });
     expect(rollItem(scripted(70), "consumable")).toEqual({ kind: "haste", value: 0 });
     expect(rollItem(scripted(85), "consumable")).toEqual({ kind: "chicken", value: 0 });
+    expect(rollItem(scripted(95), "consumable")).toEqual({ kind: "rocket", value: 0 });
   });
 });
 
@@ -396,6 +407,19 @@ describe("haste and chicken in a round", () => {
         resolveRound(weak, seededRandom(seed), DUEL_CONFIG, {}, { a: { chicken: true } }).result.defeatedId,
       ).toBeNull();
     }
+  });
+});
+
+describe("rollRocketDamageHalf", () => {
+  test("rolls two six-sided dice and gives back twice the points", () => {
+    expect(rollRocketDamageHalf(scripted(0, 0))).toBe(4); // two ones: 2 points
+    expect(rollRocketDamageHalf(scripted(5, 5))).toBe(24); // two sixes: 12 points
+  });
+
+  test("draws exactly the dice of the config, each with the config's sides", () => {
+    const sides: number[] = [];
+    rollRocketDamageHalf({ nextInt: (n) => (sides.push(n), 0) });
+    expect(sides).toEqual(Array(ITEM_CONFIG.ROCKET.DAMAGE_DICE).fill(ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES));
   });
 });
 

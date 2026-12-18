@@ -5,11 +5,12 @@ import {
   chooseAction,
   chooseDestination,
   chooseItem,
+  chooseRocketTarget,
   dwellMs,
   TripMemory,
   wantsToFlee,
 } from "shared/bot-moves";
-import { buildingMapFor } from "shared/building-map";
+import { buildingMapFor, stepsBetween } from "shared/building-map";
 import type { Trip } from "shared/protocol";
 import { seededRandom } from "../duel/random";
 
@@ -111,6 +112,16 @@ describe("TripMemory and chooseDestination", () => {
     expect(m.nearestOpponent(map, "bot", 0, isIn, seededRandom(1))).toBeNull();
     m.observe(trip("b", 4));
     expect(m.nearestOpponent(map, "bot", 0, isIn, seededRandom(1))).toBe(4);
+  });
+
+  test("a bot fires a rocket only at the building of the nearest known player, and only within range", () => {
+    const m = new TripMemory();
+    expect(chooseRocketTarget(map, m, "bot", 0, isIn, seededRandom(1))).toBeNull(); // nobody known
+    m.observe(trip("a", 4)); // building 4 is three steps from 0 on this map? use the map to decide
+    const steps = stepsBetween(map, 0, 4);
+    expect(chooseRocketTarget(map, m, "bot", 0, isIn, seededRandom(1))).toBe(steps <= 2 ? 4 : null);
+    m.observe(trip("b", 1));
+    expect(chooseRocketTarget(map, m, "bot", 0, isIn, seededRandom(1))).toBe(1); // one step away: the nearest
   });
 
   test("a bot never stays where it is, whether wandering or hunting", () => {

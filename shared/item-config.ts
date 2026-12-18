@@ -16,7 +16,7 @@ export const GEAR_KINDS = ["weapon", "armor"] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 
 /** One-use items, in the order a player's inventory lists them. */
-export const CONSUMABLE_KINDS = ["heal_minor", "heal_medium", "heal_large", "haste", "chicken"] as const;
+export const CONSUMABLE_KINDS = ["heal_minor", "heal_medium", "heal_large", "haste", "chicken", "rocket"] as const;
 export type ConsumableKind = (typeof CONSUMABLE_KINDS)[number];
 
 export const ITEM_KINDS = [...GEAR_KINDS, ...CONSUMABLE_KINDS] as const;
@@ -65,12 +65,13 @@ export const ITEM_CONFIG = {
     [2, 40],
   ] as Weighted<number>,
 
-  /** A consumable slot is a heal 70% of the time, haste 15% and chicken 15%. */
+  /** A consumable slot is a heal 70% of the time, and haste, chicken and rocket 10% each. */
   CONSUMABLE_FAMILY_WEIGHTS: [
     ["heal", 70],
-    ["haste", 15],
-    ["chicken", 15],
-  ] as Weighted<"heal" | "haste" | "chicken">,
+    ["haste", 10],
+    ["chicken", 10],
+    ["rocket", 10],
+  ] as Weighted<"heal" | "haste" | "chicken" | "rocket">,
   /** A heal is minor 50%, medium 35% or large 15% of the time. */
   HEAL_SIZE_WEIGHTS: [
     ["heal_minor", 50],
@@ -82,11 +83,18 @@ export const ITEM_CONFIG = {
   HEAL_DIE_SIDES: 4,
 
   /** A player carries at most this many of each consumable kind: the bigger the heal, the more of it. */
-  STACK_MAX: { heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2 } as Readonly<
+  STACK_MAX: { heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2, rocket: 2 } as Readonly<
     Record<ConsumableKind, number>
   >,
   /** Consumables a player may use in one round of a duel. */
   USES_PER_ROUND: 1,
+
+  /**
+   * The rocket: used from inside a building (never in a duel) on another building at most `RANGE_STEPS` steps away in any
+   * direction. It flies `SPEED_MULTIPLIER` times as fast as a player walks, and on arrival hits every player inside the
+   * target building for `DAMAGE_DICE` dice of `DAMAGE_DIE_SIDES` sides, whole hit points, ignoring damage reduction.
+   */
+  ROCKET: { RANGE_STEPS: 2, SPEED_MULTIPLIER: 10, DAMAGE_DICE: 2, DAMAGE_DIE_SIDES: 6 },
 
   /**
    * What is drawn at random from a player who loses a duel or forfeits, from what they hold: this many weapons, armor
@@ -104,6 +112,10 @@ export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: 
   heal_large: { name: "9D4 Heal", text: "Restores 9d4 hit points now." },
   haste: { name: "Haste", text: "You attack first and strike twice; locks Attack this round." },
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
+  rocket: {
+    name: "Rocket",
+    text: "Fire at a building up to 2 steps away: 2d6 damage to everyone inside. Not usable in a duel.",
+  },
 };
 
 /** What a player carries: how many of each consumable (kinds they have none of are left out). */
