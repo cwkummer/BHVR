@@ -376,6 +376,14 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Rejected:** a deploy from `ci:ship` on the developer's machine (it depends on who shipped and on their credentials); repeating typecheck and tests in the deploy (`deploy:dev` does, but CI has just run them).
 - **Where:** `.github/workflows/ci.yml` (`deploy-dev`), `scripts/ci-watch.sh`, README ("Deploy"), `docs/ci-scripts.md`, `docs/contributing.md`.
 
+### CI checks the code review plan
+
+- **Date:** 2026-12-19.
+- **Decision:** the "Typecheck and unit tests" job runs `bun run check:review` after lint. It fails if a tracked file is in no chunk of `docs/code-review.md`, in more than one, or if a listed path matches nothing.
+- **Why:** the second pass found a Durable Object test file (added with Nitro) that was in no chunk; nothing had noticed because the check ran only by hand. It reads the tracked files only, so it takes a second.
+- **Rejected:** leaving it as a manual step, which is how the file went unlisted.
+- **Where:** `.github/workflows/ci.yml`, `CLAUDE.md`, `README.md`, `docs/code-review.md`.
+
 ## Documentation
 
 ### The root README is the entry point; `docs/` holds the detail

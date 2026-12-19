@@ -1,4 +1,4 @@
-# Runs on every push: a commit identity check, lint, typecheck + unit tests, the Durable Object tests (inside the Workers runtime, under
+# Runs on every push: a commit identity check, lint, the code review plan check, typecheck + unit tests, the Durable Object tests (inside the Workers runtime, under
 # vitest), a client build and Worker dry runs (dev and prod), and the integration suite against a real local Worker, Durable Object and D1 (`wrangler dev`, no Cloudflare
 # account or secrets needed). Neither job is repeated on `main` for a commit that already passed it on a branch. A push to
 # `main` whose checks are green is then deployed to the dev Worker (the "Deploy to dev" job, below).
@@ -67,6 +67,9 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
       - if: steps.prior.outputs.skip != 'true'
         run: bun run lint
+      # Every tracked file must be in exactly one chunk of the code review plan (docs/code-review.md).
+      - if: steps.prior.outputs.skip != 'true'
+        run: bun run check:review
       - if: steps.prior.outputs.skip != 'true'
         run: bun run typecheck
       - if: steps.prior.outputs.skip != 'true'

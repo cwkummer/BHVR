@@ -42,7 +42,7 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 ## Keeping the plan complete
 
-`bun run check:review` checks this file against `git ls-files`. It fails if a tracked file is in no chunk, in more than one, or if a listed path matches nothing. Run it whenever a file is added, moved or deleted, and fix the plan in the same commit. It also prints the lines per chunk for the status table. Files kept outside the plan on purpose are passed to it with `--exclude <glob>`; the `check:review` script in `package.json` already excludes the project instructions (`CLAUDE.md`) and the `.claude/` settings and skill files, which are tooling rather than product code.
+`bun run check:review` checks this file against `git ls-files`. It fails if a tracked file is in no chunk, in more than one, or if a listed path matches nothing. CI runs it on every push, so a file missing from the plan fails the build. Run it whenever a file is added, moved or deleted, and fix the plan in the same commit. It also prints the lines per chunk for the status table. Files kept outside the plan on purpose are passed to it with `--exclude <glob>`; the `check:review` script in `package.json` already excludes the project instructions (`CLAUDE.md`) and the `.claude/` settings and skill files, which are tooling rather than product code.
 
 ## Status
 

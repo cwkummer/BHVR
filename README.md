@@ -354,7 +354,7 @@ scripts/                     ci-watch.sh and ship-main.sh (watch CI, fast-forwar
                              deploy.sh and build-id.sh (the steps all deploys share, and the build id; see "Deploy" below),
                              check-review-coverage.ts (`bun run check:review`, see docs/code-review.md)
 docs/                        the detailed documentation (see the table at the top)
-.github/workflows/ci.yml     lint, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
+.github/workflows/ci.yml     lint, review plan check, typecheck, unit and Durable Object tests, build, Worker dry runs, integration tests
 ```
 
 ---
@@ -459,7 +459,7 @@ small for what the tests assume (at least 4 columns and 3 rows).
 
 The room tests are split by topic (`game-room.do.test.ts` for the match's life, `game-room-connections`, `game-room-trips`, `game-room-writes`, `game-room-items` and `game-room-rockets`, plus `item-store.do.test.ts` and `room-queries.do.test.ts`), and `do-tests/room-support.ts` holds what they share (a room for a three-player match, a look inside it, D1 made to fail).
 
-CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, typecheck, unit tests, Durable Object tests, a client build, a Worker dry run
+CI (`.github/workflows/ci.yml`) runs a commit identity check, the lint, the code review plan check (`bun run check:review`), typecheck, unit tests, Durable Object tests, a client build, a Worker dry run
 for dev and for prod (`wrangler deploy --dry-run`), and the integration tests on every push. On `main`, a job that this commit
 already passed on a branch is skipped. Every push to `main` whose checks are green is then deployed to dev (the
 "Deploy to dev" job; see "Deploy" below). `bun run ci:watch <sha>` and `bun run ci:ship <sha>` watch CI from the
