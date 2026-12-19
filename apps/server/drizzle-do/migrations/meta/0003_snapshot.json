@@ -285,22 +285,6 @@
           "autoincrement": false,
           "default": 0
         },
-        "weapon_bonus": {
-          "name": "weapon_bonus",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "armor_bonus": {
-          "name": "armor_bonus",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
         "place": {
           "name": "place",
           "type": "integer",

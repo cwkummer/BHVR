@@ -44,8 +44,6 @@ CREATE TABLE `roster` (
 	`attack` integer DEFAULT 0 NOT NULL,
 	`defense` integer DEFAULT 0 NOT NULL,
 	`stamina` integer DEFAULT 0 NOT NULL,
-	`weapon_bonus` integer DEFAULT 0 NOT NULL,
-	`armor_bonus` integer DEFAULT 0 NOT NULL,
 	`place` integer,
 	`eliminated_at` integer,
 	`absent_since` integer,
