@@ -6,6 +6,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { buildingMapFor } from "shared/building-map";
 import { d1Run, storageGetAlarm, storageList } from "../src/cf-async";
+import type { RosterRow } from "../src/db/do-schema";
 import type { RandomSource } from "../src/duel/random";
 import type { GameRoom, MatchSpec } from "../src/game-room";
 
@@ -149,9 +150,13 @@ export type Placed = {
   hp: number;
 };
 
-/** Where every player is, and how many duels exist. */
+/**
+ * Where every player is, and how many duels exist. The room does not write an arrival into a building that holds no
+ * items (see `completeArrivalInMemory`), so where a player is comes from the room's copy of the row when it has one,
+ * and from the stored row otherwise (after a restart the room has handled the arrival again).
+ */
 export const whereabouts = (stub: DurableObjectStub<GameRoom>) =>
-  runInDurableObject(stub, (_room, state) => ({
+  runInDurableObject(stub, (room, state) => ({
     players: (
       state.storage.sql
         .exec(
@@ -159,7 +164,14 @@ export const whereabouts = (stub: DurableObjectStub<GameRoom>) =>
           "SELECT player_id AS id, building_id AS building, travel_to AS travelTo, arrives_at AS arrivesAt, arrived_at AS arrivedAt, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id)) AS battleId, hp_half AS hp FROM roster ORDER BY player_id",
         )
         .toArray() as Placed[]
-    ).map((p) => ({ ...p })),
+    ).map((p) => {
+      const cached = (room as unknown as { rosterCache: { get(id: string): RosterRow | undefined } }).rosterCache.get(
+        p.id,
+      );
+      return cached
+        ? { ...p, building: cached.buildingId, travelTo: cached.travelTo, arrivedAt: cached.arrivedAt }
+        : { ...p };
+    }),
     battles: state.storage.sql.exec("SELECT COUNT(*) AS n FROM battles").toArray()[0].n as number,
   }));
 
