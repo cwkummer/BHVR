@@ -50,6 +50,8 @@ describe("trip announcements", () => {
     expect(c.all("TRIPS_STARTED", mark)).toHaveLength(1);
     // The travellers are in the batch too, and each was told about their own trip at once, ahead of it.
     for (const traveller of [a, b]) {
+      // Each socket gets its own copy; wait for it rather than assume it arrived with the third player's.
+      await traveller.waitFor("TRIPS_STARTED", undefined, 5_000);
       const types = traveller.messages.map((m) => (m.type === "SELF_UPDATE" && m.self.trip ? "own" : m.type));
       expect(types.indexOf("own")).toBeGreaterThan(-1);
       expect(types.indexOf("own")).toBeLessThan(types.lastIndexOf("TRIPS_STARTED"));
