@@ -1223,3 +1223,12 @@ A **Where** list names the files as they were when the entry was written. Later 
   - Each fix has a DO test.
 - **Left alone:** a Nitro used mid-trip also shrinks the duel-avoid delay part of the trip (harmless). `beginTrip` sends the traveller's `SELF_UPDATE` from the caller's row, which is right for players, and bots now pass a fresh row.
 - **Where:** `game-room.ts` (`fireRocket`, `runBots`, `resolveRound`), `README.md`, tests `game-room-rockets.do.test.ts`, `game-room.do.test.ts`, `game-room-trips.do.test.ts`.
+
+### Second pass of the code review, sitting 2 (chunk 10)
+
+- **Date:** 2026-12-19.
+- **Why:** the second pass re-reads what changed since chunk 10's last review (`5cd516b`): gear derived from items, the squashed D1 migration and the rocket rework touched the HTTP edge, identity and accounts.
+- **Read:** the diffs of `index.ts`, `player-identity.ts`, `user-provisioning.ts`, `db/d1-schema.ts`, the D1 migration, snapshot and journal, and the tests `config.test.ts`, `player-identity.test.ts` and `user-provisioning.test.ts`. Also checked that nothing in the client or `shared` still reads gear from an account.
+- **Found and fixed:** nothing. `parseChosenStats` takes only the chosen stats, the public profile is `id` and `username`, the join query no longer selects gear, and the account tests build `users` from the real D1 migration.
+- **Left alone:** the remaining `weaponBonus` and `armorBonus` in `shared/protocol.ts` are the match's `SelfState` (gear from the room's items), which is correct. The gear entry above names "D1 migration 0002", which was squashed later; old entries stay as written.
+- **Where:** `apps/server/src/index.ts`, `player-identity.ts`, `user-provisioning.ts`, `db/d1-schema.ts`, `apps/server/drizzle-d1/migrations/`.
