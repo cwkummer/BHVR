@@ -13,7 +13,7 @@ The code is in `apps/server/integration/support/`:
 | `client.ts`      | `GameClient`, the scripted client a bot drives. It updates a duel with the same helpers as the browser (`shared/duel-playback.ts`).                                                        |
 | `load-report.ts` | The full-match load test's measurements: round and arrival lateness, match length, and the rooms' own `[match-stats]` counts.                                                              |
 
-The pure rules (`ring`, `stepsToMove`, `pickMove`, `moveToward`, `isHunting` and the hunt constants, plus `dwellMs`, `chooseAction`, `chooseItem`, `chooseDestination` and `TripMemory`) live in `shared/bot-moves.ts`, because the server uses them too: an admin can add **server-side bots** to the queue, which the `GameRoom` plays itself with no socket (see [`admin.md`](admin.md)). They follow exactly the same rules as the test bots, with times scaled by `MATCH_TRAVEL_STEP_MS / 5000` (`botPace`). Unit tests: `apps/server/src/__tests__/bot-rules.test.ts` and `bot-moves.integration.test.ts`. The rest of this document is about the test bots.
+The pure rules (`ring`, `stepsToMove`, `pickMove`, `moveToward`, `isHunting` and the hunt constants, plus `dwellMs`, `BuildingStay`, `planDeparture`, `chooseAction`, `chooseItem`, `chooseDestination` and `TripMemory`) live in `shared/bot-moves.ts`, because the server uses them too: an admin can add **server-side bots** to the queue, which the `GameRoom` plays itself with no socket (see [`admin.md`](admin.md)). They run the same code as the test bots (one brain: how long to stay, the hold for an incoming player, what to fire and use as they leave, where to go, what to do in a duel), and the only rule that differs is the dice: a room bot rolls 5d6 instead of 6d6 when it attacks or defends against a non-bot. Their times are scaled by `MATCH_TRAVEL_STEP_MS / 5000` (`botPace`). Unit tests: `apps/server/src/__tests__/bot-rules.test.ts` and `bot-moves.integration.test.ts`. The rest of this document is about the test bots.
 
 ## Why bots exist
 
@@ -125,13 +125,15 @@ If the bot is already in the target's building, or no one is known, it moves lik
 
 ### Waiting for an incoming player
 
-A hunter standing in a building that someone is heading for stays and waits for them, instead of leaving and likely missing them.
+A hunter standing in a building that someone is heading for stays and waits for them, instead of leaving and likely missing them. This is `BuildingStay` in `shared/bot-moves.ts`, used by the test bots and by the room's own bots alike. The room's bots hear a trip when the players do (when it is announced, see `GameRoom.botsHear`), so their 11 seconds start from the same moment a test bot's do.
 
 - It waits **until a duel starts**. The first arrival starts one at once, so waiting for the others adds nothing. It does not leave when the announced arrival time is reached: the room completes the arrival a few milliseconds later, and a hunter that left at that moment would be gone before the duel could start.
 - It waits at most **11 seconds** (`pace.incomingWaitMs`; 1.1 seconds at the fast pace) counted from the moment it hears of the incoming player (the first one it hears of; later ones do not extend it). A trip of two steps takes 10 seconds, so 11 seconds covers the longest trip and the arrival.
 - **This wait replaces the regular wait. It never adds to it.** A hunter in a building with nobody heading its way uses the regular wait (the one in five, four in five rule). A hunter with someone heading its way uses the incoming wait. The two are never added together.
 
-The state for this (`arrivedAt`, `leaveAt`, `holdUntil`, cleared by `forgetBuilding()`) is deliberately small and is reset whenever the bot leaves the building or enters a duel.
+The state for this (`BuildingStay`: the regular wait's end and the hold's end, cleared by `forget()`) is deliberately small and is reset whenever the bot leaves the building or enters a duel.
+
+When a bot sets off, `planDeparture` decides everything in one order: a hunter with a rocket fires it at the nearest player in range, a hunter with a Nitro uses it, then the bot travels. A wanderer does neither.
 
 _Why intercept and wait:_ chasing a position a player has already left is the main way hunters failed to meet. In a diagnostic run with all matches ending, the slow tails (about five survivors for 30 seconds) had most survivors in transit at the same moment, each heading for the building another had just left. Heading for where a player is going, and standing still when someone is coming, makes two hunters converge instead of chasing each other.
 

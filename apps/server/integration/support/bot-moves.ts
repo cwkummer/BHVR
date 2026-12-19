@@ -9,13 +9,13 @@
 
 import {
   chooseDestination,
-  chooseRocketTarget,
   HUNT_ALL_AFTER_MS,
   HUNT_ALL_WHEN_ALIVE,
   HUNT_HALF_AFTER_MS,
   isHunting,
   moveToward,
   pickMove,
+  planDeparture,
   ring,
   stepsToMove,
   TripMemory,
@@ -74,9 +74,16 @@ export class World {
     return this.memory.incomingTo(selfId, this.isIn, building, now);
   }
 
-  /** The building a hunting bot with a rocket fires at, or null (see `chooseRocketTarget`). */
-  rocketTarget(selfId: string, from: number, rng: RandomSource): number | null {
-    return chooseRocketTarget(this.map, this.memory, selfId, from, this.isIn, rng);
+  /** What a bot does as it sets off: the rocket it fires, whether it uses a Nitro, and where it goes (see `planDeparture`). */
+  departure(
+    selfId: string,
+    from: number,
+    hunting: boolean,
+    now: number,
+    rng: RandomSource,
+    carries: { hasRocket: boolean; hasNitro: boolean },
+  ) {
+    return planDeparture(this.map, this.memory, selfId, from, this.isIn, hunting, now, rng, carries);
   }
 
   /** Where a bot in `from` sets off for, and whom it is chasing (see `chooseDestination`). */

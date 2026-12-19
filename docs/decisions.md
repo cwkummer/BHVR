@@ -1275,3 +1275,16 @@ A **Where** list names the files as they were when the entry was written. Later 
   - The status table's Lines and Second pass columns are filled in for this pass.
 - **Left alone:** integration waits written as `5_000` are timeout caps on `waitFor`, not assumed timings. No integration test drives Stealth or Nitro end to end; the Durable Object tests (`game-room-trips`, `game-room-nitro`) and the load bots cover them. CI does not run `check:review`, which is how the unlisted file went unnoticed; adding it to CI would change how we work, so it is suggested, not done. Older entries that describe rockets players could run from keep their wording: entries are history.
 - **Where:** `docs/code-review.md`, `docs/bots.md`, `docs/client.md`, `docs/integration-tests.md`, `apps/server/integration/support/pace.ts`, `apps/server/integration/trip-announcements.integration.test.ts`.
+
+### Room bots and test bots share one brain
+
+- **Date:** 2026-12-19.
+- **Decision:** the bots the room plays for an admin ("Fill with bots") and the integration and load test bots run the same code for everything they choose. The only difference in rules is that a room bot rolls 5d6 instead of 6d6 when it attacks or defends against a non-bot. Anything a bot decides is added to `shared/bot-moves.ts` and used by both, never copied.
+- **Why:** hunters in dev went back and forth between buildings and passed each other. The room's loop had no "wait for an incoming player" hold, which only the test bots had (in `integration/support/bot.ts`), so two hunters that chased each other swapped places mid-trip. The room also used a Nitro before a rocket, and the test bots the other way round.
+- **Changed:**
+  - `BuildingStay` (the regular wait, the hold for a player heading to the building, and when the bot is due) and `planDeparture` (rocket, then Nitro, then destination) are in `shared/bot-moves.ts`. `incomingWaitMs(pace)` (11 s at the real pace) is defined there too, and `pace.ts` uses it.
+  - `playBot` and `GameRoom.runBots` both call them. `GameRoom.botNextMoveAt` is now `botStays`.
+  - A room bot hears a trip when players do (`announceTrip`, `flushTrips`), no longer when the trip starts, so with a trip announcement delay its hold starts at the same moment a test bot's does.
+  - A hunter idle in a building starts its hold the moment a trip for that building is heard (`GameRoom.botsHear`), so it is not first noticed at the end of its regular wait.
+- **Tests:** unit tests for `BuildingStay` and `planDeparture` (`bot-rules.test.ts`); a Durable Object test that a hunter holds for 11 seconds while a wanderer sets off at once (`game-room.do.test.ts`, "hunting").
+- **Where:** `shared/bot-moves.ts`, `apps/server/src/game-room.ts`, `apps/server/integration/support/{bot,bot-moves,pace}.ts`, `apps/server/src/__tests__/bot-rules.test.ts`, `apps/server/do-tests/game-room.do.test.ts`, `docs/bots.md`, `docs/admin.md`.

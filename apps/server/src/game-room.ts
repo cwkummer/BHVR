@@ -41,13 +41,12 @@ import { eq, isNull } from "drizzle-orm";
 import { type DrizzleSqliteDODatabase, drizzle } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import {
+  BuildingStay,
   botPace,
   chooseAction,
-  chooseDestination,
   chooseItem,
-  chooseRocketTarget,
-  dwellMs,
   isHunting,
+  planDeparture,
   TripMemory,
   wantsToFlee,
 } from "shared/bot-moves";
@@ -228,11 +227,11 @@ export class GameRoom extends DurableObject<Env> {
   // The buildings where a duel may now start because someone arrived or a duel ended there; and whether to look in every
   // building (once after the room starts, since it may have been stopped between an event and its duels).
   private readonly dirtyBuildings = new Set<number>();
-  // The bots an admin added (see `shared/bot-moves.ts`). Whether any alive player may be one (false once a look found none), when
-  // each bot idle in a building next sets off (in memory: after a restart they wait a fresh while), which of them start
-  // hunting at the half-way mark, and what they have heard of everybody's trips.
+  // The bots an admin added (see `shared/bot-moves.ts`). Whether any alive player may be one (false once a look found none), the
+  // wait of each bot idle in a building, including when it next sets off (in memory: after a restart they wait a fresh
+  // while), which of them start hunting at the half-way mark, and what they have heard of everybody's trips.
   private mayHaveBots = true;
-  private readonly botNextMoveAt = new Map<string, number>();
+  private readonly botStays = new Map<string, BuildingStay>();
   private readonly botHunterHalf = new Map<string, boolean>();
   private readonly botMemory = new TripMemory();
   private checkAllBuildings = true;
@@ -711,6 +710,7 @@ export class GameRoom extends DurableObject<Env> {
     const delayMs = this.config.tripAnnounceMs;
     if (delayMs === 0) {
       this.hub.broadcast({ type: "TRIPS_STARTED", trips: [trip] });
+      this.botsHear([trip]);
       return;
     }
     this.tripBatch.push(trip);
@@ -727,7 +727,10 @@ export class GameRoom extends DurableObject<Env> {
     const duelsChanged = this.duelBuildingsDirty;
     this.duelBuildingsDirty = false;
     if (this.wiped) return;
-    if (trips.length > 0) this.hub.broadcast({ type: "TRIPS_STARTED", trips });
+    if (trips.length > 0) {
+      this.hub.broadcast({ type: "TRIPS_STARTED", trips });
+      this.botsHear(trips);
+    }
     if (rockets.length > 0) this.hub.broadcast({ type: "ROCKETS_LAUNCHED", rockets });
     if (duelsChanged) this.hub.broadcast({ type: "DUEL_BUILDINGS", buildingIds: duelBuildingIds(this.sql) });
   }
@@ -776,7 +779,6 @@ export class GameRoom extends DurableObject<Env> {
       arrivesAt,
       ...(stealth ? { stealth: true as const } : {}),
     };
-    if (!stealth) this.botMemory.observe(trip);
     return trip;
   }
 
@@ -1032,10 +1034,7 @@ export class GameRoom extends DurableObject<Env> {
     });
     const row = this.rosterRow(entry.playerId) ?? entry;
     const trip = underway ? toTrip(row) : null;
-    if (trip && !row.tripHidden) {
-      this.botMemory.observe(trip);
-      this.announceTrip(trip);
-    }
+    if (trip && !row.tripHidden) this.announceTrip(trip);
     this.sendSelf(entry.playerId, row);
     return trip;
   }
@@ -1509,10 +1508,31 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  /** Whether a trip's player is still in the match (what the bots' memory asks about the trips it holds). */
+  private readonly botIsIn = (trip: { playerId: string }): boolean => this.rosterRow(trip.playerId)?.place === null;
+
+  /**
+   * The bots hear trips when the players do (see `announceTrip`). A hunter idle in a building that somebody is now heading
+   * for starts waiting for them from this moment, as a test bot does when its client receives the trip.
+   */
+  private botsHear(trips: readonly Trip[]): void {
+    for (const trip of trips) this.botMemory.observe(trip);
+    if (!this.mayHaveBots || this.botStays.size === 0) return;
+    const now = Date.now();
+    const pace = botPace(this.config.travelStepMs);
+    for (const [id, stay] of this.botStays) {
+      const bot = this.rosterRow(id);
+      if (!bot || bot.place !== null || bot.battleId !== null || bot.travelTo !== null) continue;
+      if (!this.botHunts(bot, now)) continue;
+      stay.look(now, this.rng, pace, this.botMemory.incomingTo(id, this.botIsIn, bot.buildingId, now));
+    }
+  }
+
   /**
    * Moves the bots that are waiting in a building: a bot that has waited long enough sets off for another building, and
-   * one that has just arrived (or has no wait yet, after a restart) starts waiting. The alarm calls it after every
-   * arrival and duel, and it is also called when the room starts.
+   * one that has just arrived (or has no wait yet, after a restart) starts waiting. The waiting and the setting off are
+   * the same code the load test's bots use (`BuildingStay`, `planDeparture`). The alarm calls it after every arrival and
+   * duel, and it is also called when the room starts.
    */
   private runBots(now: number): void {
     if (!this.mayHaveBots) return;
@@ -1522,54 +1542,60 @@ export class GameRoom extends DurableObject<Env> {
     const bots = alive.filter((r) => r.isBot);
     if (bots.length === 0) {
       this.mayHaveBots = false;
-      this.botNextMoveAt.clear();
+      this.botStays.clear();
       return;
     }
     if (now >= match.endsAt) return; // time is up: nobody sets off now
     const pace = botPace(this.config.travelStepMs);
     // A rocket a bot fires can kill other bots (or end the match) while this loop runs, so each bot is read again.
-    const isIn = (trip: { playerId: string }) => this.rosterRow(trip.playerId)?.place === null;
     for (const listed of bots) {
       if (this.getMatch()?.status !== "ACTIVE") return;
       let bot = this.rosterRow(listed.playerId);
       if (!bot || bot.place !== null) {
-        this.botNextMoveAt.delete(listed.playerId);
+        this.botStays.delete(listed.playerId);
         continue;
       }
       if (bot.battleId !== null || bot.travelTo !== null) {
-        this.botNextMoveAt.delete(bot.playerId);
+        this.botStays.delete(bot.playerId);
         continue;
       }
-      const at = this.botNextMoveAt.get(bot.playerId);
-      if (at === undefined) {
-        this.botNextMoveAt.set(bot.playerId, now + dwellMs(this.rng, pace));
-        continue;
-      }
-      if (at > now) continue;
-      this.botNextMoveAt.delete(bot.playerId);
       const hunting = this.botHunts(bot, now);
-      // A hunting bot with a nitro uses it before it sets off (it has none active, and the room refuses a second).
-      // The row is read again so the trip it then starts is a Nitro trip.
-      if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "nitro")) {
-        this.activateNitro(bot, now);
-        bot = this.rosterRow(bot.playerId) ?? bot;
+      let stay = this.botStays.get(bot.playerId);
+      if (!stay) {
+        stay = new BuildingStay();
+        this.botStays.set(bot.playerId, stay);
       }
-      // A hunting bot with a rocket fires it at the nearest player it has heard of when that is in range, then sets off.
-      if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "rocket")) {
-        const aim = chooseRocketTarget(this.map(), this.botMemory, bot.playerId, bot.buildingId, isIn, this.rng);
-        if (aim !== null) this.fireRocket(bot, aim, now);
-      }
-      const { to } = chooseDestination(
+      stay.look(
+        now,
+        this.rng,
+        pace,
+        hunting ? this.botMemory.incomingTo(bot.playerId, this.botIsIn, bot.buildingId, now) : null,
+      );
+      if (!stay.isDue(now)) continue;
+      this.botStays.delete(bot.playerId);
+      const carries = this.items.ownedBy(bot.playerId);
+      const plan = planDeparture(
         this.map(),
         this.botMemory,
         bot.playerId,
         bot.buildingId,
-        isIn,
+        this.botIsIn,
         hunting,
         now,
         this.rng,
+        {
+          hasRocket: carries.some((i) => i.kind === "rocket"),
+          hasNitro: carries.some((i) => i.kind === "nitro"),
+        },
       );
-      this.beginTrip(bot, to, now);
+      // A hunter fires its rocket, then uses a nitro (it has none active, and the room refuses a second), then sets off.
+      // The row is read again so the trip it then starts is a Nitro trip.
+      if (plan.rocketAt !== null) this.fireRocket(bot, plan.rocketAt, now);
+      if (plan.useNitro) {
+        this.activateNitro(bot, now);
+        bot = this.rosterRow(bot.playerId) ?? bot;
+      }
+      this.beginTrip(bot, plan.to, now);
     }
   }
 
@@ -1592,7 +1618,10 @@ export class GameRoom extends DurableObject<Env> {
   /** When the next bot sets off, or undefined while none is waiting. */
   private nextBotMoveAt(): number | undefined {
     let next: number | undefined;
-    for (const at of this.botNextMoveAt.values()) if (next === undefined || at < next) next = at;
+    for (const stay of this.botStays.values()) {
+      const at = stay.dueAt;
+      if (at !== null && (next === undefined || at < next)) next = at;
+    }
     return next;
   }
 

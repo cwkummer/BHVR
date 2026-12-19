@@ -7,7 +7,7 @@
 
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { HUNT_ALL_AFTER_MS, HUNT_HALF_AFTER_MS } from "shared/bot-moves";
+import { BuildingStay, HUNT_ALL_AFTER_MS, HUNT_HALF_AFTER_MS } from "shared/bot-moves";
 import { distanceBetween, tripDurationMs } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm } from "../src/cf-async";
@@ -390,8 +390,15 @@ describe("bots an admin added", () => {
     type BotInternals = {
       runBots(now: number): void;
       botHunterHalf: Map<string, boolean>;
-      botNextMoveAt: Map<string, number>;
+      botStays: Map<string, BuildingStay>;
       botMemory: { observe(trip: object): void; lastTrip: Map<string, unknown> };
+    };
+
+    /** A stay whose regular wait ended a minute ago, so the bot sets off at its next look unless it is holding. */
+    const dueStay = (now: number) => {
+      const stay = new BuildingStay();
+      stay.look(now - 60_000, { nextInt: () => 0 }, 1, null);
+      return stay;
     };
 
     /** Where bot-1 (drew the hunting half) and bot-2 (did not) set off for, `elapsedMs` into the match. */
@@ -403,7 +410,7 @@ describe("bots an admin added", () => {
         const r = room as unknown as BotInternals;
         r.botHunterHalf.set("bot-1", true);
         r.botHunterHalf.set("bot-2", false);
-        for (const id of ["bot-1", "bot-2"]) r.botNextMoveAt.set(id, now - 1);
+        for (const id of ["bot-1", "bot-2"]) r.botStays.set(id, dueStay(now));
         r.botMemory.lastTrip.clear(); // the bots' own earlier trips are heard of too, and would draw a hunter elsewhere
         r.botMemory.observe({
           playerId: "a",
@@ -456,6 +463,47 @@ describe("bots an admin added", () => {
       const normal = tripDurationMs(distanceBetween(BIG, FROM, TARGET), 5_000);
       expect(trips.find((t) => t.id === "bot-1")?.ms).toBe(Math.round((normal * 2) / 3));
       expect(trips.find((t) => t.id === "bot-2")?.ms).toBe(normal);
+    });
+
+    test("a hunter waits for a player heading its way, for 11 seconds, while a wanderer sets off at once", async () => {
+      const stub = await botMatch(5);
+      vi.setSystemTime(clock.start() + HUNT_HALF_AFTER_MS);
+      const now = Date.now();
+      for (const id of ["bot-1", "bot-2"]) await putIn(stub, id, FROM, now - 60_000);
+      const run = (at: number) =>
+        runInDurableObject(stub, (room, state) => {
+          const r = room as unknown as BotInternals;
+          r.runBots(at);
+          const to = (id: string) =>
+            (
+              state.storage.sql.exec("SELECT travel_to AS t FROM roster WHERE player_id = ?", id).toArray()[0] as {
+                t: number | null;
+              }
+            ).t;
+          return { half: to("bot-1"), rest: to("bot-2") };
+        });
+      await runInDurableObject(stub, (room) => {
+        const r = room as unknown as BotInternals;
+        r.botHunterHalf.set("bot-1", true);
+        r.botHunterHalf.set("bot-2", false);
+        for (const id of ["bot-1", "bot-2"]) r.botStays.set(id, dueStay(now));
+        r.botMemory.lastTrip.clear();
+        // Somebody is heading for the building the two bots stand in.
+        r.botMemory.observe({
+          playerId: "a",
+          username: "Name-a",
+          from: 0,
+          to: FROM,
+          departedAt: now,
+          arrivesAt: now + 5_000,
+        });
+      });
+      const first = await run(now);
+      expect(first.half).toBeNull(); // the hunter waits
+      expect(first.rest).not.toBeNull(); // the wanderer does not
+      // The hold lasts 11 s from the first look, and does not end when the arrival is due (5 s).
+      expect((await run(now + 10_999)).half).toBeNull();
+      expect((await run(now + 11_000)).half).not.toBeNull();
     });
 
     test("all hunt at any time once three players or fewer are left", async () => {

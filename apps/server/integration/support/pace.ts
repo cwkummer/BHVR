@@ -2,6 +2,7 @@
  * The pace the test servers run at. The load test's fast pace and the integration suite share one set of timers, each a
  * tenth of its production length, so a number measured in one means the same in the other.
  */
+import { incomingWaitMs } from "shared/bot-moves";
 import { TRAVEL_STEP_MS } from "shared/building-map";
 import { DUEL_CONFIG } from "shared/duel-config";
 import { MATCH_CONFIG } from "../../src/match-config";
@@ -73,8 +74,8 @@ export const paceAt = (scale: number): Pace => ({
   finalizeRetryMs: Math.round(MATCH_CONFIG.finalizeRetryMs * scale),
   nitroMs: Math.max(MIN_NITRO_MS, Math.round(MATCH_CONFIG.nitroMs * scale)),
   lobbyPollMs: Math.max(MIN_LOBBY_POLL_MS, Math.round(MIN_LOBBY_POLL_MS * scale)),
-  // 11 s at the real pace and 1.1 s at a tenth of it: a trip of two steps takes 10 s (1 s), and the rest covers the arrival.
-  incomingWaitMs: Math.round(11_000 * scale),
+  // 11 s at the real pace and 1.1 s at a tenth of it (the room's bots use the same `incomingWaitMs`).
+  incomingWaitMs: incomingWaitMs(scale),
 });
 
 /** A tenth of production: 500 ms steps, 275 ms rounds with a 25 ms grace period, trips announced after 100 ms, 3 s to connect and 6 s away, a ping every second, a check for silent sockets every second and 3 s of silence allowed. */

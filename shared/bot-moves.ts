@@ -84,6 +84,62 @@ export function dwellMs(rng: RandomSource, pace: number): number {
   return pace * (rng.nextInt(10) < 2 ? 1_000 + rng.nextInt(1_001) : 3_000 + rng.nextInt(5_001));
 }
 
+/**
+ * The longest a hunter waits in a building, from when it hears of a player on the way there, for the duel with them: 11 s
+ * at the real pace (a trip of two steps takes 10 s, and the rest covers the arrival), times `pace`.
+ */
+export const incomingWaitMs = (pace: number): number => Math.round(11_000 * pace);
+
+/** What a bot's first look at a building found out, for the caller's trace: the regular stay drawn and the hold begun. */
+export type StayLook = { arrivedStayMs?: number; heldMs?: number };
+
+/**
+ * One bot's stay in the building it is in: how long it waits before setting off. The regular wait is `dwellMs`, drawn at
+ * the first look. A hunter that somebody is heading for waits instead until a duel starts (an arrival starts one at once)
+ * for at most `incomingWaitMs` from the moment it first looks and finds someone on the way; later arrivals do not extend it,
+ * and it does not leave when the announced arrival is due (the room completes the arrival a little after that). That wait
+ * replaces the regular one, it is never added to it. The test bots and the room's bots both use this, so they stay alike.
+ */
+export class BuildingStay {
+  private leaveAt: number | null = null;
+  private holdUntil: number | null = null;
+
+  /** When the bot is due to set off (epoch ms); null before the first look. */
+  get dueAt(): number | null {
+    return this.leaveAt === null ? null : (this.holdUntil ?? this.leaveAt);
+  }
+
+  /**
+   * Looks at the stay at `now`: draws the regular wait the first time, and begins the hold the first time
+   * `incomingArrival` (when the first player on the way here arrives, only for a hunter, else null) is known.
+   */
+  look(now: number, rng: RandomSource, pace: number, incomingArrival: number | null): StayLook {
+    const out: StayLook = {};
+    if (this.leaveAt === null) {
+      const stay = dwellMs(rng, pace);
+      this.leaveAt = now + stay;
+      out.arrivedStayMs = stay;
+    }
+    if (incomingArrival !== null && this.holdUntil === null) {
+      this.holdUntil = now + incomingWaitMs(pace);
+      out.heldMs = incomingWaitMs(pace);
+    }
+    return out;
+  }
+
+  /** Whether the bot is due to set off at `now`. */
+  isDue(now: number): boolean {
+    const due = this.dueAt;
+    return due !== null && due <= now;
+  }
+
+  /** The bot left the building or entered a duel: the next building starts afresh. */
+  forget(): void {
+    this.leaveAt = null;
+    this.holdUntil = null;
+  }
+}
+
 /** A bot that does not hunt wants to flee below this share of its maximum hit points (a hunter never flees). */
 export const OTHER_FLEE_BELOW = 0.5;
 
@@ -232,4 +288,28 @@ export function chooseDestination(
   const target = hunting ? memory.nearestOpponent(map, selfId, from, isIn, rng) : null;
   const to = target === null ? pickMove(map, from, rng, avoid) : moveToward(map, from, target, rng);
   return { to: to === from ? pickMove(map, from, rng, avoid) : to, target };
+}
+
+/** What a bot does when it sets off, in this order: fire its rocket at `rocketAt`, use its Nitro, then travel to `to`. */
+export type Departure = { rocketAt: number | null; useNitro: boolean; to: number; target: number | null };
+
+/**
+ * Everything a bot decides as it leaves a building (`hasRocket` and `hasNitro` say what it carries). A hunter with a rocket
+ * fires it at the nearest player it has heard of when that is in range, and one with a Nitro uses it; a wanderer does
+ * neither. The random draws happen in that order (the rocket's tie-break, then the destination), the same for every bot.
+ */
+export function planDeparture(
+  map: BuildingMap,
+  memory: TripMemory,
+  selfId: string,
+  from: number,
+  isIn: StillIn,
+  hunting: boolean,
+  now: number,
+  rng: RandomSource,
+  carries: { hasRocket: boolean; hasNitro: boolean },
+): Departure {
+  const rocketAt = hunting && carries.hasRocket ? chooseRocketTarget(map, memory, selfId, from, isIn, rng) : null;
+  const { to, target } = chooseDestination(map, memory, selfId, from, isIn, hunting, now, rng);
+  return { rocketAt, useNitro: hunting && carries.hasNitro, to, target };
 }

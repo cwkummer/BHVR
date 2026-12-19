@@ -7,7 +7,7 @@
  * Every time here is for the real pace and is multiplied by `pace.scale`, so a server running at a tenth of production
  * (see `pace.ts`) gets bots that are a tenth as patient.
  */
-import { chooseAction, chooseItem as chooseItemFor, dwellMs, isHunting, wantsToFlee } from "shared/bot-moves";
+import { BuildingStay, chooseAction, chooseItem as chooseItemFor, isHunting, wantsToFlee } from "shared/bot-moves";
 import { buildingMapOfSize, stepsBetween } from "shared/building-map";
 import { hpNow } from "shared/duel-playback";
 import type { ConsumableKind } from "shared/item-config";
@@ -95,22 +95,13 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
   const dropAt = matchStart + dropAtMs(pace);
   let dropped = !options.drops;
   let lastRound = "";
-  // For the building the bot is in: when it arrived, when its regular wait ends, and, for a hunter that somebody is
-  // heading towards, when to leave instead (that wait replaces the regular one).
-  let arrivedAt: number | null = null;
-  let leaveAt: number | null = null;
-  let holdUntil: number | null = null;
-  const forgetBuilding = () => {
-    arrivedAt = null;
-    leaveAt = null;
-    holdUntil = null;
-  };
+  // The wait in the building the bot is in (the same `BuildingStay` the room's bots use).
+  const stay = new BuildingStay();
+  const forgetBuilding = () => stay.forget();
   // Whether this bot is one of the half that start hunting at three minutes (all of them hunt from six minutes, or when three or fewer are left). The
   // draw is made now, from its own source, so that it does not depend on when a bot looks.
   const inHunterHalf = seededRandom(seed ^ 0x5bd1e995).nextInt(2) === 0;
   const hunting = () => isHunting(Date.now() - matchStart, inHunterHalf, scale, c.playersAlive);
-  /** How long to stay in a building: 1 to 2 s one time in five and 3 to 8 s the rest, for hunters too. */
-  const dwell = () => dwellMs(rng, scale);
   const dropDue = () => !dropped && Date.now() > dropAt;
   /** Waits for `done()` (or the match to end, or the bot's drop to be due) for at most `ms`. */
   const wait = (done: () => boolean, ms: number) =>
@@ -164,40 +155,30 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       continue;
     }
     // In a building: stay a while, as somebody may arrive and fight, then go one or two steps. A hunter that somebody is
-    // heading towards stays until a duel starts (an arrival starts one at once), for at most `pace.incomingWaitMs` (11 s,
-    // or 1.1 s at the fast pace) from the moment it heard of them, and does not leave at the moment the announced arrival
-    // is due, as the room completes the arrival a little after that time; that wait replaces the regular one, it does not
-    // add to it.
+    // heading towards stays until a duel starts instead (see `BuildingStay`).
     const now = Date.now();
     const hunts = hunting();
-    if (arrivedAt === null) {
-      arrivedAt = now;
-      const stay = dwell();
-      leaveAt = now + stay;
-      emit({ kind: "arrive", building: here, stayMs: stay, hunting: hunts });
-    }
-    const incoming = hunts ? world.incomingTo(c.selfId, here, now) : null;
-    if (incoming !== null && holdUntil === null) {
-      holdUntil = now + pace.incomingWaitMs;
-      emit({ kind: "hold", building: here, untilMs: pace.incomingWaitMs });
-    }
-    const left = (holdUntil ?? leaveAt ?? now) - now;
+    const look = stay.look(now, rng, scale, hunts ? world.incomingTo(c.selfId, here, now) : null);
+    if (look.arrivedStayMs !== undefined)
+      emit({ kind: "arrive", building: here, stayMs: look.arrivedStayMs, hunting: hunts });
+    if (look.heldMs !== undefined) emit({ kind: "hold", building: here, untilMs: look.heldMs });
+    const left = (stay.dueAt ?? now) - now;
     if (left > 0) {
       await wait(() => c.battle !== null || c.building !== here, left);
       continue;
     }
     forgetBuilding();
-    // A hunter with a rocket fires it at the nearest player it has heard of when that is within range, then sets off as usual.
-    if (hunts && (c.self?.inventory.rocket ?? 0) > 0) {
-      const aim = world.rocketTarget(c.selfId, here, rng);
-      if (aim !== null) c.send({ type: "FIRE_ROCKET", to: aim });
-    }
-    // A hunter with a nitro uses it before it sets off (the room refuses a second while one is running).
-    if (hunts && (c.self?.inventory.nitro ?? 0) > 0 && !(c.self?.nitroUntil && c.self.nitroUntil > Date.now()))
-      c.send({ type: "USE_NITRO" });
-    // A wanderer keeps out of buildings somebody is heading for (a duel there would not be of its choosing), unless
-    // every building within two steps is one of them; a hunter does not mind.
-    const { to, target } = world.destinationFor(c.selfId, here, hunts, Date.now(), rng);
+    // A hunter with a rocket fires it at the nearest player it has heard of when that is within range, one with a nitro
+    // uses it (the room refuses a second while one is running), then it sets off as usual. A wanderer keeps out of
+    // buildings somebody is heading for (a duel there would not be of its choosing), unless every building within two
+    // steps is one of them; a hunter does not mind.
+    const nitroRunning = Boolean(c.self?.nitroUntil && c.self.nitroUntil > Date.now());
+    const { rocketAt, useNitro, to, target } = world.departure(c.selfId, here, hunts, Date.now(), rng, {
+      hasRocket: (c.self?.inventory.rocket ?? 0) > 0,
+      hasNitro: (c.self?.inventory.nitro ?? 0) > 0 && !nitroRunning,
+    });
+    if (rocketAt !== null) c.send({ type: "FIRE_ROCKET", to: rocketAt });
+    if (useNitro) c.send({ type: "USE_NITRO" });
     emit({
       kind: "leave",
       building: here,

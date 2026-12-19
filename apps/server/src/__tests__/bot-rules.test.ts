@@ -1,12 +1,15 @@
 /** Unit tests for the choices every bot makes, the test bots and the ones the room plays for an admin (`shared/bot-moves.ts`). */
 import { describe, expect, test } from "bun:test";
 import {
+  BuildingStay,
   botPace,
   chooseAction,
   chooseDestination,
   chooseItem,
   chooseRocketTarget,
   dwellMs,
+  incomingWaitMs,
+  planDeparture,
   TripMemory,
   wantsToFlee,
 } from "shared/bot-moves";
@@ -141,5 +144,76 @@ describe("TripMemory and chooseDestination", () => {
     const chase = chooseDestination(map, m, "bot", 0, isIn, true, 0, seededRandom(1));
     expect(chase.target).toBe(4);
     expect(chooseDestination(map, m, "bot", 0, isIn, false, 0, seededRandom(1)).target).toBeNull();
+  });
+});
+
+describe("BuildingStay", () => {
+  /** Always draws the shortest regular wait: 1 s. */
+  const shortest = { nextInt: () => 0 };
+
+  test("the regular wait is drawn at the first look only, and the bot is due when it ends", () => {
+    const stay = new BuildingStay();
+    expect(stay.dueAt).toBeNull();
+    expect(stay.isDue(10_000)).toBe(false);
+    expect(stay.look(1_000, shortest, 1, null)).toEqual({ arrivedStayMs: 1_000 });
+    expect(stay.look(1_500, shortest, 1, null)).toEqual({}); // no second draw
+    expect(stay.dueAt).toBe(2_000);
+    expect(stay.isDue(1_999)).toBe(false);
+    expect(stay.isDue(2_000)).toBe(true);
+  });
+
+  test("the wait is scaled by the pace, and so is the hold", () => {
+    const stay = new BuildingStay();
+    stay.look(0, shortest, 0.1, 5_000);
+    expect(incomingWaitMs(1)).toBe(11_000);
+    expect(incomingWaitMs(0.1)).toBe(1_100);
+    expect(stay.dueAt).toBe(1_100);
+  });
+
+  test("a hold replaces the regular wait and is not added to it", () => {
+    const stay = new BuildingStay();
+    stay.look(0, shortest, 1, null); // regular wait ends at 1 s
+    expect(stay.look(500, shortest, 1, 5_000)).toEqual({ heldMs: 11_000 });
+    expect(stay.dueAt).toBe(11_500); // 11 s from when it heard, not 1 s plus 11 s
+    expect(stay.isDue(5_000)).toBe(false); // the announced arrival is no reason to leave
+  });
+
+  test("the hold is set once: later arrivals do not extend it", () => {
+    const stay = new BuildingStay();
+    stay.look(0, shortest, 1, 3_000);
+    expect(stay.look(4_000, shortest, 1, 9_000)).toEqual({});
+    expect(stay.dueAt).toBe(11_000);
+  });
+
+  test("forget starts the next building afresh", () => {
+    const stay = new BuildingStay();
+    stay.look(0, shortest, 1, 3_000);
+    stay.forget();
+    expect(stay.dueAt).toBeNull();
+    expect(stay.look(20_000, shortest, 1, null)).toEqual({ arrivedStayMs: 1_000 });
+    expect(stay.dueAt).toBe(21_000);
+  });
+});
+
+describe("planDeparture", () => {
+  const map = buildingMapFor(20, 6);
+  const isIn = () => true;
+
+  test("a hunter with a rocket and a nitro fires at a player in range and uses the nitro; a wanderer does neither", () => {
+    const m = new TripMemory();
+    m.observe(trip("a", 1)); // one step from building 0, which is within the rocket's range
+    const carries = { hasRocket: true, hasNitro: true };
+    const hunter = planDeparture(map, m, "bot", 0, isIn, true, 0, seededRandom(1), carries);
+    expect(hunter).toMatchObject({ rocketAt: 1, useNitro: true, to: 1, target: 1 });
+    const wanderer = planDeparture(map, m, "bot", 0, isIn, false, 0, seededRandom(1), carries);
+    expect(wanderer).toMatchObject({ rocketAt: null, useNitro: false, target: null });
+  });
+
+  test("without a rocket or a nitro a hunter just travels", () => {
+    const m = new TripMemory();
+    m.observe(trip("a", 1));
+    expect(
+      planDeparture(map, m, "bot", 0, isIn, true, 0, seededRandom(1), { hasRocket: false, hasNitro: false }),
+    ).toMatchObject({ rocketAt: null, useNitro: false, to: 1 });
   });
 });
