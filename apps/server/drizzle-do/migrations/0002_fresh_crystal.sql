@@ -1,1 +1,0 @@
-ALTER TABLE `roster` ADD `is_bot` integer DEFAULT false NOT NULL;

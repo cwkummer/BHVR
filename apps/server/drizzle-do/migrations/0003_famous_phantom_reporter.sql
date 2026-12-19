@@ -1,1 +1,0 @@
-ALTER TABLE `battles` ADD `started_at` integer DEFAULT 0 NOT NULL;

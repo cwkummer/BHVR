@@ -9,6 +9,7 @@ CREATE TABLE `battles` (
 	`player2_id` text NOT NULL,
 	`fighters_json` text NOT NULL,
 	`rounds_json` text DEFAULT '[]' NOT NULL,
+	`started_at` integer DEFAULT 0 NOT NULL,
 	`round` integer DEFAULT 1 NOT NULL,
 	`round_started_at` integer NOT NULL,
 	`round_ends_at` integer NOT NULL,
@@ -18,7 +19,8 @@ CREATE TABLE `battles` (
 	`action2` text,
 	`status` text DEFAULT 'ACTIVE' NOT NULL,
 	`uses_json` text DEFAULT '[]' NOT NULL,
-	`arriver_id` text
+	`arriver_id` text,
+	`paused_at` integer
 ) WITHOUT ROWID;
 --> statement-breakpoint
 CREATE TABLE `items` (
@@ -38,6 +40,16 @@ CREATE TABLE `match_state` (
 	`results_json` text
 ) WITHOUT ROWID;
 --> statement-breakpoint
+CREATE TABLE `rockets` (
+	`id` text PRIMARY KEY NOT NULL,
+	`shooter_id` text NOT NULL,
+	`shooter_name` text NOT NULL,
+	`from_building` integer NOT NULL,
+	`to_building` integer NOT NULL,
+	`fired_at` integer NOT NULL,
+	`strikes_at` integer NOT NULL
+) WITHOUT ROWID;
+--> statement-breakpoint
 CREATE TABLE `roster` (
 	`player_id` text PRIMARY KEY NOT NULL,
 	`username` text NOT NULL,
@@ -53,5 +65,6 @@ CREATE TABLE `roster` (
 	`travel_to` integer,
 	`departed_at` integer DEFAULT 0 NOT NULL,
 	`arrives_at` integer DEFAULT 0 NOT NULL,
-	`hp_half` integer DEFAULT 0 NOT NULL
+	`hp_half` integer DEFAULT 0 NOT NULL,
+	`is_bot` integer DEFAULT false NOT NULL
 ) WITHOUT ROWID;

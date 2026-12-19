@@ -5,36 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1797213992045,
-      "tag": "0000_long_lifeguard",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1797226023188,
-      "tag": "0001_known_jocasta",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1797417626801,
-      "tag": "0002_fresh_crystal",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1797590026193,
-      "tag": "0003_famous_phantom_reporter",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1797590343047,
-      "tag": "0004_sudden_talisman",
+      "when": 1797677342512,
+      "tag": "0000_gray_dormammu",
       "breakpoints": true
     }
   ]

@@ -13,9 +13,8 @@ CREATE TABLE `users` (
 	`email` text NOT NULL,
 	`username` text NOT NULL,
 	`username_key` text NOT NULL,
-	`weapon_bonus` integer DEFAULT 0 NOT NULL,
-	`armor_bonus` integer DEFAULT 0 NOT NULL,
-	`match_id` text
+	`match_id` text,
+	`is_admin` integer DEFAULT false NOT NULL
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `users_google_sub_unique` ON `users` (`google_sub`);--> statement-breakpoint

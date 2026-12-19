@@ -1,1 +1,0 @@
-ALTER TABLE `battles` ADD `paused_at` integer;
