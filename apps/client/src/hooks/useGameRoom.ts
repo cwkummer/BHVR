@@ -103,6 +103,8 @@ export function useGameRoom(
   const [selfId, setSelfId] = useState<string | null>(null);
   const [superseded, setSuperseded] = useState(false);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const clockOffsetRef = useRef(0);
+  clockOffsetRef.current = clockOffsetMs;
   // Estimated one-way delay to the server (half the smoothed ping round trip), in ms; 0 until measured.
   const [latencyMs, setLatencyMs] = useState(0);
   const [reconnectNonce, setReconnectNonce] = useState(0);
@@ -286,6 +288,13 @@ export function useGameRoom(
             break;
 
           case "ROCKETS_LAUNCHED":
+            // Debug aid: how late each rocket's announcement arrived against how long it flies.
+            for (const r of msg.rockets) {
+              const serverNow = Date.now() + clockOffsetRef.current;
+              console.debug(
+                `[rocket] ${r.id.slice(0, 8)} ${r.from}->${r.to} flight ${r.strikesAt - r.firedAt} ms, announced ${serverNow - r.firedAt} ms after firing, ${r.strikesAt - serverNow} ms left to draw`,
+              );
+            }
             setRockets((prev) => [...prev.filter((r) => !msg.rockets.some((n) => n.id === r.id)), ...msg.rockets]);
             break;
 
