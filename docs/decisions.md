@@ -1253,3 +1253,17 @@ A **Where** list names the files as they were when the entry was written. Later 
   - Tests added: `sendTravel(to, true)` sends `stealth: true` and `sendUseNitro` sends `USE_NITRO`; the map's trip times under Stealth (7.5), Nitro (3.3) and both (5); the player's own stealth trip is drawn marked; the Nitro countdown shows only when `nitroActive`; the rules text gives the Stealth factor.
 - **Left alone:** the rules say "30 seconds" and "two thirds" for Nitro; the length is a server variable (`MATCH_NITRO_MS`) with no shared constant, and `item-config.ts` words it the same way. `scripts/screens.tsx` has no Nitro-running or Stealth variant: they are states of the match screen, not new screens. Running `bun test` from inside `apps/client` fails 7 tests that pass from the root (the root bunfig setup is not loaded there); the documented command is the root `bun run test`.
 - **Where:** `apps/client/src/components/MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, `hooks/useGameRoom.ts`, and the tests `interactions-match.test.tsx` and `use-game-room.test.tsx`.
+
+### Second pass of the code review, sitting 4 (chunks 15 to 18)
+
+- **Date:** 2026-12-19.
+- **Why:** the last sitting of the second pass re-reads the tooling and tests since their last review (`20bdc0f`: 16 files) and the documentation since `0d31c58` (10 files), after the bot, rocket, Stealth / Rapid and Nitro changes. The documentation is read last, against the code sittings 1 to 3 reviewed.
+- **Read:** the diffs of the Durable Object test support, the integration support (`bot.ts`, `pace.ts`, `server.ts`, `load-report.ts`), the bot rules and their tests, the load tests, `package.json` and the five integration files that changed; then the README and `docs/` for Nitro, Stealth, the bot rules, the hunt times, the alarm rows in the load report and `ci:ship`.
+- **Found and fixed:**
+  - `bun run check:review` failed: `game-room-nitro.do.test.ts` was in no chunk. It is now in chunk 8.
+  - The trip-announcement test's comment said production announces after 1 s, and `integration-tests.md` said the test sets 1 s batches; production announces at once and the test uses 0.6 s.
+  - `docs/bots.md` did not say that a hunting bot uses a Nitro before it sets off; `docs/client.md` did not name the countdown component or that `App` tells the header when Nitro runs.
+  - The test pace's Nitro floor was a bare `100`; it is now `MIN_NITRO_MS`, like the other floors.
+  - The status table's Lines and Second pass columns are filled in for this pass.
+- **Left alone:** integration waits written as `5_000` are timeout caps on `waitFor`, not assumed timings. No integration test drives Stealth or Nitro end to end; the Durable Object tests (`game-room-trips`, `game-room-nitro`) and the load bots cover them. CI does not run `check:review`, which is how the unlisted file went unnoticed; adding it to CI would change how we work, so it is suggested, not done. Older entries that describe rockets players could run from keep their wording: entries are history.
+- **Where:** `docs/code-review.md`, `docs/bots.md`, `docs/client.md`, `docs/integration-tests.md`, `apps/server/integration/support/pace.ts`, `apps/server/integration/trip-announcements.integration.test.ts`.

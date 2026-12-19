@@ -45,6 +45,8 @@ export const MIN_LOBBY_POLL_MS = 1_000;
 /** The shortest silence limit and silence check a pace uses: less would drop healthy sockets when the test process stalls. */
 export const MIN_SOCKET_SILENCE_MS = 3_000;
 export const MIN_LIVENESS_CHECK_MS = 1_000;
+/** The shortest Nitro a pace uses: the lowest `MATCH_NITRO_MS` the Worker accepts. */
+export const MIN_NITRO_MS = 100;
 /** The shortest ping interval a pace uses. */
 export const MIN_PING_MS = 1_000;
 
@@ -69,7 +71,7 @@ export const paceAt = (scale: number): Pace => ({
   socketSilenceMs: Math.max(MIN_SOCKET_SILENCE_MS, Math.round(MATCH_CONFIG.socketSilenceMs * scale)),
   livenessCheckMs: Math.max(MIN_LIVENESS_CHECK_MS, Math.round(MATCH_CONFIG.livenessCheckMs * scale)),
   finalizeRetryMs: Math.round(MATCH_CONFIG.finalizeRetryMs * scale),
-  nitroMs: Math.max(100, Math.round(MATCH_CONFIG.nitroMs * scale)),
+  nitroMs: Math.max(MIN_NITRO_MS, Math.round(MATCH_CONFIG.nitroMs * scale)),
   lobbyPollMs: Math.max(MIN_LOBBY_POLL_MS, Math.round(MIN_LOBBY_POLL_MS * scale)),
   // 11 s at the real pace and 1.1 s at a tenth of it: a trip of two steps takes 10 s (1 s), and the rest covers the arrival.
   incomingWaitMs: Math.round(11_000 * scale),

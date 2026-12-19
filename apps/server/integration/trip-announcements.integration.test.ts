@@ -1,6 +1,6 @@
 /**
  * How the room announces trips against a real Worker: they are held back and go out together, one message to each
- * player, while the traveller's own update is not delayed. This server announces after 0.6 s (production: 1 s) so the
+ * player, while the traveller's own update is not delayed. This server announces after 0.6 s (production announces at once) so the
  * tests can tell a batch from separate messages.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";

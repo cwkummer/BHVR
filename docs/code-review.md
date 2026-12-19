@@ -48,28 +48,28 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                            | Lines | Status | First pass | Second pass |
-| --- | ------------------------------------------------ | ----- | ------ | ---------- | ----------- |
-| 1   | Shared types and rules                           | 1,331 | Done   | `9f6e584`  | `c70beca`   |
-| 2   | Duel rules                                       | 1,371 | Done   | `e7e471f`  | `3eece4d`   |
-| 3   | Duel balance tools                               | 526   | Done   | `a3cf273`  | `3eece4d`   |
-| 4   | Items                                            | 1,225 | Done   | `3f0699a`  | `3eece4d`   |
-| 5   | Travel, meetings and alarms                      | 895   | Done   | `8eaf49b`  | `3eece4d`   |
-| 6   | Room storage and migrations                      | 3,600 | Done   | `dd9f561`  | `3f44bcf`   |
-| 7   | Room connections                                 | 1,083 | Done   | `fb019d4`  | `3f44bcf`   |
-| 8   | The `GameRoom` Durable Object                    | 2,647 | Done   | `e97ef68`  | `3f44bcf`   |
-| 9   | Lobby, regions and match settings                | 1,300 | Done   | `44ea06e`  | `3f44bcf`   |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,554 | Done   | `cd7a69b`  | `5cd516b`   |
-| 11  | Client connection and session                    | 2,303 | Done   | `b989666`  | `ed27836`   |
-| 12  | Client shell and screens outside a match         | 2,701 | Done   | `c784fd1`  | `ed27836`   |
-| 13  | Client match and duel screens                    | 2,327 | Done   | `010ee16`  | `ed27836`   |
-| 14  | Client page, build and test setup                | 884   | Done   | `83fcaea`  | `ed27836`   |
-| 15  | Test setup, load tests, workspace and CI         | 2,979 | Done   | `89027ef`  | `20bdc0f`   |
-| 16  | Integration support and bots                     | 2,668 | Done   | `5cf53a4`  | `20bdc0f`   |
-| 17  | Integration test files                           | 1,933 | Done   | `2cc599f`  | `20bdc0f`   |
-| 18  | Documentation                                    | 3,608 | Done   | `1a08234`  | `0d31c58`   |
+| #   | Chunk                                            | Lines | Status | First pass | Second pass   |
+| --- | ------------------------------------------------ | ----- | ------ | ---------- | ------------- |
+| 1   | Shared types and rules                           | 1,393 | Done   | `9f6e584`  | `e23d34c`     |
+| 2   | Duel rules                                       | 1,383 | Done   | `e7e471f`  | `e23d34c`     |
+| 3   | Duel balance tools                               | 527   | Done   | `a3cf273`  | `e23d34c`     |
+| 4   | Items                                            | 1,280 | Done   | `3f0699a`  | `e23d34c`     |
+| 5   | Travel, meetings and alarms                      | 963   | Done   | `8eaf49b`  | `e23d34c`     |
+| 6   | Room storage and migrations                      | 2,029 | Done   | `dd9f561`  | `c6078d2`     |
+| 7   | Room connections                                 | 1,092 | Done   | `fb019d4`  | `e23d34c`     |
+| 8   | The `GameRoom` Durable Object                    | 2,770 | Done   | `e97ef68`  | `e23d34c`     |
+| 9   | Lobby, regions and match settings                | 1,308 | Done   | `44ea06e`  | `e23d34c`     |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,347 | Done   | `cd7a69b`  | `aaf63d4`     |
+| 11  | Client connection and session                    | 2,315 | Done   | `b989666`  | `e028d09`     |
+| 12  | Client shell and screens outside a match         | 2,725 | Done   | `c784fd1`  | `e028d09`     |
+| 13  | Client match and duel screens                    | 2,473 | Done   | `010ee16`  | `e028d09`     |
+| 14  | Client page, build and test setup                | 885   | Done   | `83fcaea`  | `e028d09`     |
+| 15  | Test setup, load tests, workspace and CI         | 2,990 | Done   | `89027ef`  | (this commit) |
+| 16  | Integration support and bots                     | 2,664 | Done   | `5cf53a4`  | (this commit) |
+| 17  | Integration test files                           | 1,936 | Done   | `2cc599f`  | (this commit) |
+| 18  | Documentation                                    | 3,922 | Done   | `1a08234`  | (this commit) |
 
-All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the haste, chicken, flee, rocket, loot and Fill with bots changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so "(this commit)" is replaced by its sha in a later one.
+All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the bot, rocket, Stealth / Rapid and Nitro changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so "(this commit)" is replaced by its sha in a later one.
 
 ## Second passes
 
@@ -289,6 +289,7 @@ The match itself. It ties chunks 2 to 7 together: the match lifecycle, message h
 - `apps/server/src/match-stats.ts`
 - `apps/server/do-tests/game-room.do.test.ts`
 - `apps/server/do-tests/game-room-rockets.do.test.ts`
+- `apps/server/do-tests/game-room-nitro.do.test.ts`
 - `apps/server/src/__tests__/match-stats.test.ts`
 
 **Splitting into two sittings:**

@@ -102,7 +102,7 @@ The real game is slow: a trip step takes 5 seconds, a duel round 2.75 seconds, a
 | Trip time per cell of distance (`MATCH_TRAVEL_STEP_MS`) | 5 s         | 500 ms                                                                                                 |
 | Duel round (`DUEL_ROUND_MS`)                            | 2.75 s      | 275 ms                                                                                                 |
 | Grace for a late choice (`DUEL_ACTION_GRACE_MS`)        | 250 ms      | 25 ms                                                                                                  |
-| Trip announcement (`MATCH_TRIP_ANNOUNCE_MS`)            | 0 (at once) | 0 (`trip-announcements` sets 1 s batches itself)                                                       |
+| Trip announcement (`MATCH_TRIP_ANNOUNCE_MS`)            | 0 (at once) | 0 (`trip-announcements` sets 0.6 s batches itself)                                                     |
 | Duel avoidance delay (`MATCH_DUEL_AVOID_DELAY_MS`)      | 3 s         | 300 ms                                                                                                 |
 | Match limit (`MATCH_MAX_MINUTES`)                       | 20 min      | 2 min (the pace's limit); `match-timeout` sets 1 min, and the bot matches set it again from their pace |
 | No-show forfeit (`MATCH_NO_SHOW_SECONDS`)               | 30 s        | 3 s                                                                                                    |
