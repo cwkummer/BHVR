@@ -69,6 +69,8 @@ export type PlacedPlayer = {
   hpHalf: number;
   /** Whether the current trip is a stealth trip (absent counts as no). */
   tripHidden?: boolean;
+  /** Until when the player's Nitro is active (absent or in the past: none). */
+  nitroUntil?: number;
 };
 
 /** The public trip of a player who is travelling, or null when they are inside a building. */
@@ -91,6 +93,7 @@ export function toSelfState(
   maxHpHalf: number,
   inventory: Inventory,
   gear: { weaponBonus: number; armorBonus: number },
+  now: number = Date.now(),
 ): SelfState {
   const trip = toTrip(p);
   return {
@@ -102,5 +105,6 @@ export function toSelfState(
     weaponBonus: gear.weaponBonus,
     armorBonus: gear.armorBonus,
     inventory,
+    nitroUntil: p.nitroUntil !== undefined && p.nitroUntil > now ? p.nitroUntil : null,
   };
 }

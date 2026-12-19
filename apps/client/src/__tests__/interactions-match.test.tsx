@@ -255,6 +255,7 @@ describe("MatchHeader", () => {
     weaponBonus: 2,
     armorBonus: 1,
     inventory: { heal_minor: 2, haste: 1 },
+    nitroUntil: null,
     ...over,
   });
   const info: MatchInfo = { playersAlive: 6, playersTotal: 10, endsAt: Date.now() + 600_000, buildingCount: 42 };
@@ -279,7 +280,7 @@ describe("MatchHeader", () => {
     expect(text(host, "players-left")).toBe("6 of 10");
   });
 
-  test("lists all six consumables in order, the count beside each name, greyed when there are none", async () => {
+  test("lists all seven consumables in order, the count beside each name, greyed when there are none", async () => {
     const host = await mount(<MatchHeader {...props} />);
     const badges = [...host.querySelectorAll("[data-testid^='badge-']")];
     expect(badges.map((b) => b.getAttribute("data-testid"))).toEqual([
@@ -289,6 +290,7 @@ describe("MatchHeader", () => {
       "badge-haste",
       "badge-chicken",
       "badge-rocket",
+      "badge-nitro",
     ]);
     expect(text(host, "badge-heal_minor")).toBe("3D4 Heal2");
     expect(badges[0].className).not.toContain("opacity-40");
@@ -320,6 +322,25 @@ describe("MatchHeader", () => {
     await click(buttons[1]);
     expect(chosen).toEqual([true]);
     expect((await mount(<MatchHeader {...props} />)).querySelector("[data-testid='movement-choice']")).toBeNull();
+  });
+
+  test("the nitro badge is a button only with a nitro, outside a duel and while none runs; while one runs it counts down", async () => {
+    let used = 0;
+    const withNitro = me({ inventory: { nitro: 1 } });
+    const host = await mount(<MatchHeader {...props} self={withNitro} onUseNitro={() => used++} />);
+    await click(host.querySelector("[data-testid='badge-nitro'] button") as HTMLElement);
+    expect(used).toBe(1);
+    expect(
+      (await mount(<MatchHeader {...props} self={me()} onUseNitro={() => used++} />)).querySelector(
+        "[data-testid='badge-nitro'] button",
+      ),
+    ).toBeNull();
+    expect(
+      (await mount(<MatchHeader {...props} self={withNitro} />)).querySelector("[data-testid='badge-nitro'] button"),
+    ).toBeNull();
+    const running = me({ inventory: { nitro: 1 }, nitroUntil: Date.now() + 12_000 });
+    const active = await mount(<MatchHeader {...props} self={running} />);
+    expect(text(active, "nitro-active")).toMatch(/^Nitro 1[23]s$/);
   });
 
   test("the kill feed shows each kill with its time, newest last in reading order", async () => {

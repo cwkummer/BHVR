@@ -33,6 +33,7 @@ Read by `matchConfigFromEnv` in `apps/server/src/match-config.ts`. Each must be 
 | `MATCH_ABSENT_SECONDS`       | 60      | 1 to 3600       | A player who drops forfeits after being away this long.                                                                                            |
 | `MATCH_SOCKET_SILENCE_MS`    | 15000   | 200 to 300000   | A socket silent this long (no ping) is closed and its player counted as away.                                                                      |
 | `MATCH_LIVENESS_CHECK_MS`    | 5000    | 50 to 60000     | How often the room looks for silent sockets while any are open.                                                                                    |
+| `MATCH_NITRO_MS`             | 30000   | 100 to 3600000  | How long a Nitro lasts once used (trips take two thirds of the time meanwhile).                                                                    |
 | `MATCH_FINALIZE_RETRY_MS`    | 5000    | 50 to 60000     | How long a finished match waits before trying again to record its result in D1.                                                                    |
 | `MATCH_TRAVEL_STEP_MS`       | 5000    | 10 to 60000     | One cell of a trip's straight-line distance (a diagonal neighbour takes √2 times as long); a fled duel's trip too.                                 |
 | `MATCH_TRIP_ANNOUNCE_MS`     | 0       | 0 to 60000      | Trips, rockets and duel buildings are announced in batches this often (ms); 0 (the default) announces each at once.                                |

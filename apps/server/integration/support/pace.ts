@@ -28,6 +28,8 @@ export type Pace = {
   /** How often the room looks for silent sockets, and how long a finished match waits to retry saving its result. */
   livenessCheckMs: number;
   finalizeRetryMs: number;
+  /** How long a Nitro lasts. */
+  nitroMs: number;
   /** How often a player waiting in the lobby asks whether a match is ready. */
   lobbyPollMs: number;
   /** The longest a hunter waits in a building, from when it hears of a player on the way there, for the duel with them. */
@@ -67,6 +69,7 @@ export const paceAt = (scale: number): Pace => ({
   socketSilenceMs: Math.max(MIN_SOCKET_SILENCE_MS, Math.round(MATCH_CONFIG.socketSilenceMs * scale)),
   livenessCheckMs: Math.max(MIN_LIVENESS_CHECK_MS, Math.round(MATCH_CONFIG.livenessCheckMs * scale)),
   finalizeRetryMs: Math.round(MATCH_CONFIG.finalizeRetryMs * scale),
+  nitroMs: Math.max(100, Math.round(MATCH_CONFIG.nitroMs * scale)),
   lobbyPollMs: Math.max(MIN_LOBBY_POLL_MS, Math.round(MIN_LOBBY_POLL_MS * scale)),
   // 11 s at the real pace and 1.1 s at a tenth of it: a trip of two steps takes 10 s (1 s), and the rest covers the arrival.
   incomingWaitMs: Math.round(11_000 * scale),

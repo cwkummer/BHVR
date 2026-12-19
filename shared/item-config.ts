@@ -17,7 +17,15 @@ export const GEAR_KINDS = ["weapon", "armor"] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 
 /** One-use items, in the order a player's inventory lists them. */
-export const CONSUMABLE_KINDS = ["heal_minor", "heal_medium", "heal_large", "haste", "chicken", "rocket"] as const;
+export const CONSUMABLE_KINDS = [
+  "heal_minor",
+  "heal_medium",
+  "heal_large",
+  "haste",
+  "chicken",
+  "rocket",
+  "nitro",
+] as const;
 export type ConsumableKind = (typeof CONSUMABLE_KINDS)[number];
 
 export const ITEM_KINDS = [...GEAR_KINDS, ...CONSUMABLE_KINDS] as const;
@@ -66,13 +74,14 @@ export const ITEM_CONFIG = {
     [2, 40],
   ] as Weighted<number>,
 
-  /** A consumable slot is a heal 70% of the time, and haste, chicken and rocket 10% each. */
+  /** A consumable slot is a heal 60% of the time, and haste, chicken, rocket and nitro 10% each. */
   CONSUMABLE_FAMILY_WEIGHTS: [
-    ["heal", 70],
+    ["heal", 60],
     ["haste", 10],
     ["chicken", 10],
     ["rocket", 10],
-  ] as Weighted<"heal" | "haste" | "chicken" | "rocket">,
+    ["nitro", 10],
+  ] as Weighted<"heal" | "haste" | "chicken" | "rocket" | "nitro">,
   /** A heal is minor 50%, medium 35% or large 15% of the time. */
   HEAL_SIZE_WEIGHTS: [
     ["heal_minor", 50],
@@ -84,7 +93,7 @@ export const ITEM_CONFIG = {
   HEAL_DIE_SIDES: 4,
 
   /** A player carries at most this many of each consumable kind: the bigger the heal, the more of it. */
-  STACK_MAX: { heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2, rocket: 2 } as Readonly<
+  STACK_MAX: { heal_minor: 3, heal_medium: 4, heal_large: 5, haste: 2, chicken: 2, rocket: 2, nitro: 2 } as Readonly<
     Record<ConsumableKind, number>
   >,
   /** Consumables a player may use in one round of a duel. */
@@ -97,6 +106,13 @@ export const ITEM_CONFIG = {
    * for show: it lasts as long as a trip there takes, divided by `SPEED_MULTIPLIER`.
    */
   ROCKET: { RANGE_STEPS: 2, SPEED_MULTIPLIER: 5, DAMAGE_DICE: 5, DAMAGE_DIE_SIDES: 4 },
+
+  /**
+   * Nitro: used from the side panel (never in a duel), it makes the player's trips take `TRAVEL_FACTOR` of the time for
+   * `MATCH_NITRO_MS` (30 seconds), and speeds up a trip already under way. Only one can be active at a time. Stealth
+   * (1.5 times as long) with Nitro (2/3) comes to normal speed.
+   */
+  NITRO: { TRAVEL_FACTOR: 2 / 3 },
 
   /**
    * What is drawn at random from a player who loses a duel or forfeits, from what they hold: this many weapons, armor
@@ -125,6 +141,10 @@ export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: 
   rocket: {
     name: "Rocket",
     text: `Fire at a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away: ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage to everyone inside, at once. Not usable in a duel.`,
+  },
+  nitro: {
+    name: "Nitro",
+    text: "For 30 seconds your trips take two thirds of the time, and the trip you are on speeds up now. Not usable in a duel.",
   },
 };
 

@@ -97,6 +97,7 @@ export const selfState = (over: Partial<SelfState> = {}): SelfState => ({
   weaponBonus: 0,
   armorBonus: 0,
   inventory: {},
+  nitroUntil: null,
   ...over,
 });
 

@@ -190,4 +190,11 @@ describe("tripDurationMs", () => {
     expect(tripDurationMs(1, 5_000, { stealth: true })).toBe(7_500);
     expect(tripDurationMs(Math.SQRT2, 5_000, { stealth: true })).toBe(Math.round(Math.SQRT2 * 7_500));
   });
+
+  test("Nitro takes two thirds of the time, and with Stealth it comes to the plain duration", () => {
+    expect(tripDurationMs(1, 5_000, { nitro: true })).toBe(3_333);
+    expect(tripDurationMs(2, 5_000, { nitro: true })).toBe(6_667);
+    for (const cells of [1, Math.SQRT2, 2, 3.7, 9.5])
+      expect(tripDurationMs(cells, 5_000, { stealth: true, nitro: true })).toBe(tripDurationMs(cells, 5_000));
+  });
 });

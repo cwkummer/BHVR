@@ -68,6 +68,8 @@ Every meter charged at its overage rate, with no allowance deducted:
 | **D1**              |              |        **$0.030** |
 | **Total**           |              |         **$2.98** |
 
+Nitro (and Stealth) change little: a stealth trip is written in the same statement as any trip, and a Nitro costs two rows when used (the item and the roster row, plus an alarm set when it speeds up a trip). They are not in the measurement above.
+
 That is about $0.003 per match. Durable Object rows written are 89% of it.
 
 ## Matches that fit in each plan

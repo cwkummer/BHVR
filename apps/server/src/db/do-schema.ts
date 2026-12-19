@@ -61,6 +61,8 @@ export const roster = sqliteTable("roster", {
   arrivesAt: integer("arrives_at").notNull().default(0),
   // Whether the current trip was made in stealth (shown to nobody but the traveller). Written with the trip, so it costs no row.
   tripHidden: integer("trip_hidden", { mode: "boolean" }).notNull().default(false),
+  // Until when the player's Nitro is active (epoch ms; 0 or in the past means none). Trips that start before it are faster.
+  nitroUntil: integer("nitro_until").notNull().default(0),
   // Hit points in half-points: they start at the maximum and carry from duel to duel (they never regenerate).
   hpHalf: integer("hp_half").notNull().default(0),
   // Whether the room plays this player itself (a bot an admin added to the queue): it has no connection, never counts as

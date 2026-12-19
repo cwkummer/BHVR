@@ -12,6 +12,8 @@
  * straight-line distance between the two buildings (`distanceBetween`).
  */
 
+import { ITEM_CONFIG } from "./item-config";
+
 export const BUILDINGS_PER_PLAYER = 6;
 /** How long a trip takes per cell of straight-line distance (milliseconds): 5 seconds to a building next door in a row or column, about 7.07 to one diagonally next door. */
 export const TRAVEL_STEP_MS = 5_000;
@@ -73,11 +75,13 @@ export function travelDurationMs(cells: number, stepMs: number = TRAVEL_STEP_MS)
 }
 
 /** How a trip is made: the player's movement choice. Rapid (the default) is the plain `travelDurationMs`. */
-export type TripMods = { stealth?: boolean };
+export type TripMods = { stealth?: boolean; nitro?: boolean };
 
 /** How long a trip of `cells` cells takes, to the whole millisecond, for the way the player chose to move. */
 export function tripDurationMs(cells: number, stepMs: number = TRAVEL_STEP_MS, mods: TripMods = {}): number {
-  return Math.round(cells * stepMs * (mods.stealth ? MOVEMENT.STEALTH_FACTOR : 1));
+  return Math.round(
+    cells * stepMs * (mods.stealth ? MOVEMENT.STEALTH_FACTOR : 1) * (mods.nitro ? ITEM_CONFIG.NITRO.TRAVEL_FACTOR : 1),
+  );
 }
 
 /** The buildings one step from `id` (up to eight), in ascending order. */

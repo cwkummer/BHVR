@@ -110,6 +110,7 @@ The real game is slow: a trip step takes 5 seconds, a duel round 2.75 seconds, a
 | Client ping                                             | 5 s         | 1 s                                                                                                    |
 | Socket silence limit (`MATCH_SOCKET_SILENCE_MS`)        | 15 s        | 3 s                                                                                                    |
 | Silence check (`MATCH_LIVENESS_CHECK_MS`)               | 5 s         | 1 s                                                                                                    |
+| Nitro duration (`MATCH_NITRO_MS`)                       | 30 s        | 3 s                                                                                                    |
 | Finalize retry (`MATCH_FINALIZE_RETRY_MS`)              | 5 s         | 500 ms                                                                                                 |
 | Lobby poll (client)                                     | 1 s         | 1 s                                                                                                    |
 | Lobby countdown (`MATCH_START_WAIT_SECONDS`)            | 10 s        | 1 s                                                                                                    |

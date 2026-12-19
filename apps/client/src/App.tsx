@@ -439,6 +439,7 @@ function Screens() {
     duelBuildings,
     rockets,
     sendFireRocket,
+    sendUseNitro,
     travelDelayMs,
     dismissTravelDelay,
     found,
@@ -485,6 +486,17 @@ function Screens() {
   const [aimingRocket, setAimingRocket] = useState(false);
   // How the player moves: Rapid (false) or Stealth (true), sent with each trip.
   const [stealth, setStealth] = useState(false);
+  // Nitro: usable from a building or on a trip (not in a duel) with one in the pack and none running; the map shows the
+  // shorter trip times while it runs, and a timer ends that when it runs out.
+  const nitroUntil = self?.nitroUntil ?? null;
+  const [nitroOn, setNitroOn] = useState(false);
+  useEffect(() => {
+    const left = nitroUntil === null ? 0 : nitroUntil - (Date.now() + clockOffsetMs);
+    setNitroOn(left > 0);
+    if (left <= 0) return;
+    const timer = setTimeout(() => setNitroOn(false), left);
+    return () => clearTimeout(timer);
+  }, [nitroUntil, clockOffsetMs]);
   const canAimRocket = canTravel && (self?.inventory.rocket ?? 0) > 0;
   useEffect(() => {
     if (!canAimRocket) setAimingRocket(false);
@@ -592,6 +604,11 @@ function Screens() {
         connected={connected}
         superseded={superseded}
         onReconnect={reconnectNow}
+        onUseNitro={
+          connected && synced && !battle && !battleResult && !nitroOn && (self?.inventory.nitro ?? 0) > 0
+            ? sendUseNitro
+            : undefined
+        }
         onAimRocket={canAimRocket ? () => setAimingRocket((a) => !a) : undefined}
         aiming={aimingRocket}
         stealth={stealth}
@@ -620,6 +637,7 @@ function Screens() {
             canTravel={canTravel}
             onTravel={(to) => sendTravel(to, stealth)}
             stealth={stealth}
+            nitro={nitroOn}
             rockets={rockets}
             targeting={aimingRocket}
             onFireRocket={fireRocket}

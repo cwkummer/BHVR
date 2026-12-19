@@ -14,7 +14,7 @@ type Row = Record<string, SqlStorageValue>;
 
 // The roster's columns, and the active duel each player is in, taken from the battles table (the roster does not store it).
 const ROSTER_COLUMNS =
-  "player_id, username, attack, defense, stamina, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, trip_hidden, hp_half, is_bot, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
+  "player_id, username, attack, defense, stamina, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, trip_hidden, nitro_until, hp_half, is_bot, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
 
 /** The room's reads: the roster's rows, and the duels it looks up. */
 export const READ_SQL = {
@@ -35,6 +35,7 @@ export const WRITE_SQL = {
   connect: "UPDATE roster SET absent_since = NULL, has_connected = 1 WHERE player_id = ?",
   startTrip:
     "UPDATE roster SET building_id = ?, arrived_at = ?, hp_half = ?, travel_to = ?, departed_at = ?, arrives_at = ?, trip_hidden = ? WHERE player_id = ?",
+  useNitro: "UPDATE roster SET nitro_until = ?, departed_at = ?, arrives_at = ? WHERE player_id = ?",
   completeArrival: "UPDATE roster SET building_id = ?, travel_to = NULL, arrived_at = ? WHERE player_id = ?",
   markAbsent: "UPDATE roster SET absent_since = ? WHERE player_id = ? AND absent_since IS NULL AND place IS NULL",
   leaveDuel: "UPDATE roster SET hp_half = ? WHERE player_id = ?",
@@ -68,6 +69,7 @@ const toRoster = (r: Row): RosterRow => ({
   departedAt: r.departed_at as number,
   arrivesAt: r.arrives_at as number,
   tripHidden: r.trip_hidden === 1,
+  nitroUntil: r.nitro_until as number,
   hpHalf: r.hp_half as number,
   isBot: r.is_bot === 1,
   battleId: r.battle_id as string | null,
@@ -187,6 +189,22 @@ export const startTrip = (
     from.playerId,
   );
   cache.patch(from.playerId, { travelTo: to, departedAt, arrivesAt, hpHalf, tripHidden: hidden });
+};
+
+/**
+ * Starts a player's Nitro, and with it the faster trip they are on (the departure and arrival times it now has; the same
+ * values when they are not travelling). One row.
+ */
+export const startNitro = (
+  sql: SqlStorage,
+  cache: RosterCache,
+  playerId: string,
+  nitroUntil: number,
+  departedAt: number,
+  arrivesAt: number,
+) => {
+  run(sql, WRITE_SQL.useNitro, nitroUntil, departedAt, arrivesAt, playerId);
+  cache.patch(playerId, { nitroUntil, departedAt, arrivesAt });
 };
 
 /** Puts a player into the building their trip ended at. */

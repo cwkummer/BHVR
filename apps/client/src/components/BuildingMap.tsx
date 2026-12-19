@@ -24,8 +24,8 @@ import { ITEM_CONFIG } from "shared/item-config";
 import type { Rocket, Trip } from "shared/protocol";
 
 /** Seconds a trip from `from` to `to` takes, to a tenth of a second (5, 7.1, 14.1, …); in stealth it takes longer. */
-export const tripSeconds = (map: BuildingMapSize, from: number, to: number, stealth = false) =>
-  Math.round(tripDurationMs(distanceBetween(map, from, to), TRAVEL_STEP_MS, { stealth }) / 100) / 10;
+export const tripSeconds = (map: BuildingMapSize, from: number, to: number, stealth = false, nitro = false) =>
+  Math.round(tripDurationMs(distanceBetween(map, from, to), TRAVEL_STEP_MS, { stealth, nitro }) / 100) / 10;
 
 type GridProps = {
   map: BuildingMapSize;
@@ -42,6 +42,7 @@ type GridProps = {
   onFireRocket: (to: number) => void;
   /** True while the player has chosen Stealth: the trip times shown are the longer ones. */
   stealth: boolean;
+  nitro: boolean;
 };
 
 const Grid = memo(function Grid({
@@ -54,6 +55,7 @@ const Grid = memo(function Grid({
   targeting,
   onFireRocket,
   stealth,
+  nitro,
 }: GridProps) {
   const cells = Array.from({ length: map.cols * map.rows }, (_, id) => id);
   return (
@@ -69,7 +71,7 @@ const Grid = memo(function Grid({
         const label = buildingLabel(map, id);
         const isHere = id === here;
         const isHeading = id === heading;
-        const seconds = here !== null && !isHere ? tripSeconds(map, here, id, stealth) : null;
+        const seconds = here !== null && !isHere ? tripSeconds(map, here, id, stealth, nitro) : null;
         const hasDuel = duelBuildings.includes(id);
         const inRocketRange =
           targeting && here !== null && !isHere && stepsBetween(map, here, id) <= ITEM_CONFIG.ROCKET.RANGE_STEPS;
@@ -242,6 +244,8 @@ type Props = {
   onFireRocket?: (to: number) => void;
   /** True while the player has chosen Stealth, so the trip times shown are the longer ones. Default false. */
   stealth?: boolean;
+  /** True while the player's Nitro is active, so the trip times shown are the shorter ones. Default false. */
+  nitro?: boolean;
 };
 
 const NO_DUELS: readonly number[] = [];
@@ -262,6 +266,7 @@ export function BuildingMap({
   targeting = false,
   onFireRocket = NOOP,
   stealth = false,
+  nitro = false,
 }: Props) {
   return (
     // The map takes the space left under the panel above it (a size container), and the grid is as large as fits in
@@ -285,6 +290,7 @@ export function BuildingMap({
           targeting={targeting}
           onFireRocket={onFireRocket}
           stealth={stealth}
+          nitro={nitro}
         />
         <RocketMarkers map={map} rockets={rockets} clockOffsetMs={clockOffsetMs} />
         <Travellers map={map} trips={trips} selfId={selfId} ownTrip={ownTrip} clockOffsetMs={clockOffsetMs} />

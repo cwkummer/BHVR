@@ -192,6 +192,9 @@ export async function playBot(c: GameClient, world: World, options: BotOptions) 
       const aim = world.rocketTarget(c.selfId, here, rng);
       if (aim !== null) c.send({ type: "FIRE_ROCKET", to: aim });
     }
+    // A hunter with a nitro uses it before it sets off (the room refuses a second while one is running).
+    if (hunts && (c.self?.inventory.nitro ?? 0) > 0 && !(c.self?.nitroUntil && c.self.nitroUntil > Date.now()))
+      c.send({ type: "USE_NITRO" });
     // A wanderer keeps out of buildings somebody is heading for (a duel there would not be of its choosing), unless
     // every building within two steps is one of them; a hunter does not mind.
     const { to, target } = world.destinationFor(c.selfId, here, hunts, Date.now(), rng);

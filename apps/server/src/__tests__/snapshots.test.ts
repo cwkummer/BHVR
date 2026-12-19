@@ -28,6 +28,7 @@ describe("trips and self state", () => {
       weaponBonus: 2,
       armorBonus: 1,
       inventory: { haste: 1 },
+      nitroUntil: null,
     });
   });
 
@@ -44,6 +45,7 @@ describe("trips and self state", () => {
       weaponBonus: 2,
       armorBonus: 1,
       inventory: {},
+      nitroUntil: null,
     });
   });
 

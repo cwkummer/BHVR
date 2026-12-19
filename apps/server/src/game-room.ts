@@ -147,6 +147,7 @@ import {
   setBattle,
   setPaused,
   setUses,
+  startNitro,
   startTrip,
   travellers,
 } from "./room/queries";
@@ -642,6 +643,8 @@ export class GameRoom extends DurableObject<Env> {
       await this.requestTravel(entry, msg.to, now, msg.stealth === true);
     } else if (msg.type === "FIRE_ROCKET") {
       if (this.fireRocket(entry, msg.to, now)) await this.syncNextAlarm();
+    } else if (msg.type === "USE_NITRO") {
+      await this.useNitro(entry, now);
     }
   }
 
@@ -679,7 +682,8 @@ export class GameRoom extends DurableObject<Env> {
     const trip = this.startTripInTx(
       entry,
       to,
-      tripDurationMs(distanceBetween(map, entry.buildingId, to), stepMs, { stealth }) + delayMs,
+      tripDurationMs(distanceBetween(map, entry.buildingId, to), stepMs, { stealth, nitro: entry.nitroUntil > now }) +
+        delayMs,
       now,
       undefined,
       stealth,
@@ -897,8 +901,15 @@ export class GameRoom extends DurableObject<Env> {
    * the round is resolved, and lock the user's choice for the round (haste to Attack, chicken to Flee). Both fighters are told, and the user is told their new inventory.
    */
   private useItem(p: RosterRow, msg: Extract<ClientMessage, { type: "USE_ITEM" }>): void {
-    // A rocket is fired from a building (`FIRE_ROCKET`), never in a duel.
-    if (!p.battleId || msg.battleId !== p.battleId || !isConsumableKind(msg.kind) || msg.kind === "rocket") return;
+    // A rocket is fired from a building (`FIRE_ROCKET`) and a Nitro is used from the panel (`USE_NITRO`), never in a duel.
+    if (
+      !p.battleId ||
+      msg.battleId !== p.battleId ||
+      !isConsumableKind(msg.kind) ||
+      msg.kind === "rocket" ||
+      msg.kind === "nitro"
+    )
+      return;
     const battle = battleById(this.sql, p.battleId);
     if (battle?.status !== "ACTIVE" || battle.pausedAt !== null) return;
     if (msg.round !== battle.round || !isActionOnTime(Date.now(), battle.roundEndsAt, this.duelConfig)) return;
@@ -973,6 +984,58 @@ export class GameRoom extends DurableObject<Env> {
     this.sendSelf(entry.playerId);
     this.strikeRocket(shot, now, () => this.items.remove(item.id));
     return true;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Nitro
+  // ---------------------------------------------------------------------------------------------
+
+  /**
+   * A player uses a Nitro: for `nitroMs` their trips take `NITRO.TRAVEL_FACTOR` of the time, and the trip they are on
+   * (if any) speeds up now, keeping the marker where it is on the map. Allowed only while the match runs, not in a
+   * duel, with a Nitro and none active. One roster row and the item are written, in one transaction. A trip under way is
+   * announced again (to everyone, or to the traveller alone when it is a stealth trip) and the alarm moved earlier.
+   */
+  private async useNitro(entry: RosterRow, now: number): Promise<void> {
+    const trip = this.activateNitro(entry, now);
+    if (trip === false) return;
+    if (trip) {
+      if (this.alarms.hasFutureAlarm()) await this.alarms.schedule(trip.arrivesAt);
+      else await this.syncNextAlarm();
+    }
+  }
+
+  /**
+   * Does the work of `useNitro` except the alarm. Returns false when it is not allowed, else the trip that was sped up
+   * (null when the player was not travelling), whose new arrival the caller must set the alarm for.
+   */
+  private activateNitro(entry: RosterRow, now: number): Trip | null | false {
+    const match = this.getMatch();
+    if (match?.status !== "ACTIVE" || now >= match.endsAt) return false;
+    if (entry.place !== null || entry.battleId !== null || entry.nitroUntil > now) return false;
+    const item = this.items.ownedBy(entry.playerId).find((i) => i.kind === "nitro");
+    if (!item) return false;
+    const factor = ITEM_CONFIG.NITRO.TRAVEL_FACTOR;
+    let { departedAt, arrivesAt } = entry;
+    const underway = entry.travelTo !== null && arrivesAt > now;
+    if (underway) {
+      // Both the time gone and the time left shrink by the factor around now, so the marker does not jump.
+      departedAt = now - Math.round((now - departedAt) * factor);
+      arrivesAt = now + Math.round((arrivesAt - now) * factor);
+    }
+    this.stats.nitros++;
+    this.transact(() => {
+      this.items.remove(item.id);
+      startNitro(this.sql, this.rosterCache, entry.playerId, now + this.config.nitroMs, departedAt, arrivesAt);
+    });
+    const row = this.rosterRow(entry.playerId) ?? entry;
+    const trip = underway ? toTrip(row) : null;
+    if (trip && !row.tripHidden) {
+      this.botMemory.observe(trip);
+      this.announceTrip(trip);
+    }
+    this.sendSelf(entry.playerId, row);
+    return trip;
   }
 
   /**
@@ -1482,6 +1545,8 @@ export class GameRoom extends DurableObject<Env> {
       if (at > now) continue;
       this.botNextMoveAt.delete(bot.playerId);
       const hunting = this.botHunts(bot, now);
+      // A hunting bot with a nitro uses it before it sets off (it has none active, and the room refuses a second).
+      if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "nitro")) this.activateNitro(bot, now);
       // A hunting bot with a rocket fires it at the nearest player it has heard of when that is in range, then sets off.
       if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "rocket")) {
         const aim = chooseRocketTarget(this.map(), this.botMemory, bot.playerId, bot.buildingId, isIn, this.rng);

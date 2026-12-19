@@ -106,6 +106,7 @@ describe("the test pace", () => {
       socketSilenceMs: 3_000,
       livenessCheckMs: 1_000,
       finalizeRetryMs: 500,
+      nitroMs: 3_000,
       lobbyPollMs: 1_000,
       incomingWaitMs: 1_100,
     });
@@ -124,6 +125,7 @@ describe("the test pace", () => {
       socketSilenceMs: 15_000,
       livenessCheckMs: 5_000,
       finalizeRetryMs: 5_000,
+      nitroMs: 30_000,
       lobbyPollMs: 1_000,
     });
   });

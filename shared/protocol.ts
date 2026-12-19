@@ -168,6 +168,8 @@ export type SelfState = {
   armorBonus: number;
   /** The consumables the player carries. */
   inventory: Inventory;
+  /** Until when the player's Nitro is active (epoch ms on the server's clock), or null when it is not. */
+  nitroUntil: number | null;
 };
 
 /** Where the regional lobby stands for a player waiting in it. `startsAt` is null until enough have queued. */
@@ -203,7 +205,9 @@ export type ClientMessage =
   // Dev only, and only from a real player (never a bot): pause the player's duel, or resume it. See `DUEL_PAUSE_ENABLED`.
   | { type: "DUEL_PAUSE"; battleId: string; paused: boolean }
   // Fire a rocket from the player's building at another building within range. Allowed only from a building, not in a duel or on a trip.
-  | { type: "FIRE_ROCKET"; to: number };
+  | { type: "FIRE_ROCKET"; to: number }
+  // Use a Nitro: trips take less time for a while (see `ITEM_CONFIG.NITRO`), the trip under way included. Not in a duel.
+  | { type: "USE_NITRO" };
 
 /**
  * Messages broadcast or unicast by `GameRoom` to connected clients.

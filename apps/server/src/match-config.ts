@@ -31,6 +31,8 @@ export type MatchConfig = {
   socketSilenceMs: number;
   /** Milliseconds between the room's looks for silent sockets while any are open. */
   livenessCheckMs: number;
+  /** Milliseconds a Nitro lasts once used (30 seconds in a real game). */
+  nitroMs: number;
   /** Milliseconds a finished match waits before trying again to record its result after a failure. */
   finalizeRetryMs: number;
   /** Milliseconds one cell of straight-line distance takes (5 seconds in a real game; tests shorten it). */
@@ -66,6 +68,7 @@ export const MATCH_CONFIG: MatchConfig = {
   socketSilenceMs: SOCKET_SILENCE_MS,
   livenessCheckMs: LIVENESS_CHECK_MS,
   finalizeRetryMs: 5_000,
+  nitroMs: 30_000,
   travelStepMs: TRAVEL_STEP_MS,
   tripAnnounceMs: 0,
   duelAvoidDelayMs: 3000,
@@ -85,6 +88,7 @@ export type MatchConfigEnv = {
   MATCH_SOCKET_SILENCE_MS?: string;
   MATCH_LIVENESS_CHECK_MS?: string;
   MATCH_FINALIZE_RETRY_MS?: string;
+  MATCH_NITRO_MS?: string;
   MATCH_TRAVEL_STEP_MS?: string;
   MATCH_TRIP_ANNOUNCE_MS?: string;
   MATCH_DUEL_AVOID_DELAY_MS?: string;
@@ -122,6 +126,7 @@ export function matchConfigFromEnv(env: MatchConfigEnv, base: MatchConfig = MATC
     socketSilenceMs: intOr(env.MATCH_SOCKET_SILENCE_MS, base.socketSilenceMs, 200, 300_000),
     livenessCheckMs: intOr(env.MATCH_LIVENESS_CHECK_MS, base.livenessCheckMs, 50, 60_000),
     finalizeRetryMs: intOr(env.MATCH_FINALIZE_RETRY_MS, base.finalizeRetryMs, 50, 60_000),
+    nitroMs: intOr(env.MATCH_NITRO_MS, base.nitroMs, 100, 3_600_000),
     travelStepMs: intOr(env.MATCH_TRAVEL_STEP_MS, base.travelStepMs, 10, 60_000),
     tripAnnounceMs: intOr(env.MATCH_TRIP_ANNOUNCE_MS, base.tripAnnounceMs, 0, 60_000),
     duelAvoidDelayMs: intOr(env.MATCH_DUEL_AVOID_DELAY_MS, base.duelAvoidDelayMs, 0, 60_000),

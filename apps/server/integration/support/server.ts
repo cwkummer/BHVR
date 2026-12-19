@@ -147,6 +147,7 @@ async function boot(users: SeedUser[], options: StartOptions, started: Started):
         MATCH_SOCKET_SILENCE_MS: String(pace.socketSilenceMs),
         MATCH_LIVENESS_CHECK_MS: String(pace.livenessCheckMs),
         MATCH_FINALIZE_RETRY_MS: String(pace.finalizeRetryMs),
+        MATCH_NITRO_MS: String(pace.nitroMs),
         MATCH_MAX_MINUTES: String(pace.matchMinutes),
         MATCH_ORDERED_START: "1",
         ...options.vars,

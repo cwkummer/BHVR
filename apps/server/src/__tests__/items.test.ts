@@ -73,15 +73,17 @@ describe("the loot tables", () => {
       haste: 2,
       chicken: 2,
       rocket: 2,
+      nitro: 2,
     });
     expect(ITEM_CONFIG.HEAL_DICE).toEqual({ heal_minor: 3, heal_medium: 6, heal_large: 9 });
     expect(ITEM_CONFIG.HEAL_DIE_SIDES).toBe(4);
     expect(total(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS)).toBe(100);
     expect(ITEM_CONFIG.CONSUMABLE_FAMILY_WEIGHTS.map(([v, w]) => `${v}:${w}`)).toEqual([
-      "heal:70",
+      "heal:60",
       "haste:10",
       "chicken:10",
       "rocket:10",
+      "nitro:10",
     ]);
     expect([ITEM_CONFIG.GEAR_CHANCE_PCT, ITEM_CONFIG.CONSUMABLE_CHANCE_PCT]).toEqual([75, 75]);
     // The labels are built from the numbers above, so they must read as the game describes them.
@@ -126,12 +128,13 @@ describe("the loot tables", () => {
     near("weapon+3", 0.15, weapons);
     near("armor+1", 0.6, armor);
     near("armor+2", 0.4, armor);
-    // Heal 70%, and haste, chicken and rocket 10% each; a heal is minor 50%, medium 35%, large 15%.
+    // Heal 60%, and haste, chicken, rocket and nitro 10% each; a heal is minor 50%, medium 35%, large 15%.
     const heals = (count.heal_minor ?? 0) + (count.heal_medium ?? 0) + (count.heal_large ?? 0);
-    expect(Math.abs(heals / n - 0.7)).toBeLessThan(0.02);
+    expect(Math.abs(heals / n - 0.6)).toBeLessThan(0.02);
     expect(Math.abs((count.haste ?? 0) / n - 0.1)).toBeLessThan(0.02);
     expect(Math.abs((count.chicken ?? 0) / n - 0.1)).toBeLessThan(0.02);
     expect(Math.abs((count.rocket ?? 0) / n - 0.1)).toBeLessThan(0.02);
+    expect(Math.abs((count.nitro ?? 0) / n - 0.1)).toBeLessThan(0.02);
     near("heal_minor", 0.5, heals);
     near("heal_medium", 0.35, heals);
     near("heal_large", 0.15, heals);
@@ -141,11 +144,12 @@ describe("the loot tables", () => {
     // gear: kind draw 1 = armor, bonus draw 60 = +2 (60 is past the 60 weight of +1)
     expect(rollItem(scripted(1, 60), "gear")).toEqual({ kind: "armor", value: 2 });
     expect(rollItem(scripted(0, 99), "gear")).toEqual({ kind: "weapon", value: 3 });
-    // consumable: family draw 0 = heal (0 to 69), size draw 85 = large; family 70 to 79 = haste, 80 to 89 = chicken, 90 to 99 = rocket
+    // consumable: family draw 0 = heal (0 to 59), size draw 85 = large; family 60 to 69 = haste, 70 to 79 = chicken, 80 to 89 = rocket, 90 to 99 = nitro
     expect(rollItem(scripted(0, 85), "consumable")).toEqual({ kind: "heal_large", value: 0 });
-    expect(rollItem(scripted(70), "consumable")).toEqual({ kind: "haste", value: 0 });
-    expect(rollItem(scripted(85), "consumable")).toEqual({ kind: "chicken", value: 0 });
-    expect(rollItem(scripted(95), "consumable")).toEqual({ kind: "rocket", value: 0 });
+    expect(rollItem(scripted(60), "consumable")).toEqual({ kind: "haste", value: 0 });
+    expect(rollItem(scripted(75), "consumable")).toEqual({ kind: "chicken", value: 0 });
+    expect(rollItem(scripted(85), "consumable")).toEqual({ kind: "rocket", value: 0 });
+    expect(rollItem(scripted(95), "consumable")).toEqual({ kind: "nitro", value: 0 });
   });
 });
 

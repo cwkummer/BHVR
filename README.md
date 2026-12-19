@@ -155,11 +155,17 @@ The room is the authoritative game server for one match. It is created by the lo
   - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor
     bonus (up to +5), and stacks (the bonus is worked out from the pieces the player owns, not stored). A piece that would pass the maximum stays in the building. It is still tracked as an
     item, because it can be taken from the loser of a duel.
-  - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste, 2 chicken and 2 rockets, and listed in the duel screen. A player may use
+  - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste, 2 chicken, 2 rockets and 2 nitros, and listed in the duel screen. A player may use
     **one per round** (`USE_ITEM`). A heal is free: it works at once (never above the
     maximum; refused at full health) and leaves the Attack or Flee choice alone. **Haste** makes its user attack first and twice in a row that round (A, A, then
     the other fighter), and locks their choice to Attack; if both use it, the coin picks who goes first and each attacks twice (A, A, B, B). **Chicken** makes its user flee that round and nothing can hit them. Both fighters are told what was used
     (`ITEM_USED`).
+  - **Nitro.** Used from the panel (`USE_NITRO`, the Nitro badge), never in a duel, from a building or on a trip. For
+    `MATCH_NITRO_MS` (30 seconds) the player's trips take two thirds of the time (a 5 second trip takes 3.3), and the trip
+    they are on speeds up at once: its remaining time shrinks to two thirds, the marker keeps its place, and the trip is
+    announced again (to the traveller alone when it is a stealth trip). Only one Nitro runs at a time: a second use is
+    refused. A trip that started during Nitro keeps its arrival time when Nitro runs out. Stealth with Nitro (1.5 × 2/3) is
+    normal speed. A consumable slot is a Nitro 10% of the time (a heal 60%). Hunting bots use theirs before they set off.
   - **Rocket.** The one consumable that is not used in a duel: a player in a building (not in a duel or on a trip) fires it
     (`FIRE_ROCKET { to }`, or the Rocket badge and then a click on the map) at **another building up to 2 steps away in any
     direction**. It **hits at the moment it is fired**: **everyone inside that

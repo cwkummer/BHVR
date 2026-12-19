@@ -46,6 +46,7 @@ const self = (over: Partial<SelfState> = {}): SelfState => ({
   weaponBonus: 2,
   armorBonus: 1,
   inventory: { heal_minor: 2, haste: 1 },
+  nitroUntil: null,
   ...over,
 });
 const match = (minutesLeft: number) => ({

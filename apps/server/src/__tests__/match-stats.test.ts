@@ -91,6 +91,7 @@ describe("the room's counters", () => {
       writesBy: { "UPDATE t SET a = ?": { runs: 2, rowsWritten: 6 } },
       readsBy: { "SELECT 1": { runs: 1, rowsRead: 5 }, "UPDATE t SET a = ?": { runs: 2, rowsRead: 4 } },
       trips: 3,
+      nitros: 0,
       arrivalWritesSkipped: 0,
       duels: 2,
       rounds: 5,

@@ -291,7 +291,7 @@ export function BattleModal({
               <fieldset className="min-w-0 border-0 p-0">
                 <legend className="mb-1.5 text-xs uppercase tracking-widest text-slate-400">Items</legend>
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {CONSUMABLE_KINDS.filter((k) => k !== "rocket").map((kind) => {
+                  {CONSUMABLE_KINDS.filter((k) => k !== "rocket" && k !== "nitro").map((kind) => {
                     const count = inventory[kind] ?? 0;
                     const fullHealth = kind.startsWith("heal_") && me !== undefined && myHpHalf >= me.maxHpHalf;
                     return (

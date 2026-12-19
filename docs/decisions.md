@@ -1200,3 +1200,12 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Storage:** a roster column `trip_hidden`, written in the same UPDATE that starts the trip (DO migration `0003`), so it costs no extra row and survives a restart.
 - **Unchanged:** arrivals, duels and loot. A stealthy arrival where someone stands still starts a duel. Bots never use Stealth. The duel-avoid delay is added after the scaling.
 - **Where:** `shared/building-map.ts`, `shared/protocol.ts`, `game-room.ts` (`beginTrip`, `startTripInTx`, `currentTrips`), `room/queries.ts`, `room/snapshots.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0003_*`, `MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, tests `building-map.test.ts`, `game-room-trips.do.test.ts`, `interactions-match.test.tsx`.
+
+### Nitro: a consumable that makes trips take two thirds of the time for 30 seconds
+
+- **Date:** 2026-12-19.
+- **Decision:** `nitro` is a seventh consumable (loot: 10% of consumable slots, heals drop to 60%; carry at most 2). `USE_NITRO` (never in a duel; refused without one, or while one runs) sets `roster.nitro_until` to now plus `MATCH_NITRO_MS` (default 30 s, scaled in `paceAt`). Trips that start before then take `NITRO.TRAVEL_FACTOR` (2/3) of the time (`tripDurationMs`), so Stealth with Nitro is exactly normal speed.
+- **The trip under way** also speeds up: both the time gone and the time left shrink to 2/3 around now, so the marker does not jump. The trip is announced again (to the traveller alone if stealth), the bots hear of it, and the alarm moves earlier. When Nitro runs out, trips already under way keep their arrival time, so nothing is written or scheduled at expiry.
+- **Cost:** two rows written per use (the item and the roster row), plus an alarm set when the trip is under way and the alarm was later.
+- **Bots:** a hunting bot with a nitro uses it before it sets off, in the room's `runBots` and in the integration bot. Bots never use Stealth. `MATCH_STATS` counts uses (`nitros`).
+- **Where:** `shared/item-config.ts`, `shared/building-map.ts`, `shared/protocol.ts`, `game-room.ts` (`useNitro`, `activateNitro`, `beginTrip`, `runBots`), `room/queries.ts`, `room/snapshots.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0004_*`, `match-config.ts`, `MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, tests `game-room-nitro.do.test.ts`, `building-map.test.ts`, `items.test.ts`, `interactions-match.test.tsx`.

@@ -13,6 +13,7 @@ import { CONSUMABLE_KINDS, ITEM_CONFIG, ITEM_LABELS } from "shared/item-config";
 import type { MatchInfo, SelfState } from "shared/protocol";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import type { Announcement } from "../hooks/useGameRoom";
+import { useNow } from "../hooks/useNow";
 import { connectionStatusText, hpBarColor, timeOfDayText, wholeHp } from "../screen-text";
 import { MatchTimer } from "./MatchTimer";
 
@@ -28,6 +29,8 @@ type Props = {
   onAimRocket?: () => void;
   /** True while the player is choosing a building to fire a rocket at. */
   aiming?: boolean;
+  /** Uses a Nitro; absent while one cannot be used (none carried, one already active, or in a duel). */
+  onUseNitro?: () => void;
   /** How the player moves: Stealth (true) or Rapid (false, the default). */
   stealth?: boolean;
   onStealthChange?: (stealth: boolean) => void;
@@ -76,6 +79,10 @@ export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
     text: `The Move switch in the panel picks how you travel. Rapid is plain speed and everyone sees your trip. Stealth takes ${MOVEMENT.STEALTH_FACTOR} times as long, but nobody except you sees it, so nobody can aim for where you are going. Nothing else changes: if you arrive where a player stands, you still duel.`,
   },
   {
+    title: "Nitro",
+    text: `Tap the Nitro badge, from a building or on a trip, not in a duel. For 30 seconds your trips take two thirds of the time, and the trip you are on speeds up at once. Only one runs at a time. With Stealth it comes to normal speed.`,
+  },
+  {
     title: "Rocket",
     text: `Use it from a building, not in a duel: tap the Rocket badge, then a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away. Everyone inside takes ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage the moment you fire, armor or not, and it can kill (you get the credit). Everyone sees it fly, but that is only for show: nobody can run from it.`,
   },
@@ -91,10 +98,16 @@ export function MatchHeader({
   onReconnect,
   onAimRocket,
   aiming = false,
+  onUseNitro,
   stealth = false,
   onStealthChange,
 }: Props) {
   const [showRules, setShowRules] = useState(false);
+  const now = useNow(250);
+  // Seconds of Nitro left (the server's time, put on this page's clock), or 0 when none is active.
+  const nitroLeftSeconds = self?.nitroUntil
+    ? Math.max(0, Math.ceil((self.nitroUntil - (now + clockOffsetMs)) / 1000))
+    : 0;
   const hpHalf = Math.max(0, self?.hpHalf ?? 0);
   const maxHalf = self?.maxHpHalf ?? 0;
   const pct = maxHalf > 0 ? Math.round((hpHalf / maxHalf) * 100) : 0;
@@ -201,7 +214,7 @@ export function MatchHeader({
           with the kill feed beside them */}
       <div className="flex flex-col @lg:flex-row gap-3 lg:flex-1 lg:min-h-0">
         <ul
-          className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-3 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
+          className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-4 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
           aria-label="Your items"
         >
           {CONSUMABLE_KINDS.map((kind) => {
@@ -215,7 +228,23 @@ export function MatchHeader({
               >
                 {/* The name centred in the left two thirds, the count centred in the right third. The rocket's name is a
                     button that starts aiming. */}
-                {aimable ? (
+                {kind === "nitro" && nitroLeftSeconds > 0 ? (
+                  <div
+                    className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight bg-yellow-400 text-slate-950 font-bold"
+                    data-testid="nitro-active"
+                  >
+                    Nitro {nitroLeftSeconds}s
+                  </div>
+                ) : kind === "nitro" && count > 0 && onUseNitro !== undefined ? (
+                  <button
+                    type="button"
+                    onClick={onUseNitro}
+                    title={ITEM_LABELS[kind].text}
+                    className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight cursor-pointer text-yellow-300 hover:bg-slate-800"
+                  >
+                    {ITEM_LABELS[kind].name}
+                  </button>
+                ) : aimable ? (
                   <button
                     type="button"
                     onClick={onAimRocket}
