@@ -26,6 +26,9 @@ export function earliestTime(candidates: ReadonlyArray<number | null | undefined
  */
 export class AlarmScheduler {
   private scheduledAt: number | null | undefined = undefined;
+  /** How many times the alarm was set and cleared (each is a row written), for the `MATCH_STATS` report. */
+  setCount = 0;
+  deleteCount = 0;
 
   constructor(
     private readonly storage: DurableObjectStorage,
@@ -49,10 +52,12 @@ export class AlarmScheduler {
       if (this.scheduledAt === at) return;
       if (typeof this.scheduledAt === "number" && this.scheduledAt > now && this.scheduledAt <= at) return;
       await storageSetAlarm(this.storage, at);
+      this.setCount++;
       this.scheduledAt = at;
     } else {
       if (this.scheduledAt === null) return;
       await storageDeleteAlarm(this.storage);
+      this.deleteCount++;
       this.scheduledAt = null;
     }
   }

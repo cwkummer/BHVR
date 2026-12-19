@@ -86,12 +86,24 @@ describe("the room's counters", () => {
       storageStatements: 3,
       storageRowsRead: 9,
       storageRowsWritten: 6,
+      alarmRowsWritten: 0,
       // Statements that wrote, keyed by their text with whitespace collapsed; reads are left out.
       writesBy: { "UPDATE t SET a = ?": { runs: 2, rowsWritten: 6 } },
       readsBy: { "SELECT 1": { runs: 1, rowsRead: 5 }, "UPDATE t SET a = ?": { runs: 2, rowsRead: 4 } },
       trips: 3,
       duels: 2,
       rounds: 5,
+    });
+  });
+
+  test("alarm sets and clears are listed with the writes and totalled apart from the SQL rows", () => {
+    const stats = new RoomStats();
+    const summary = stats.summary("na-1", 20, 0, stats.startedAt, { sets: 5, deletes: 2 });
+    expect(summary.alarmRowsWritten).toBe(7);
+    expect(summary.storageRowsWritten).toBe(0);
+    expect(summary.writesBy).toEqual({
+      "(alarm) setAlarm": { runs: 5, rowsWritten: 5 },
+      "(alarm) deleteAlarm": { runs: 2, rowsWritten: 2 },
     });
   });
 

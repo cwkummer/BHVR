@@ -47,7 +47,7 @@ One real run, from Cloudflare's GraphQL analytics (`bun run cf:analytics`): a 20
 | D1 rows read                |       176 |                                                                                                         |
 | D1 rows written             |        30 |                                                                                                         |
 
-Rows written are mostly alarms: about 740 per match, each one a request and a row written.
+Alarms are a large share of the rows written: about 740 per match, each one a request and a row written. The load tests now count them (`MATCH_STATS=1`, see `docs/load-tests.md`), so the per-statement report shows how many of the rows written are alarm rows.
 
 ## Cost per 1,000 matches, once the free allowance is spent
 

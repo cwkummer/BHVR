@@ -73,9 +73,9 @@ Weights are whole numbers, and a table's weights need not add up to 100. Each lo
 
 ## Diagnostics
 
-| Variable      | Default | What                                                                                                                                                                                                                                                |
-| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MATCH_STATS` | off     | `1` makes each room log one `[match-stats]` line when its match ends (messages, storage rows, trips, duels, rounds) and every D1 statement log `[d1] read` or `[d1] write`. The full-match load test turns it on. It changes nothing the game does. |
+| Variable      | Default | What                                                                                                                                                                                                                                                            |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MATCH_STATS` | off     | `1` makes each room log one `[match-stats]` line when its match ends (messages, storage rows, alarm rows, trips, duels, rounds) and every D1 statement log `[d1] read` or `[d1] write`. The full-match load test turns it on. It changes nothing the game does. |
 
 ## Bindings in `wrangler.jsonc`
 

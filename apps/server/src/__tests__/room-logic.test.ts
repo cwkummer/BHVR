@@ -329,6 +329,9 @@ describe("alarm scheduling", () => {
     s.reset();
     await s.schedule(null); // unknown state after reset: must clear again
     expect(calls.at(-1)).toBe("delete");
+    // Only the calls that reached storage are counted (each is a row written).
+    expect(s.setCount).toBe(2);
+    expect(s.deleteCount).toBe(2);
   });
 
   test("AlarmScheduler knows whether an alarm is set for a time still to come", async () => {

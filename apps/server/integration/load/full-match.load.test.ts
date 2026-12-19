@@ -318,7 +318,8 @@ describe.skipIf(!enabled)(
             ? [
                 `  per game, counted by the rooms (${summaries.length} matches, averaged):`,
                 `    messages sent to players:     ${avg("wsSent")}   received from players (pings excluded): ${avg("wsReceived")}`,
-                `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")}`,
+                `    storage statements:           ${avg("storageStatements")}   rows read: ${avg("storageRowsRead")}   rows written: ${avg("storageRowsWritten")} (SQL only)`,
+                `    alarm rows written:           ${avg("alarmRowsWritten")}   total rows written (SQL + alarm): ${avg("storageRowsWritten") + avg("alarmRowsWritten")}`,
                 ...perStatementLines("rows written", writesBy, summaries.length),
                 ...perStatementLines("rows read", readsBy, summaries.length),
                 `    trips ${avg("trips")}, duels ${avg("duels")}, rounds ${avg("rounds")}, ${avg("seconds")} s from creation to the end`,

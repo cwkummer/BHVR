@@ -1609,7 +1609,10 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     if (statsEnabled(this.env)) {
-      const summary = this.stats.summary(match.id, this.rosterCounts().total, this.hub.sent, Date.now());
+      const summary = this.stats.summary(match.id, this.rosterCounts().total, this.hub.sent, Date.now(), {
+        sets: this.alarms.setCount,
+        deletes: this.alarms.deleteCount,
+      });
       console.log(`[match-stats] ${JSON.stringify(summary)}`);
     }
     this.wiped = true;

@@ -57,6 +57,7 @@ export type RoomSummary = Record<
   | "storageStatements"
   | "storageRowsRead"
   | "storageRowsWritten"
+  | "alarmRowsWritten"
   | "trips"
   | "duels"
   | "rounds"

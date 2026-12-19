@@ -45,7 +45,18 @@ export class RoomStats {
     });
   }
 
-  summary(matchId: string, players: number, wsSent: number, now: number) {
+  /**
+   * `alarms` is how often the room set and cleared its alarm: those writes do not go through SQL, so the statement
+   * counters above never see them, yet each one is a row written (and billed). They are listed with the statements
+   * and totalled in `alarmRowsWritten`; `storageRowsWritten` stays the SQL rows only.
+   */
+  summary(
+    matchId: string,
+    players: number,
+    wsSent: number,
+    now: number,
+    alarms: { sets: number; deletes: number } = { sets: 0, deletes: 0 },
+  ) {
     let rowsRead = 0;
     let rowsWritten = 0;
     // Per statement that read or wrote anything: how often it ran and the rows it read or wrote (as the runtime counts them).
@@ -63,6 +74,8 @@ export class RoomStats {
       const entry = writesBy[key] ?? { runs: 0, rowsWritten: 0 };
       writesBy[key] = { runs: entry.runs + 1, rowsWritten: entry.rowsWritten + cursor.rowsWritten };
     }
+    if (alarms.sets > 0) writesBy["(alarm) setAlarm"] = { runs: alarms.sets, rowsWritten: alarms.sets };
+    if (alarms.deletes > 0) writesBy["(alarm) deleteAlarm"] = { runs: alarms.deletes, rowsWritten: alarms.deletes };
     return {
       matchId,
       players,
@@ -72,6 +85,7 @@ export class RoomStats {
       storageStatements: this.statements,
       storageRowsRead: rowsRead,
       storageRowsWritten: rowsWritten,
+      alarmRowsWritten: alarms.sets + alarms.deletes,
       writesBy,
       readsBy,
       trips: this.trips,
