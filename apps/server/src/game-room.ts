@@ -981,8 +981,10 @@ export class GameRoom extends DurableObject<Env> {
     };
     this.rocketsInAir = [...this.rocketsInAir.filter((r) => r.strikesAt > now), shot];
     this.announceRocket(toPublicRocket(shot));
-    this.sendSelf(entry.playerId);
     this.strikeRocket(shot, now, () => this.items.remove(item.id));
+    // After the strike, so the shooter's inventory no longer lists the rocket (the shooter is in another building, so
+    // the strike sends them nothing else).
+    this.sendSelf(entry.playerId);
     return true;
   }
 
@@ -1409,9 +1411,10 @@ export class GameRoom extends DurableObject<Env> {
       resolved.fledIds.forEach((id, i) => {
         const entry = this.rosterRow(id);
         if (entry?.place === null) {
-          const ms = travelDurationMs(
+          const ms = tripDurationMs(
             distanceBetween(this.map(), battle.buildingId, destinations[i]),
             this.config.travelStepMs,
+            { nitro: entry.nitroUntil > now },
           );
           trips.push(this.startTripInTx(entry, destinations[i], ms, now, entry.hpHalf));
         } else if (entry) {
@@ -1528,7 +1531,7 @@ export class GameRoom extends DurableObject<Env> {
     const isIn = (trip: { playerId: string }) => this.rosterRow(trip.playerId)?.place === null;
     for (const listed of bots) {
       if (this.getMatch()?.status !== "ACTIVE") return;
-      const bot = this.rosterRow(listed.playerId);
+      let bot = this.rosterRow(listed.playerId);
       if (!bot || bot.place !== null) {
         this.botNextMoveAt.delete(listed.playerId);
         continue;
@@ -1546,7 +1549,11 @@ export class GameRoom extends DurableObject<Env> {
       this.botNextMoveAt.delete(bot.playerId);
       const hunting = this.botHunts(bot, now);
       // A hunting bot with a nitro uses it before it sets off (it has none active, and the room refuses a second).
-      if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "nitro")) this.activateNitro(bot, now);
+      // The row is read again so the trip it then starts is a Nitro trip.
+      if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "nitro")) {
+        this.activateNitro(bot, now);
+        bot = this.rosterRow(bot.playerId) ?? bot;
+      }
       // A hunting bot with a rocket fires it at the nearest player it has heard of when that is in range, then sets off.
       if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "rocket")) {
         const aim = chooseRocketTarget(this.map(), this.botMemory, bot.playerId, bot.buildingId, isIn, this.rng);

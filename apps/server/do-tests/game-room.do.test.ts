@@ -8,6 +8,7 @@
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { HUNT_ALL_AFTER_MS, HUNT_HALF_AFTER_MS } from "shared/bot-moves";
+import { distanceBetween, tripDurationMs } from "shared/building-map";
 import { describe, expect, test, vi } from "vitest";
 import { d1Run, storageDeleteAlarm } from "../src/cf-async";
 import type { GameRoom } from "../src/game-room";
@@ -436,6 +437,25 @@ describe("bots an admin added", () => {
 
       expect((await setOff(stub, HUNT_ALL_AFTER_MS - 1_000)).rest).not.toBe(TARGET);
       expect(await setOff(stub, HUNT_ALL_AFTER_MS)).toEqual({ half: TARGET, rest: TARGET });
+    });
+
+    test("a hunting bot with a nitro uses it and sets off on a trip of two thirds of the time", async () => {
+      const stub = await botMatch(5);
+      await runInDurableObject(stub, (room, state) => {
+        state.storage.sql.exec(
+          "INSERT INTO items (id, kind, value, owner_id, building_id) VALUES ((SELECT COALESCE(MAX(id), 0) + 1 FROM items), 'nitro', 0, 'bot-1', NULL)",
+        );
+        (room as unknown as { items: { clear(): void } }).items.clear();
+      });
+      expect(await setOff(stub, HUNT_ALL_AFTER_MS)).toEqual({ half: TARGET, rest: TARGET });
+      const trips = await runInDurableObject(stub, (_room, state) =>
+        state.storage.sql
+          .exec("SELECT player_id AS id, arrives_at - departed_at AS ms FROM roster WHERE player_id LIKE 'bot-%'")
+          .toArray(),
+      );
+      const normal = tripDurationMs(distanceBetween(BIG, FROM, TARGET), 5_000);
+      expect(trips.find((t) => t.id === "bot-1")?.ms).toBe(Math.round((normal * 2) / 3));
+      expect(trips.find((t) => t.id === "bot-2")?.ms).toBe(normal);
     });
 
     test("all hunt at any time once three players or fewer are left", async () => {

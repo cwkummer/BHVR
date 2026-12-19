@@ -4,7 +4,7 @@
  */
 
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { distanceBetween, neighbours, travelDurationMs } from "shared/building-map";
+import { distanceBetween, neighbours, travelDurationMs, tripDurationMs } from "shared/building-map";
 import { describe, expect, test } from "vitest";
 import { storageDeleteAlarm } from "../src/cf-async";
 import { seededRandom } from "../src/duel/random";
@@ -351,6 +351,29 @@ describe("starting duels", () => {
     expect(neighbours(TEST_MAP, at(1, 1))).toContain(fleerA.travelTo);
     expect(neighbours(TEST_MAP, at(1, 1))).toContain(fleerB.travelTo);
     expect(fleerA.travelTo).not.toBe(fleerB.travelTo);
+  });
+
+  test("a fighter with an active Nitro flees on a trip of two thirds of the time, a fighter without one at the normal time", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", at(1, 1));
+    await putIn(stub, "b", at(1, 1));
+    await runInDurableObject(stub, (room) => startDuels(room));
+    await runInDurableObject(stub, (room, state) => {
+      (room as unknown as { rosterCache: { clear(): void } }).rosterCache.clear();
+      state.storage.sql.exec("UPDATE roster SET nitro_until = ? WHERE player_id = 'a'", Date.now() + 600_000);
+      state.storage.sql.exec(
+        "UPDATE battles SET action1 = 'FLEE', action2 = 'FLEE', round = 3, rounds_json = json_array(json_object('round', 2, 'failedFleeIds', json_array(player1_id, player2_id)))",
+      );
+    });
+    await onlyWhereChanged(stub);
+    clock.advance(120_000);
+    await runDurableObjectAlarm(stub);
+    const after = await whereabouts(stub);
+    const [fleerA, fleerB] = ["a", "b"].map((id) => after.players.find((p) => p.id === id)!);
+    const expected = (to: number, nitro: boolean) =>
+      tripDurationMs(distanceBetween(TEST_MAP, at(1, 1), to), 5_000, { nitro });
+    expect(fleerA.arrivesAt - Date.now()).toBe(expected(fleerA.travelTo!, true));
+    expect(fleerB.arrivesAt - Date.now()).toBe(expected(fleerB.travelTo!, false));
   });
 
   test("a third player arriving at a building with a duel waits inside", async () => {

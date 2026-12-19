@@ -1207,5 +1207,19 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Decision:** `nitro` is a seventh consumable (loot: 10% of consumable slots, heals drop to 60%; carry at most 2). `USE_NITRO` (never in a duel; refused without one, or while one runs) sets `roster.nitro_until` to now plus `MATCH_NITRO_MS` (default 30 s, scaled in `paceAt`). Trips that start before then take `NITRO.TRAVEL_FACTOR` (2/3) of the time (`tripDurationMs`), so Stealth with Nitro is exactly normal speed.
 - **The trip under way** also speeds up: both the time gone and the time left shrink to 2/3 around now, so the marker does not jump. The trip is announced again (to the traveller alone if stealth), the bots hear of it, and the alarm moves earlier. When Nitro runs out, trips already under way keep their arrival time, so nothing is written or scheduled at expiry.
 - **Cost:** two rows written per use (the item and the roster row), plus an alarm set when the trip is under way and the alarm was later.
+- **Fleeing:** a fighter who flees a duel with Nitro running leaves on a Nitro trip (`resolveRound`); flee trips stay visible and never stealth. Added in the second pass, sitting 1.
 - **Bots:** a hunting bot with a nitro uses it before it sets off, in the room's `runBots` and in the integration bot. Bots never use Stealth. `MATCH_STATS` counts uses (`nitros`).
 - **Where:** `shared/item-config.ts`, `shared/building-map.ts`, `shared/protocol.ts`, `game-room.ts` (`useNitro`, `activateNitro`, `beginTrip`, `runBots`), `room/queries.ts`, `room/snapshots.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0004_*`, `match-config.ts`, `MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, tests `game-room-nitro.do.test.ts`, `building-map.test.ts`, `items.test.ts`, `interactions-match.test.tsx`.
+
+### Second pass of the code review, sitting 1 (chunks 1 to 9)
+
+- **Date:** 2026-12-19.
+- **Why:** the second pass re-reads what changed since each chunk's last review (chunk 1 since `c70beca`, chunks 2 to 5 since `3eece4d`, chunks 6 to 9 since `3f44bcf`): room bots, announcing at once, alarm counts, gear derived from items, the squashed migrations, the roster-write cuts and the skipped arrival write, and the Rocket, Stealth and Nitro work.
+- **Read:** the diffs of the shared types and constants, the game rules, the room's queries, roster cache, item store, recovery, duels, alarms and travel, the lobby, the match config, the DO migrations and the tests of those chunks.
+- **Found and fixed:**
+  - After firing, the shooter's `SELF_UPDATE` was sent before the rocket was removed, so their screen still offered it. It is now sent after the strike.
+  - A hunting bot that used a Nitro then set off with its old row, so its first trip was not sped up. The row is read again after `activateNitro`.
+  - Flee trips ignored Nitro (a behaviour change you approved). They now use `tripDurationMs` with the fleer's Nitro; still visible, never stealth.
+  - Each fix has a DO test.
+- **Left alone:** a Nitro used mid-trip also shrinks the duel-avoid delay part of the trip (harmless). `beginTrip` sends the traveller's `SELF_UPDATE` from the caller's row, which is right for players, and bots now pass a fresh row.
+- **Where:** `game-room.ts` (`fireRocket`, `runBots`, `resolveRound`), `README.md`, tests `game-room-rockets.do.test.ts`, `game-room.do.test.ts`, `game-room-trips.do.test.ts`.

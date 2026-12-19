@@ -165,7 +165,7 @@ The room is the authoritative game server for one match. It is created by the lo
     they are on speeds up at once: its remaining time shrinks to two thirds, the marker keeps its place, and the trip is
     announced again (to the traveller alone when it is a stealth trip). Only one Nitro runs at a time: a second use is
     refused. A trip that started during Nitro keeps its arrival time when Nitro runs out. Stealth with Nitro (1.5 × 2/3) is
-    normal speed. A consumable slot is a Nitro 10% of the time (a heal 60%). Hunting bots use theirs before they set off.
+    normal speed. A consumable slot is a Nitro 10% of the time (a heal 60%). A trip made by fleeing a duel is also a Nitro trip while one runs (always visible, never stealth). Hunting bots use theirs before they set off.
   - **Rocket.** The one consumable that is not used in a duel: a player in a building (not in a duel or on a trip) fires it
     (`FIRE_ROCKET { to }`, or the Rocket badge and then a click on the map) at **another building up to 2 steps away in any
     direction**. It **hits at the moment it is fired**: **everyone inside that

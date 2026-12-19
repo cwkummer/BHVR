@@ -149,6 +149,12 @@ describe("rockets", () => {
     await runInDurableObject(stub, (_room, state) => {
       expect(state.storage.sql.exec("SELECT id FROM items").toArray()).toEqual([]);
     });
+    // The shooter's last word about themselves no longer lists the rocket.
+    const own = sentOf("SELF_UPDATE").filter((s) => Array.isArray(s.to) && s.to.includes("a"));
+    expect(own).toHaveLength(1);
+    expect(
+      (own[0].message as unknown as { self: { inventory: { rocket?: number } } }).self.inventory.rocket,
+    ).toBeUndefined();
   });
 
   test("a rocket hurts everyone inside the target at once, ignoring armor, and tells the victims and the shooter", async () => {
