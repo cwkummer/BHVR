@@ -338,6 +338,27 @@ describe("items", () => {
     expect((await battleRow(stub))!.action1).toBe("FLEE");
   });
 
+  test("a choice of Attack over an empty choice is not written, but Attack over Flee is", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "b", at(1, 1), Date.now() - 1_000);
+    await arrive(stub, "a", at(1, 1));
+    await runInDurableObject(stub, (_room, state) => {
+      state.storage.sql.exec("UPDATE battles SET round = 3"); // Flee opens in round 3
+    });
+    const battle = (await battleRow(stub))!;
+    const act = (action: string) =>
+      runInDurableObject(stub, (room) => {
+        const r = room as unknown as ItemInternals;
+        r.recordDuelAction(r.rosterRow("a"), { type: "DUEL_ACTION", battleId: battle.id, round: 3, action });
+      });
+    await act("ATTACK");
+    expect((await battleRow(stub))!.action2).toBeNull(); // no choice already means Attack
+    await act("FLEE");
+    expect((await battleRow(stub))!.action2).toBe("FLEE");
+    await act("ATTACK");
+    expect((await battleRow(stub))!.action2).toBe("ATTACK"); // a change back to Attack must be stored
+  });
+
   test("a choice to Flee is refused before round 3, but a chicken works in round 1", async () => {
     const { stub } = await parkedMatch(120);
     await putIn(stub, "b", at(1, 1), Date.now() - 1_000);

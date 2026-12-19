@@ -350,7 +350,7 @@ describe("bots an admin added", () => {
     expect(fighters.map((f) => f.defenseDice)).toEqual([5, undefined]);
   });
 
-  test("a room bot has its choice for the round stored as soon as the duel starts, and the human has none", async () => {
+  test("a room bot's Attack in round 1 is not stored (no choice means Attack), and neither is the human's", async () => {
     const stub = await botMatch();
     await putIn(stub, "a", PARKED[0]);
     await putIn(stub, "bot-1", PARKED[0]);
@@ -365,7 +365,7 @@ describe("bots an admin added", () => {
         },
     );
     const [bot, human] = battle.p1 === "bot-1" ? [battle.action1, battle.action2] : [battle.action2, battle.action1];
-    expect(bot).toBe("ATTACK"); // round 1: flee is not open yet
+    expect(bot).toBeNull(); // round 1: flee is not open yet, so the bot attacks, which needs no write
     expect(human).toBeNull();
   });
 

@@ -30,7 +30,7 @@ export const READ_SQL = {
   dueRockets: "SELECT * FROM rockets WHERE strikes_at <= ? ORDER BY strikes_at, id",
   nextRocketStrike: "SELECT MIN(strikes_at) AS next FROM rockets",
   battleForAction:
-    "SELECT id, status, round, round_ends_at, player1_id, paused_at, uses_json FROM battles WHERE id = ?",
+    "SELECT id, status, round, round_ends_at, player1_id, paused_at, uses_json, action1, action2 FROM battles WHERE id = ?",
 } as const;
 
 /** The room's writes, as plain SQL too (see the top of the file). */
@@ -256,6 +256,22 @@ export const insertBattle = (sql: SqlStorage, b: BattleRow) =>
 export const setAction = (sql: SqlStorage, battleId: string, isFirstFighter: boolean, action: string) =>
   run(sql, isFirstFighter ? WRITE_SQL.setAction1 : WRITE_SQL.setAction2, action, battleId);
 
+/**
+ * Records a fighter's choice, unless it changes nothing: a round with no choice is played as Attack, so Attack over an
+ * empty choice (or the same choice again) is not written. `current` is what is stored for that fighter now. Rows written
+ * are billed, and nearly every choice is the default Attack.
+ */
+export const recordAction = (
+  sql: SqlStorage,
+  battleId: string,
+  isFirstFighter: boolean,
+  action: string,
+  current: string | null,
+) => {
+  if ((current ?? "ATTACK") === action) return;
+  setAction(sql, battleId, isFirstFighter, action);
+};
+
 /** Records a consumable used in the current round: both fighters' hit points (a heal changed one) and the round's uses so far. */
 export const setUses = (sql: SqlStorage, battleId: string, hp1Half: number, hp2Half: number, usesJson: string) =>
   run(sql, WRITE_SQL.setUses, hp1Half, hp2Half, usesJson, battleId);
@@ -372,6 +388,8 @@ export const battleForAction = (sql: SqlStorage, battleId: string) => {
         player1Id: r.player1_id as string,
         pausedAt: r.paused_at as number | null,
         usesJson: r.uses_json as string,
+        action1: r.action1 as string | null,
+        action2: r.action2 as string | null,
       }
     : undefined;
 };

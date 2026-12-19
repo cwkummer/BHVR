@@ -1141,3 +1141,11 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Rejected:** announcing only rockets at once (keeps the timer, so keeps the billed time); a shorter batch such as 250 ms (still a timer).
 - **Caveats:** one match per setting. A first comparison against a match played by room bots (no sockets, so the room never hibernated) looked far better for 0 ms and was misleading; the numbers above are the two matches with the same socket bots.
 - **Where:** `apps/server/src/match-config.ts`, `apps/server/src/game-room.ts` (comment), `shared/protocol.ts` (comment), `apps/server/src/__tests__/{shard-config,bot-matches}.test.ts`, `apps/server/integration/load/lobby.load.test.ts` (comment), `README.md`, `CLAUDE.md`, `docs/{configuration,integration-tests,client,decisions}.md`.
+
+### A duel choice that changes nothing is not written
+
+- **Date:** 2026-12-19.
+- **Decision:** the room does not write a fighter's choice when it would not change the outcome. A round with no choice is played as Attack, so Attack over an empty choice (the bots' usual choice, and most players') is not stored. A change back to Attack over a stored Flee is stored, and so is Flee. Haste and chicken go through the same check; they are also in `uses_json`, so their lock is not lost. A reconnecting player whose Attack was not stored is sent no choice for the round, and the client shows its "nothing chosen yet, you will attack" text.
+- **Why:** rows written are the largest Durable Object cost (see `docs/cloudflare-costs.md`). In a measured local match (5 matches of 20 players at the fast pace), choices were 414 of 2,443 rows written per game (17%), and nearly all of them were Attack.
+- **Rejected:** keeping choices in memory and writing them only when the round resolves. The room hibernates between messages (it was active 17 s of a 527 s match), and hibernation wipes memory, so a choice made before it hibernated would be lost.
+- **Where:** `recordAction` in `apps/server/src/room/queries.ts`, used by `apps/server/src/game-room.ts`; `battleForAction` now also returns the stored choices. Tests in `apps/server/do-tests/{game-room,game-room-items,room-queries}.do.test.ts`.

@@ -151,9 +151,9 @@ import {
   nextRoundEnd,
   pausedBattleIds,
   playerRow,
+  recordAction,
   rocketsInFlight,
   rosterSize,
-  setAction,
   setBattle,
   setGear,
   setPaused,
@@ -903,8 +903,9 @@ export class GameRoom extends DurableObject<Env> {
       this.items.remove(item.id);
       setUses(this.sql, battle.id, hpHalf[0], hpHalf[1], JSON.stringify(uses));
       // Haste locks in Attack and chicken locks in Flee (`recordDuelAction` refuses a change after either).
-      if (msg.kind === "haste") setAction(this.sql, battle.id, mine === 0, "ATTACK");
-      if (msg.kind === "chicken") setAction(this.sql, battle.id, mine === 0, "FLEE");
+      const stored = mine === 0 ? battle.action1 : battle.action2;
+      if (msg.kind === "haste") recordAction(this.sql, battle.id, mine === 0, "ATTACK", stored);
+      if (msg.kind === "chicken") recordAction(this.sql, battle.id, mine === 0, "FLEE", stored);
     });
     this.hub.sendToPlayers([battle.player1Id, battle.player2Id], {
       type: "ITEM_USED",
@@ -1181,7 +1182,8 @@ export class GameRoom extends DurableObject<Env> {
     // A fighter who used haste or chicken this round has no choice left: haste means Attack, chicken means Flee.
     const uses = JSON.parse(battle.usesJson) as DuelItemUse[];
     if (uses.some((u) => u.playerId === p.playerId && (u.kind === "haste" || u.kind === "chicken"))) return;
-    setAction(this.sql, battle.id, battle.player1Id === p.playerId, msg.action);
+    const first = battle.player1Id === p.playerId;
+    recordAction(this.sql, battle.id, first, msg.action, first ? battle.action1 : battle.action2);
   }
 
   /**
@@ -1404,7 +1406,8 @@ export class GameRoom extends DurableObject<Env> {
         failedFleeLastRound: b.failedFleeIds?.includes(id) ?? false,
       };
       const action = chooseAction(b.round, situation);
-      setAction(this.sql, b.id, b.player1Id === id, action);
+      // The round has just begun, so nothing is stored yet.
+      recordAction(this.sql, b.id, b.player1Id === id, action, null);
       const kind = chooseItem(
         inventoryOf(this.items.ownedBy(id)),
         action,
