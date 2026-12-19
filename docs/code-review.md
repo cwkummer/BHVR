@@ -48,28 +48,28 @@ A chunk does not need a commit of its own. Fixes may be committed as they are ma
 
 The line counts include the tests that belong to the chunk. Chunk 6 is mostly generated migration snapshots, and chunk 15 includes `bun.lock`; both read much faster than their size.
 
-| #   | Chunk                                            | Lines | Status | First pass | Second pass   |
-| --- | ------------------------------------------------ | ----- | ------ | ---------- | ------------- |
-| 1   | Shared types and rules                           | 1,393 | Done   | `9f6e584`  | `e23d34c`     |
-| 2   | Duel rules                                       | 1,383 | Done   | `e7e471f`  | `e23d34c`     |
-| 3   | Duel balance tools                               | 527   | Done   | `a3cf273`  | `e23d34c`     |
-| 4   | Items                                            | 1,280 | Done   | `3f0699a`  | `e23d34c`     |
-| 5   | Travel, meetings and alarms                      | 963   | Done   | `8eaf49b`  | `e23d34c`     |
-| 6   | Room storage and migrations                      | 2,029 | Done   | `dd9f561`  | `c6078d2`     |
-| 7   | Room connections                                 | 1,092 | Done   | `fb019d4`  | `e23d34c`     |
-| 8   | The `GameRoom` Durable Object                    | 2,770 | Done   | `e97ef68`  | `e23d34c`     |
-| 9   | Lobby, regions and match settings                | 1,308 | Done   | `44ea06e`  | `e23d34c`     |
-| 10  | HTTP API, Worker plumbing, identity and accounts | 2,347 | Done   | `cd7a69b`  | `aaf63d4`     |
-| 11  | Client connection and session                    | 2,315 | Done   | `b989666`  | `e028d09`     |
-| 12  | Client shell and screens outside a match         | 2,725 | Done   | `c784fd1`  | `e028d09`     |
-| 13  | Client match and duel screens                    | 2,473 | Done   | `010ee16`  | `e028d09`     |
-| 14  | Client page, build and test setup                | 885   | Done   | `83fcaea`  | `e028d09`     |
-| 15  | Test setup, load tests, workspace and CI         | 2,990 | Done   | `89027ef`  | (this commit) |
-| 16  | Integration support and bots                     | 2,664 | Done   | `5cf53a4`  | (this commit) |
-| 17  | Integration test files                           | 1,936 | Done   | `2cc599f`  | (this commit) |
-| 18  | Documentation                                    | 3,922 | Done   | `1a08234`  | (this commit) |
+| #   | Chunk                                            | Lines | Status | First pass | Second pass |
+| --- | ------------------------------------------------ | ----- | ------ | ---------- | ----------- |
+| 1   | Shared types and rules                           | 1,393 | Done   | `9f6e584`  | `e23d34c`   |
+| 2   | Duel rules                                       | 1,383 | Done   | `e7e471f`  | `e23d34c`   |
+| 3   | Duel balance tools                               | 527   | Done   | `a3cf273`  | `e23d34c`   |
+| 4   | Items                                            | 1,280 | Done   | `3f0699a`  | `e23d34c`   |
+| 5   | Travel, meetings and alarms                      | 963   | Done   | `8eaf49b`  | `e23d34c`   |
+| 6   | Room storage and migrations                      | 2,029 | Done   | `dd9f561`  | `c6078d2`   |
+| 7   | Room connections                                 | 1,092 | Done   | `fb019d4`  | `e23d34c`   |
+| 8   | The `GameRoom` Durable Object                    | 2,770 | Done   | `e97ef68`  | `e23d34c`   |
+| 9   | Lobby, regions and match settings                | 1,308 | Done   | `44ea06e`  | `e23d34c`   |
+| 10  | HTTP API, Worker plumbing, identity and accounts | 2,347 | Done   | `cd7a69b`  | `aaf63d4`   |
+| 11  | Client connection and session                    | 2,315 | Done   | `b989666`  | `e028d09`   |
+| 12  | Client shell and screens outside a match         | 2,725 | Done   | `c784fd1`  | `e028d09`   |
+| 13  | Client match and duel screens                    | 2,473 | Done   | `010ee16`  | `e028d09`   |
+| 14  | Client page, build and test setup                | 885   | Done   | `83fcaea`  | `e028d09`   |
+| 15  | Test setup, load tests, workspace and CI         | 2,990 | Done   | `89027ef`  | `60e22a1`   |
+| 16  | Integration support and bots                     | 2,664 | Done   | `5cf53a4`  | `60e22a1`   |
+| 17  | Integration test files                           | 1,936 | Done   | `2cc599f`  | `60e22a1`   |
+| 18  | Documentation                                    | 3,922 | Done   | `1a08234`  | `60e22a1`   |
 
-All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the bot, rocket, Stealth / Rapid and Nitro changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so "(this commit)" is replaced by its sha in a later one.
+All 18 chunks are done twice: the first pass covers the whole repository, and a second pass followed the bot, rocket, Stealth / Rapid and Nitro changes (see [decisions.md](decisions.md)). The commits are the ones that finished each chunk; a commit cannot name itself, so the sha is put in by a later commit.
 
 ## Second passes
 
