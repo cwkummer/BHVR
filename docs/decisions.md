@@ -1232,3 +1232,11 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Found and fixed:** nothing. `parseChosenStats` takes only the chosen stats, the public profile is `id` and `username`, the join query no longer selects gear, and the account tests build `users` from the real D1 migration.
 - **Left alone:** the remaining `weaponBonus` and `armorBonus` in `shared/protocol.ts` are the match's `SelfState` (gear from the room's items), which is correct. The gear entry above names "D1 migration 0002", which was squashed later; old entries stay as written.
 - **Where:** `apps/server/src/index.ts`, `player-identity.ts`, `user-provisioning.ts`, `db/d1-schema.ts`, `apps/server/drizzle-d1/migrations/`.
+
+### Room migrations squashed a third time
+
+- **Date:** 2026-12-19.
+- **Decision:** the room's five migrations (`0000` to `0004`, which had grown back: item `dropped_at`, dropping `rockets`, `trip_hidden`, `nitro_until`) were replaced by one generated `0000` that creates the final schema. As before, `WITHOUT ROWID` and the header are added by hand (Drizzle cannot express it), and `config.test.ts` still checks every table has it. `drizzle-kit generate` reports no schema changes for either database. D1 is untouched.
+- **Why:** every new room ran five migrations, and each one is a row or more written (the migration itself and its record in `__drizzle_migrations`), about 8 more than one migration. No production database exists yet, which is the only time this is safe; once it does, migrations are only added, never rewritten.
+- **Consequences:** a room that applied the old files cannot take the new `0000` (it would create tables that exist). A dev room that is mid-match at the deploy fails to start; rooms live at most 20 minutes and dev has no players. A local room state needs `rm -rf apps/server/.wrangler/state`.
+- **Where:** `apps/server/drizzle-do/migrations/`, a comment in `apps/server/do-tests/room-queries.do.test.ts`.

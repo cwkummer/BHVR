@@ -1,1 +1,0 @@
-ALTER TABLE `roster` ADD `nitro_until` integer DEFAULT 0 NOT NULL;

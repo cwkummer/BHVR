@@ -28,7 +28,8 @@ CREATE TABLE `items` (
 	`kind` text NOT NULL,
 	`value` integer DEFAULT 0 NOT NULL,
 	`owner_id` text,
-	`building_id` integer
+	`building_id` integer,
+	`dropped_at` integer DEFAULT 0 NOT NULL
 ) WITHOUT ROWID;
 --> statement-breakpoint
 CREATE TABLE `match_state` (
@@ -38,16 +39,6 @@ CREATE TABLE `match_state` (
 	`ends_at` integer NOT NULL,
 	`status` text DEFAULT 'ACTIVE' NOT NULL,
 	`results_json` text
-) WITHOUT ROWID;
---> statement-breakpoint
-CREATE TABLE `rockets` (
-	`id` text PRIMARY KEY NOT NULL,
-	`shooter_id` text NOT NULL,
-	`shooter_name` text NOT NULL,
-	`from_building` integer NOT NULL,
-	`to_building` integer NOT NULL,
-	`fired_at` integer NOT NULL,
-	`strikes_at` integer NOT NULL
 ) WITHOUT ROWID;
 --> statement-breakpoint
 CREATE TABLE `roster` (
@@ -65,6 +56,8 @@ CREATE TABLE `roster` (
 	`travel_to` integer,
 	`departed_at` integer DEFAULT 0 NOT NULL,
 	`arrives_at` integer DEFAULT 0 NOT NULL,
+	`trip_hidden` integer DEFAULT false NOT NULL,
+	`nitro_until` integer DEFAULT 0 NOT NULL,
 	`hp_half` integer DEFAULT 0 NOT NULL,
 	`is_bot` integer DEFAULT false NOT NULL
 ) WITHOUT ROWID;
