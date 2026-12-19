@@ -121,9 +121,10 @@ describe("matchConfigFromEnv", () => {
     for (const bad of ["abc", "5", "100000", "1.5", ""]) {
       expect(matchConfigFromEnv({ MATCH_TRAVEL_STEP_MS: bad }).travelStepMs).toBe(5000);
     }
-    expect(matchConfigFromEnv({ MATCH_TRIP_ANNOUNCE_MS: "0" }).tripAnnounceMs).toBe(0); // 0 announces at once
+    expect(matchConfigFromEnv({ MATCH_TRIP_ANNOUNCE_MS: "1000" }).tripAnnounceMs).toBe(1000); // batches of a second
+    expect(matchConfigFromEnv({}).tripAnnounceMs).toBe(0); // the default announces at once
     for (const bad of ["abc", "-1", "60001", "1.5", ""]) {
-      expect(matchConfigFromEnv({ MATCH_TRIP_ANNOUNCE_MS: bad }).tripAnnounceMs).toBe(1000);
+      expect(matchConfigFromEnv({ MATCH_TRIP_ANNOUNCE_MS: bad }).tripAnnounceMs).toBe(0);
     }
     expect(matchConfigFromEnv({ MATCH_DUEL_AVOID_DELAY_MS: "0" }).duelAvoidDelayMs).toBe(0); // 0 turns the delay off
     for (const bad of ["abc", "-1", "60001", "1.5", ""]) {
@@ -148,7 +149,7 @@ describe("matchConfigFromEnv", () => {
   test("a real game takes 5 seconds a step, has no alarm tick and starts players in random buildings", () => {
     expect(MATCH_CONFIG).toMatchObject({
       travelStepMs: 5000,
-      tripAnnounceMs: 1000,
+      tripAnnounceMs: 0,
       duelAvoidDelayMs: 3000,
       alarmTickMs: 0,
       orderedStart: false,

@@ -231,9 +231,9 @@ export type ServerMessage =
   | { type: "ELIMINATED"; place: number; playersTotal: number }
   // The match is over; sent to everyone still connected, then the room closes their sockets (`CLOSE_MATCH_OVER`).
   | { type: "GAME_OVER"; results: MatchResults }
-  // Trips that started since the last announcement (anyone's: the traveller is told too). The room announces trips in
-  // batches, at most once per `tripAnnounceMs` (one second by default), so that a busy room sends one message to
-  // each player instead of one per trip. A trip may therefore be announced up to that long after it started.
+  // Trips that started since the last announcement (anyone's: the traveller is told too). The room announces trips at
+  // once by default; with `tripAnnounceMs` above 0 it batches them, at most once per that many ms, so that a busy room
+  // sends one message to each player instead of one per trip. A trip may then be announced up to that long after it started.
   | { type: "TRIPS_STARTED"; trips: Trip[] }
   // The buildings where a duel is running changed: this is the whole list now. Sent to everyone, batched with the trips.
   | { type: "DUEL_BUILDINGS"; buildingIds: number[] }

@@ -67,7 +67,7 @@ export const MATCH_CONFIG: MatchConfig = {
   livenessCheckMs: LIVENESS_CHECK_MS,
   finalizeRetryMs: 5_000,
   travelStepMs: TRAVEL_STEP_MS,
-  tripAnnounceMs: 1000,
+  tripAnnounceMs: 0,
   duelAvoidDelayMs: 3000,
   alarmTickMs: 0,
   buildingsPerPlayer: BUILDINGS_PER_PLAYER,

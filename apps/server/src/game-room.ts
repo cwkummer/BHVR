@@ -684,10 +684,11 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Tells everyone about a trip that has started. The trips of one second go out together, in one message to each
-   * player, because sending to every socket is the room's biggest cost and a busy room starts many trips a second.
-   * The batch lives in memory: if the room restarts within that second, its trips are not announced (the players'
-   * own `SELF_UPDATE`s are not delayed, and a reconnecting player gets the trips in progress from `SYNC_STATE`).
+   * Tells everyone about a trip that has started, at once by default. With `tripAnnounceMs` above 0 the trips of
+   * that many ms go out together, in one message to each player (sending to every socket is the room's biggest cost).
+   * That batch lives in memory and its pending timer keeps the room from hibernating (see the decision "Trips, duel
+   * buildings and rockets are announced at once"): if the room restarts within the batch, its trips are not announced
+   * (the players' own `SELF_UPDATE`s are not delayed, and a reconnecting player gets the trips in progress from `SYNC_STATE`).
    */
   private announceTrip(trip: Trip): void {
     const delayMs = this.config.tripAnnounceMs;

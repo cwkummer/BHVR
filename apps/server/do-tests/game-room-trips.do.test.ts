@@ -391,7 +391,8 @@ describe("starting duels", () => {
       await putIn(stub, "b", at(1, 1));
       const told = await runInDurableObject(stub, (room, state) => {
         type Hub = { broadcast(m: { type: string; buildingIds?: number[] }): void };
-        const r = room as unknown as { hub: Hub; flushTrips(): void };
+        const r = room as unknown as { hub: Hub; flushTrips(): void; config: { tripAnnounceMs: number } };
+        r.config = { ...r.config, tripAnnounceMs: 1_000 }; // batching is off by default; this test is about the batch
         const seen: (number[] | undefined)[] = [];
         const { broadcast } = r.hub;
         r.hub.broadcast = (m) => {
