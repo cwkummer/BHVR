@@ -37,10 +37,12 @@ export const READ_SQL = {
 export const WRITE_SQL = {
   connect: "UPDATE roster SET absent_since = NULL, has_connected = 1 WHERE player_id = ?",
   startTrip: "UPDATE roster SET travel_to = ?, departed_at = ?, arrives_at = ? WHERE player_id = ?",
+  startTripKeepingHp:
+    "UPDATE roster SET travel_to = ?, departed_at = ?, arrives_at = ?, hp_half = ? WHERE player_id = ?",
   completeArrival: "UPDATE roster SET building_id = ?, travel_to = NULL, arrived_at = ? WHERE player_id = ?",
   markAbsent: "UPDATE roster SET absent_since = ? WHERE player_id = ? AND absent_since IS NULL AND place IS NULL",
   leaveDuel: "UPDATE roster SET hp_half = ? WHERE player_id = ?",
-  eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL WHERE player_id = ?",
+  eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL, hp_half = ? WHERE player_id = ?",
   insertBattle:
     "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status, uses_json, arriver_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   setAction1: "UPDATE battles SET action1 = ? WHERE id = ?",
@@ -162,7 +164,10 @@ export const connect = (sql: SqlStorage, cache: RosterCache, playerId: string) =
   cache.patch(playerId, { absentSince: null, hasConnected: true });
 };
 
-/** Starts a player's trip. */
+/**
+ * Starts a player's trip. A fighter who flees a duel passes the hit points they leave it with, so that the row is
+ * written once instead of by `leaveDuel` and again here.
+ */
 export const startTrip = (
   sql: SqlStorage,
   cache: RosterCache,
@@ -170,9 +175,11 @@ export const startTrip = (
   to: number,
   departedAt: number,
   arrivesAt: number,
+  hpHalf?: number,
 ) => {
-  run(sql, WRITE_SQL.startTrip, to, departedAt, arrivesAt, playerId);
-  cache.patch(playerId, { travelTo: to, departedAt, arrivesAt });
+  if (hpHalf === undefined) run(sql, WRITE_SQL.startTrip, to, departedAt, arrivesAt, playerId);
+  else run(sql, WRITE_SQL.startTripKeepingHp, to, departedAt, arrivesAt, hpHalf, playerId);
+  cache.patch(playerId, { travelTo: to, departedAt, arrivesAt, ...(hpHalf === undefined ? {} : { hpHalf }) });
 };
 
 /** Puts a player into the building their trip ended at. */
@@ -208,10 +215,20 @@ export const leaveDuel = (sql: SqlStorage, cache: RosterCache, playerId: string,
   cache.patch(playerId, { battleId: null, hpHalf });
 };
 
-/** Puts a player out of the match in the given place. */
-export const eliminate = (sql: SqlStorage, cache: RosterCache, playerId: string, place: number, at: number) => {
-  run(sql, WRITE_SQL.eliminate, place, at, playerId);
-  cache.patch(playerId, { place, eliminatedAt: at, battleId: null, travelTo: null });
+/**
+ * Puts a player out of the match in the given place, keeping the hit points they end with (one write, so a defeated
+ * fighter need not also be sent through `leaveDuel`).
+ */
+export const eliminate = (
+  sql: SqlStorage,
+  cache: RosterCache,
+  playerId: string,
+  place: number,
+  at: number,
+  hpHalf: number,
+) => {
+  run(sql, WRITE_SQL.eliminate, place, at, hpHalf, playerId);
+  cache.patch(playerId, { place, eliminatedAt: at, battleId: null, travelTo: null, hpHalf });
 };
 
 /** Stores a new duel. */

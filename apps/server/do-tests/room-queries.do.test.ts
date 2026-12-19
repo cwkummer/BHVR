@@ -327,10 +327,24 @@ test("the hand-written writes leave the same rows as the query builder statement
         },
       );
       step(
-        "eliminate a player on a trip",
-        () => eliminate(sql, cache, "a", 4, 1400),
+        "start a trip and keep hit points (a fleer)",
+        () => startTrip(sql, cache, "b", 5, 1100, 1400, 2),
         () =>
-          db.update(roster).set({ place: 4, eliminatedAt: 1400, travelTo: null }).where(eq(roster.playerId, "a")).run(),
+          db
+            .update(roster)
+            .set({ travelTo: 5, departedAt: 1100, arrivesAt: 1400, hpHalf: 2 })
+            .where(eq(roster.playerId, "b"))
+            .run(),
+      );
+      step(
+        "eliminate a player on a trip",
+        () => eliminate(sql, cache, "a", 4, 1400, 0),
+        () =>
+          db
+            .update(roster)
+            .set({ place: 4, eliminatedAt: 1400, travelTo: null, hpHalf: 0 })
+            .where(eq(roster.playerId, "a"))
+            .run(),
       );
       step(
         "connect",
@@ -377,7 +391,7 @@ test("the hand-written writes leave the same rows as the query builder statement
 
   const a = await run(mine, "raw");
   const b = await run(reference, "builder");
-  expect(Object.keys(a)).toHaveLength(14);
+  expect(Object.keys(a)).toHaveLength(15);
   for (const name of Object.keys(b)) expect(a[name], name).toEqual(b[name]);
 });
 

@@ -41,6 +41,19 @@ describe("fewer statements", () => {
       return r.selfState(r.rosterRow(id));
     });
 
+  test("a socket that connects again writes nothing to the roster", async () => {
+    const { stub } = await parkedMatch(120);
+    const open = async () => {
+      const res = await stub.fetch("http://room/ws", { headers: { Upgrade: "websocket", "X-Player-Id": "a" } });
+      expect(res.status).toBe(101);
+      res.webSocket?.accept();
+    };
+    const first = await recordingFromOutside(stub, open);
+    expect(first.statements.some((q) => /^\s*UPDATE roster/i.test(q))).toBe(true);
+    const second = await recordingFromOutside(stub, open);
+    expect(second.statements.filter((q) => /^\s*(UPDATE|INSERT|DELETE)\b/i.test(q))).toEqual([]);
+  });
+
   test("a player is told about a trip they start without their row being read again", async () => {
     const { stub } = await parkedMatch(120);
     await putIn(stub, "a", 0);

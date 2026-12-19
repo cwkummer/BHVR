@@ -1166,3 +1166,10 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** every new room ran five migrations, which wrote about 12 rows (each migration also records itself in `__drizzle_migrations`, and the gear columns were first added and then dropped). One migration writes about 2. D1 carried history for a database that was only ever test data, as in the earlier squash ("Database migrations squashed"). No production database exists yet, which is the only time this is safe; once it does, migrations are only added, never rewritten.
 - **Consequences:** a database or room that applied the old files cannot take the new `0000` (it would create tables that exist). A local database needs `rm -rf apps/server/.wrangler/state` and `bun run db:migrate:local`. The remote dev D1 database must have its tables and its `d1_migrations` record dropped before the next deploy applies the new file (the deploy runs the D1 migrations first, and would fail on "table already exists"). A dev room that is mid-match at the deploy would fail to start its new migration; rooms live at most 20 minutes and dev has no players.
 - **Where:** `apps/server/drizzle-d1/migrations/`, `apps/server/drizzle-do/migrations/`.
+
+### A roster row is written once when a fighter leaves a duel
+
+- **Date:** 2026-12-19.
+- **Decision:** a fighter who is defeated, killed by a rocket, or flees gets one roster write for leaving the duel, not two. `eliminate` also sets `hp_half`, and `startTrip` takes the hit points when a fleer leaves. `leaveDuel` is used only for a fighter who stays in the match and stays in place (the winner). A socket that connects again while its player is already connected and not absent writes nothing.
+- **Why:** each statement is a row written, and the two writes hit the same row in the same transaction. This saves about 30 rows a match and changes no behaviour, since the rows end with the same values.
+- **Where:** `room/queries.ts` (`eliminate`, `startTrip`), `game-room.ts` (`advanceDuelLocked`, the rocket strike, `eliminateInTx`, the connect path).

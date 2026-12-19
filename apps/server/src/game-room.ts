@@ -372,7 +372,7 @@ export class GameRoom extends DurableObject<Env> {
     const canPauseDuels = this.env.DUEL_PAUSE_ENABLED === "1" && request.headers.get(CAN_PAUSE_HEADER) === "1";
     this.hub.accept(server, playerId, canPauseDuels);
     this.hub.closeSuperseded(playerId, server);
-    connect(this.sql, this.rosterCache, playerId);
+    if (entry.absentSince !== null || !entry.hasConnected) connect(this.sql, this.rosterCache, playerId);
     this.buckets.delete(playerId);
 
     this.sendInitialSync(server, entry, canPauseDuels);
@@ -740,10 +740,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** Writes the start of a trip (call inside `transactionSync` when it must commit with other writes). */
-  private startTripInTx(entry: RosterRow, to: number, durationMs: number, now: number): Trip {
+  private startTripInTx(entry: RosterRow, to: number, durationMs: number, now: number, hpHalf?: number): Trip {
     this.stats.trips++;
     const arrivesAt = now + durationMs;
-    startTrip(this.sql, this.rosterCache, entry.playerId, to, now, arrivesAt);
+    startTrip(this.sql, this.rosterCache, entry.playerId, to, now, arrivesAt, hpHalf);
     const trip: Trip = {
       playerId: entry.playerId,
       username: entry.username,
@@ -1012,18 +1012,23 @@ export class GameRoom extends DurableObject<Env> {
           const hpOf: [number, number] = [battle.hp1Half, battle.hp2Half];
           hpOf[mine] = 0;
           deleteBattle(this.sql, battle.id);
-          leaveDuel(this.sql, this.rosterCache, battle.player1Id, hpOf[0]);
-          leaveDuel(this.sql, this.rosterCache, battle.player2Id, hpOf[1]);
+          // The dead fighter's hit points are written by their elimination below, in one write.
+          for (const [fighterId, hp] of [
+            [battle.player1Id, hpOf[0]],
+            [battle.player2Id, hpOf[1]],
+          ] as const) {
+            if (fighterId === id) this.rosterCache.patch(id, { battleId: null, hpHalf: 0 });
+            else leaveDuel(this.sql, this.rosterCache, fighterId, hp);
+          }
           ended.set(battle.id, { battle, deadIds: [] });
         } else if (hpHalf > 0) {
           leaveDuel(this.sql, this.rosterCache, id, hpHalf);
         }
         if (hpHalf > 0) continue;
-        if (!battle) leaveDuel(this.sql, this.rosterCache, id, 0);
         const duel = [...ended.values()].find((e) => e.battle.player1Id === id || e.battle.player2Id === id);
         duel?.deadIds.push(id);
         // Nobody wins the loot: what the dead player carried is drawn and left in the target building.
-        deaths.push({ id, name: row.username, elimination: this.eliminateInTx(id, now) });
+        deaths.push({ id, name: row.username, elimination: this.eliminateInTx(id, now, undefined, 0) });
       }
     });
 
@@ -1309,11 +1314,18 @@ export class GameRoom extends DurableObject<Env> {
     const outcome = this.transact(() => {
       deleteBattle(this.sql, battle.id);
       participantIds.forEach((id, i) => {
-        leaveDuel(this.sql, this.rosterCache, id, resolved.hpHalf[i]);
+        // A defeated fighter's hit points are written by their elimination below, and a fleer's by their trip, in one write.
+        if (id === resolved.defeatedId || resolved.fledIds.includes(id))
+          this.rosterCache.patch(id, { battleId: null, hpHalf: resolved.hpHalf[i] });
+        else leaveDuel(this.sql, this.rosterCache, id, resolved.hpHalf[i]);
       });
+      const defeatedAt = participantIds.indexOf(resolved.defeatedId ?? "");
       const elimination = resolved.defeatedId
-        ? this.eliminateInTx(resolved.defeatedId, now, (loserId) =>
-            this.shareOutItemsInTx(loserId, battle.buildingId, winnerId, battle.arriverId),
+        ? this.eliminateInTx(
+            resolved.defeatedId,
+            now,
+            (loserId) => this.shareOutItemsInTx(loserId, battle.buildingId, winnerId, battle.arriverId),
+            resolved.hpHalf[defeatedAt],
           )
         : undefined;
       const destinations = fleeDestinations(this.map(), battle.buildingId, resolved.fledIds.length, this.rng);
@@ -1325,7 +1337,9 @@ export class GameRoom extends DurableObject<Env> {
             distanceBetween(this.map(), battle.buildingId, destinations[i]),
             this.config.travelStepMs,
           );
-          trips.push(this.startTripInTx(entry, destinations[i], ms, now));
+          trips.push(this.startTripInTx(entry, destinations[i], ms, now, entry.hpHalf));
+        } else if (entry) {
+          leaveDuel(this.sql, this.rosterCache, id, entry.hpHalf);
         }
       });
       return { elimination, gains: elimination?.gains ?? [], trips };
@@ -1504,12 +1518,15 @@ export class GameRoom extends DurableObject<Env> {
   /**
    * Eliminates `loserId` (call inside `transactionSync`): they place as many players as were alive, and if only one
    * player is left the match finishes with that player as the winner. Returns the place and the results when the
-   * match finished, or undefined if the player was already out.
+   * match finished, or undefined if the player was already out. `hpHalf` is the hit points they end with (a fighter
+   * leaving a duel passes them here, and is not sent through `leaveDuel`, so that the row is written once); a player who
+   * is not in a duel keeps the ones they have.
    */
   private eliminateInTx(
     loserId: string,
     now: number,
     shareOut?: (loserId: string) => LootGain[],
+    hpHalf?: number,
   ): Elimination | undefined {
     const entry = this.rosterRow(loserId);
     if (!entry || entry.place !== null) return undefined;
@@ -1520,7 +1537,7 @@ export class GameRoom extends DurableObject<Env> {
     const gains = lastStanding
       ? undefined
       : (shareOut?.(loserId) ?? this.shareOutItemsInTx(loserId, entry.buildingId, null, null));
-    eliminate(this.sql, this.rosterCache, loserId, alive, now);
+    eliminate(this.sql, this.rosterCache, loserId, alive, now, hpHalf ?? entry.hpHalf);
     this.cachedAlive = null;
     const results = lastStanding ? this.finishMatchInTx("last_standing", now) : null;
     return { place: alive, results, gains };
