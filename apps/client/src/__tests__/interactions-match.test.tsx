@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { buildingMapFor, buildingMapOfSize } from "shared/building-map";
+import { buildingMapFor, buildingMapOfSize, MOVEMENT } from "shared/building-map";
 import { DUEL_CONFIG } from "shared/duel-config";
 import { ITEM_CONFIG } from "shared/item-config";
 import type { MatchInfo, SelfState, Trip } from "shared/protocol";
@@ -85,6 +85,23 @@ describe("BuildingMap", () => {
     expect(host.querySelector("button[aria-label='Travel to building A9, 40 seconds']")).not.toBeNull(); // along a row
     expect(host.querySelector("button[aria-label='Travel to building I8, 53.2 seconds']")).not.toBeNull(); // (7, 8)
     expect(host.querySelector("button[aria-label='Travel to building I9, 56.6 seconds']")).not.toBeNull(); // far corner
+  });
+
+  test("the trip times follow the player's choice: Stealth takes 1.5 times as long, Nitro two thirds, both normal", async () => {
+    const label = (host: HTMLElement, seconds: string) =>
+      host.querySelector(`button[aria-label='Travel to building B3, ${seconds} seconds']`);
+    expect(label(await mount(<BuildingMap {...props} stealth />), "7.5")).not.toBeNull();
+    expect(label(await mount(<BuildingMap {...props} nitro />), "3.3")).not.toBeNull();
+    expect(label(await mount(<BuildingMap {...props} stealth nitro />), "5")).not.toBeNull();
+  });
+
+  test("a stealth trip of the player's own is drawn marked, a rapid one is not", async () => {
+    const marked = (own: Trip) =>
+      mount(<BuildingMap {...props} here={null} ownTrip={own} canTravel={false} trips={[]} />).then((h) =>
+        h.querySelector("[data-testid='traveller-me'] [data-stealth]"),
+      );
+    expect(await marked(trip("me", { to: 5, stealth: true }))).not.toBeNull();
+    expect(await marked(trip("me", { to: 5 }))).toBeNull();
   });
 
   test("clicking a building asks to travel there", async () => {
@@ -339,7 +356,9 @@ describe("MatchHeader", () => {
       (await mount(<MatchHeader {...props} self={withNitro} />)).querySelector("[data-testid='badge-nitro'] button"),
     ).toBeNull();
     const running = me({ inventory: { nitro: 1 }, nitroUntil: Date.now() + 12_000 });
-    const active = await mount(<MatchHeader {...props} self={running} />);
+    const idle = await mount(<MatchHeader {...props} self={running} onUseNitro={() => used++} />);
+    expect(idle.querySelector("[data-testid='nitro-active']")).toBeNull(); // the countdown shows only when told Nitro runs
+    const active = await mount(<MatchHeader {...props} self={running} nitroActive />);
     expect(text(active, "nitro-active")).toMatch(/^Nitro 1[23]s$/);
   });
 
@@ -377,6 +396,7 @@ describe("MatchHeader", () => {
     expect(text).toContain(
       `${heals.heal_minor}D${sides}, ${heals.heal_medium}D${sides} and ${heals.heal_large}D${sides} Heals`,
     );
+    expect(text).toContain(`Stealth takes ${MOVEMENT.STEALTH_FACTOR} times as long`);
     expect(text).toContain(`up to ${ROCKET.RANGE_STEPS} steps away`);
     expect(text).toContain(`${ROCKET.DAMAGE_DICE}d${ROCKET.DAMAGE_DIE_SIDES} damage`);
   });

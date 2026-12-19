@@ -1,10 +1,10 @@
 /**
  * The match panel, left of the map on a desktop and above it on a narrower screen: the player's name, a large health bar
  * with their hit points and weapon and armor bonuses under it, the match timer with how many players are left in its
- * box, a badge for each of the five consumables (greyed when the player has none; the heals, then haste and chicken;
- * the name on the left, the count on the right) with a "?" button that shows the rules, and the kill feed. A connection
- * problem shows as a line of its own (with "Play in this tab" when another tab took the match over); a good connection
- * shows nothing.
+ * box, the Move switch (Rapid or Stealth), a badge for each of the seven consumables (greyed when the player has none;
+ * the heals, then haste, chicken, rocket and nitro; the name on the left, the count on the right) with a "?" button that
+ * shows the rules, and the kill feed. A connection problem shows as a line of its own (with "Play in this tab" when
+ * another tab took the match over); a good connection shows nothing.
  */
 import { useState } from "react";
 import { MOVEMENT } from "shared/building-map";
@@ -31,10 +31,27 @@ type Props = {
   aiming?: boolean;
   /** Uses a Nitro; absent while one cannot be used (none carried, one already active, or in a duel). */
   onUseNitro?: () => void;
+  /** True while the player's Nitro runs: its badge shows the time left (from `self.nitroUntil`) instead of a button. */
+  nitroActive?: boolean;
   /** How the player moves: Stealth (true) or Rapid (false, the default). */
   stealth?: boolean;
   onStealthChange?: (stealth: boolean) => void;
 };
+
+/** The Nitro badge while it runs: the seconds left, counting down. It alone re-renders every quarter second. */
+function NitroCountdown({ until, clockOffsetMs }: { until: number; clockOffsetMs: number }) {
+  const now = useNow(250);
+  // `until` is the server's time, put on this page's clock.
+  const seconds = Math.max(0, Math.ceil((until - (now + clockOffsetMs)) / 1000));
+  return (
+    <div
+      className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight bg-yellow-400 text-slate-950 font-bold"
+      data-testid="nitro-active"
+    >
+      Nitro {seconds}s
+    </div>
+  );
+}
 
 /** What the "?" button shows. */
 export const RULES_TEXT =
@@ -99,15 +116,11 @@ export function MatchHeader({
   onAimRocket,
   aiming = false,
   onUseNitro,
+  nitroActive = false,
   stealth = false,
   onStealthChange,
 }: Props) {
   const [showRules, setShowRules] = useState(false);
-  const now = useNow(250);
-  // Seconds of Nitro left (the server's time, put on this page's clock), or 0 when none is active.
-  const nitroLeftSeconds = self?.nitroUntil
-    ? Math.max(0, Math.ceil((self.nitroUntil - (now + clockOffsetMs)) / 1000))
-    : 0;
   const hpHalf = Math.max(0, self?.hpHalf ?? 0);
   const maxHalf = self?.maxHpHalf ?? 0;
   const pct = maxHalf > 0 ? Math.round((hpHalf / maxHalf) * 100) : 0;
@@ -210,8 +223,7 @@ export function MatchHeader({
         </fieldset>
       )}
 
-      {/* The consumables (the heals, then haste, chicken and the rules; in the side pane, the heals as the left column),
-          with the kill feed beside them */}
+      {/* The consumables (in the side pane, the heals as the left column), with the kill feed beside them */}
       <div className="flex flex-col @lg:flex-row gap-3 lg:flex-1 lg:min-h-0">
         <ul
           className="grid grid-cols-3 lg:grid-cols-2 lg:grid-rows-4 lg:grid-flow-col gap-2 @lg:w-80 shrink-0"
@@ -228,13 +240,8 @@ export function MatchHeader({
               >
                 {/* The name centred in the left two thirds, the count centred in the right third. The rocket's name is a
                     button that starts aiming. */}
-                {kind === "nitro" && nitroLeftSeconds > 0 ? (
-                  <div
-                    className="flex items-center justify-center px-1 py-2 text-center text-xs leading-tight bg-yellow-400 text-slate-950 font-bold"
-                    data-testid="nitro-active"
-                  >
-                    Nitro {nitroLeftSeconds}s
-                  </div>
+                {kind === "nitro" && nitroActive && self?.nitroUntil ? (
+                  <NitroCountdown until={self.nitroUntil} clockOffsetMs={clockOffsetMs} />
                 ) : kind === "nitro" && count > 0 && onUseNitro !== undefined ? (
                   <button
                     type="button"

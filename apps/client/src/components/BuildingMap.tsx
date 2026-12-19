@@ -7,8 +7,9 @@
  * than a phone) only the building takes clicks, not the empty part of its square.
  *
  * Rockets in flight are public like trips and are drawn the same way, as a small marker between the two buildings
- * from the firing to the end of its flight (it has already hit; the flight is only for show). While the player is aiming a rocket (`targeting`), only the buildings within its
- * range are clickable and a click fires the rocket there instead of starting a trip.
+ * from the firing to the end of its flight (it has already hit; the flight is only for show). While the player is
+ * aiming a rocket (`targeting`), only the buildings within its range are clickable and a click fires the rocket there
+ * instead of starting a trip.
  */
 import { memo, useEffect, useState } from "react";
 import {
@@ -42,6 +43,7 @@ type GridProps = {
   onFireRocket: (to: number) => void;
   /** True while the player has chosen Stealth: the trip times shown are the longer ones. */
   stealth: boolean;
+  /** True while the player's Nitro runs: the trip times shown are the shorter ones. */
   nitro: boolean;
 };
 

@@ -1240,3 +1240,16 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Why:** every new room ran five migrations, and each one is a row or more written (the migration itself and its record in `__drizzle_migrations`), about 8 more than one migration. No production database exists yet, which is the only time this is safe; once it does, migrations are only added, never rewritten.
 - **Consequences:** a room that applied the old files cannot take the new `0000` (it would create tables that exist). A dev room that is mid-match at the deploy fails to start; rooms live at most 20 minutes and dev has no players. A local room state needs `rm -rf apps/server/.wrangler/state`.
 - **Where:** `apps/server/drizzle-do/migrations/`, a comment in `apps/server/do-tests/room-queries.do.test.ts`.
+
+### Second pass of the code review, sitting 3 (chunks 11 to 14)
+
+- **Date:** 2026-12-19.
+- **Why:** the second pass re-reads what changed since the client's last review (`ed27836`): the rocket rework, the Stealth / Rapid choice and Nitro touched `App.tsx`, `MatchHeader.tsx`, `BuildingMap.tsx`, `BattleModal.tsx`, `useGameRoom.ts`, the screenshot script and two test files.
+- **Read:** the whole client diff since `ed27836` (8 files, +164 −16), then those files in full against the chunks' checklists. Chunks 11, 12 and 14 changed by a few lines each; chunk 13 holds most of the change.
+- **Found and fixed (none changes behaviour):**
+  - In `useGameRoom.ts` the rocket's doc comment sat above `sendUseNitro`, leaving two doc comments stacked and none on `sendFireRocket`. Moved back.
+  - `MatchHeader` re-rendered four times a second for the whole match because the Nitro countdown's `useNow(250)` lived in it, along with the kill feed and every badge. The countdown is now its own `NitroCountdown` component, as `MatchTimer` is, and the header takes a `nitroActive` prop that `App` sets from `nitroOn`.
+  - `MatchHeader`'s file header and one comment still said five consumables and left out the Move switch; `BuildingMap`'s header ran past the line width and its `nitro` prop had no doc comment.
+  - Tests added: `sendTravel(to, true)` sends `stealth: true` and `sendUseNitro` sends `USE_NITRO`; the map's trip times under Stealth (7.5), Nitro (3.3) and both (5); the player's own stealth trip is drawn marked; the Nitro countdown shows only when `nitroActive`; the rules text gives the Stealth factor.
+- **Left alone:** the rules say "30 seconds" and "two thirds" for Nitro; the length is a server variable (`MATCH_NITRO_MS`) with no shared constant, and `item-config.ts` words it the same way. `scripts/screens.tsx` has no Nitro-running or Stealth variant: they are states of the match screen, not new screens. Running `bun test` from inside `apps/client` fails 7 tests that pass from the root (the root bunfig setup is not loaded there); the documented command is the root `bun run test`.
+- **Where:** `apps/client/src/components/MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, `hooks/useGameRoom.ts`, and the tests `interactions-match.test.tsx` and `use-game-room.test.tsx`.

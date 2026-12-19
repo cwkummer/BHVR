@@ -438,6 +438,10 @@ describe("useGameRoom", () => {
     expect(s.ws().sent).toEqual(["ping"]);
     await run(() => s.hook().sendTravel(5));
     expect(JSON.parse(s.ws().sent[1])).toEqual({ type: "TRAVEL", to: 5 });
+    await run(() => s.hook().sendTravel(6, true));
+    expect(JSON.parse(s.ws().sent[2])).toEqual({ type: "TRAVEL", to: 6, stealth: true });
+    await run(() => s.hook().sendUseNitro());
+    expect(JSON.parse(s.ws().sent[3])).toEqual({ type: "USE_NITRO" });
     await unmount(s);
   });
 

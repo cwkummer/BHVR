@@ -520,9 +520,10 @@ export function useGameRoom(
     [sendMessage],
   );
 
-  /** Fires a rocket at building `to`. The room decides whether it is allowed; the answer is `ROCKETS_LAUNCHED`. */
   /** Uses a Nitro. The room decides whether it is allowed; the answer is a `SELF_UPDATE`. */
   const sendUseNitro = useCallback(() => sendMessage({ type: "USE_NITRO" }), [sendMessage]);
+
+  /** Fires a rocket at building `to`. The room decides whether it is allowed; the answer is `ROCKETS_LAUNCHED`. */
   const sendFireRocket = useCallback((to: number) => sendMessage({ type: "FIRE_ROCKET", to }), [sendMessage]);
 
   return {

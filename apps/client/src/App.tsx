@@ -611,6 +611,7 @@ function Screens() {
         }
         onAimRocket={canAimRocket ? () => setAimingRocket((a) => !a) : undefined}
         aiming={aimingRocket}
+        nitroActive={nitroOn}
         stealth={stealth}
         onStealthChange={setStealth}
       />
