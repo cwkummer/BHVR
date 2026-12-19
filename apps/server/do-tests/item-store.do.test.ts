@@ -51,7 +51,7 @@ describe("the item store", () => {
       expect(store.inBuilding(2).map((i) => i.id)).toEqual([2]);
       expect(table().find((r) => r.id === 1)).toMatchObject({ owner_id: "p1", building_id: null });
 
-      store.drop(1, 4);
+      store.drop(1, 4, 500);
       expect(store.ownedBy("p1")).toEqual([]);
       expect(
         store
@@ -82,7 +82,7 @@ describe("the item store", () => {
     await withStore((store, table) => {
       store.insertAll([item(1)]);
       store.give(99, "p1");
-      store.drop(99, 1);
+      store.drop(99, 1, 500);
       store.remove(99);
       expect(table().map((r) => r.id)).toEqual([1]);
       expect(store.ownedBy("p1")).toEqual([]);

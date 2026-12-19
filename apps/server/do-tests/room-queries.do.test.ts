@@ -295,7 +295,7 @@ test("the hand-written writes leave the same rows as the query builder statement
       );
       step(
         "start a trip",
-        () => startTrip(sql, cache, "a", 4, 1000, 1300),
+        () => startTrip(sql, cache, cache.get("a")!, 4, 1000, 1300),
         () =>
           db
             .update(roster)
@@ -328,7 +328,7 @@ test("the hand-written writes leave the same rows as the query builder statement
       );
       step(
         "start a trip and keep hit points (a fleer)",
-        () => startTrip(sql, cache, "b", 5, 1100, 1400, 2),
+        () => startTrip(sql, cache, cache.get("b")!, 5, 1100, 1400, 2),
         () =>
           db
             .update(roster)
@@ -338,7 +338,7 @@ test("the hand-written writes leave the same rows as the query builder statement
       );
       step(
         "eliminate a player on a trip",
-        () => eliminate(sql, cache, "a", 4, 1400, 0),
+        () => eliminate(sql, cache, "a", 4, 1400, 0, cache.get("a")!.buildingId),
         () =>
           db
             .update(roster)

@@ -110,6 +110,8 @@ export const items = sqliteTable("items", {
   value: integer("value").notNull().default(0),
   ownerId: text("owner_id"),
   buildingId: integer("building_id"),
+  /** When it was last put down in a building (epoch ms); 0 for loot laid out at the start. */
+  droppedAt: integer("dropped_at").notNull().default(0),
 });
 
 /** A rocket in flight: fired from a building at another, striking at `strikesAt` (epoch ms). Deleted when it strikes. WITHOUT ROWID like the others (hand-edited migration). */

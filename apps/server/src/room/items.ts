@@ -21,7 +21,15 @@ import type { GainedItem } from "shared/protocol";
 type ItemConfig = typeof ITEM_CONFIG;
 
 /** An item as stored: in a building (`buildingId`) or carried by a player (`ownerId`), never both. `value` is a weapon's or armor's bonus (0 for a consumable). */
-export type ItemRow = { id: number; kind: ItemKind; value: number; ownerId: string | null; buildingId: number | null };
+export type ItemRow = {
+  id: number;
+  kind: ItemKind;
+  value: number;
+  ownerId: string | null;
+  buildingId: number | null;
+  /** When it was last put down in a building (epoch ms); absent for loot laid out at the start. */
+  droppedAt?: number;
+};
 
 /** An item that does not exist yet: what the loot roll returns. */
 export type NewItem = { kind: ItemKind; value: number };

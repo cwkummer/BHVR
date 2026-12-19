@@ -112,3 +112,5 @@ Duration is a small line only because the room hibernates between messages. If s
 - The biggest saving available is fewer alarms: about 740 per match, each one a request and a row written.
 
 Re-measure with `bun run cf:analytics <from> <to>` after a load run (see `load-tests.md`), then update the per-match table and recompute.
+
+- Local quick load run (5 matches of 20 players, fast pace, `MATCH_STATS=1`), per game, after the room's writes were cut further: 2,259 rows written (1,568 SQL plus 691 alarm), where the run before was 2,692 (2,002 plus 690). Arrivals into buildings with nothing to pick up are no longer written (121 arrival writes instead of 503), and a fighter leaving a duel is written once; see `decisions.md`. The per-match figures above predate these cuts and are about 16% high for rows written.

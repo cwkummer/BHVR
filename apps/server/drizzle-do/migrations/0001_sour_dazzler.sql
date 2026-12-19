@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `dropped_at` integer DEFAULT 0 NOT NULL;

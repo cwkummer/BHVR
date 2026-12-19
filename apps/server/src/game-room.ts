@@ -131,6 +131,7 @@ import {
   battleById,
   battleForAction,
   completeArrival,
+  completeArrivalInMemory,
   connect,
   deleteBattle,
   deleteRocket,
@@ -265,6 +266,9 @@ export class GameRoom extends DurableObject<Env> {
       for (const entry of this.db.select().from(roster).where(isNull(roster.place)).all()) {
         if (!connected.has(entry.playerId) && !entry.isBot) this.markAbsent(entry.playerId, now);
       }
+      // An arrival that was not written (see `completeArrivals`) is handled again now, before any message can ask a
+      // player who is still on a trip, as far as their row says, to travel.
+      if (this.getMatch()?.status === "ACTIVE") this.completeArrivals(now);
       this.runBots(now);
       await this.syncNextAlarm();
     });
@@ -743,7 +747,7 @@ export class GameRoom extends DurableObject<Env> {
   private startTripInTx(entry: RosterRow, to: number, durationMs: number, now: number, hpHalf?: number): Trip {
     this.stats.trips++;
     const arrivesAt = now + durationMs;
-    startTrip(this.sql, this.rosterCache, entry.playerId, to, now, arrivesAt, hpHalf);
+    startTrip(this.sql, this.rosterCache, entry, to, now, arrivesAt, hpHalf);
     const trip: Trip = {
       playerId: entry.playerId,
       username: entry.username,
@@ -763,7 +767,14 @@ export class GameRoom extends DurableObject<Env> {
   private completeArrivals(now: number): void {
     const due = dueArrivals(this.sql, this.rosterCache, now);
     for (const p of due) {
-      completeArrival(this.sql, this.rosterCache, p.playerId, p.travelTo!, p.arrivesAt);
+      // An arrival in a building with nothing to pick up needs no write: the room's copy is right, and the row is
+      // brought up to date by the player's next trip or elimination (see `completeArrivalInMemory`).
+      if (this.items.inBuilding(p.travelTo!).length === 0) {
+        completeArrivalInMemory(this.rosterCache, p.playerId, p.travelTo!, p.arrivesAt);
+        this.stats.arrivalWritesSkipped++;
+      } else {
+        completeArrival(this.sql, this.rosterCache, p.playerId, p.travelTo!, p.arrivesAt);
+      }
       this.dirtyBuildings.add(p.travelTo!);
       this.startDueDuels(now, p.playerId);
       // A duel that the arrival started comes before the loot: the arriver takes it only by winning (see `shareOutItemsInTx`).
@@ -810,7 +821,8 @@ export class GameRoom extends DurableObject<Env> {
   private pickUpLoot(playerId: string): boolean {
     const entry = this.rosterRow(playerId);
     if (!entry || entry.place !== null || entry.travelTo !== null) return false;
-    const here = this.items.inBuilding(entry.buildingId);
+    // Only what was there when they arrived: after a restart an arrival is handled again, and must not take what was put down since.
+    const here = this.items.inBuilding(entry.buildingId, entry.arrivedAt);
     if (here.length === 0) return false;
     const { taken } = pickUpFromBuilding(here, this.carryOf(entry));
     if (taken.length === 0) return false;
@@ -857,7 +869,8 @@ export class GameRoom extends DurableObject<Env> {
     } else {
       left = drawLoot(loserItems, this.rng);
     }
-    for (const item of left) this.items.drop(item.id, buildingId);
+    const droppedAt = Date.now();
+    for (const item of left) this.items.drop(item.id, buildingId, droppedAt);
     return gains;
   }
 
@@ -1537,7 +1550,7 @@ export class GameRoom extends DurableObject<Env> {
     const gains = lastStanding
       ? undefined
       : (shareOut?.(loserId) ?? this.shareOutItemsInTx(loserId, entry.buildingId, null, null));
-    eliminate(this.sql, this.rosterCache, loserId, alive, now, hpHalf ?? entry.hpHalf);
+    eliminate(this.sql, this.rosterCache, loserId, alive, now, hpHalf ?? entry.hpHalf, entry.buildingId);
     this.cachedAlive = null;
     const results = lastStanding ? this.finishMatchInTx("last_standing", now) : null;
     return { place: alive, results, gains };

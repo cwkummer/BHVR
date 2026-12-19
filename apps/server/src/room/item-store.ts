@@ -11,9 +11,9 @@ import type { ItemRow } from "./items";
 type Row = Record<string, SqlStorageValue>;
 
 export const ITEM_SQL = {
-  all: "SELECT id, kind, value, owner_id, building_id FROM items",
+  all: "SELECT id, kind, value, owner_id, building_id, dropped_at FROM items",
   give: "UPDATE items SET owner_id = ?, building_id = NULL WHERE id = ?",
-  drop: "UPDATE items SET owner_id = NULL, building_id = ? WHERE id = ?",
+  drop: "UPDATE items SET owner_id = NULL, building_id = ?, dropped_at = ? WHERE id = ?",
   remove: "DELETE FROM items WHERE id = ?",
 } as const;
 
@@ -28,6 +28,7 @@ const toItem = (r: Row): ItemRow => ({
   value: r.value as number,
   ownerId: r.owner_id as string | null,
   buildingId: r.building_id as number | null,
+  droppedAt: r.dropped_at as number,
 });
 
 export class ItemStore {
@@ -43,9 +44,9 @@ export class ItemStore {
     return this.items;
   }
 
-  /** The items lying in a building. */
-  inBuilding(buildingId: number): ItemRow[] {
-    return [...this.all().values()].filter((i) => i.buildingId === buildingId);
+  /** The items lying in a building; with `droppedBy`, only those that were there at that time (not put down later). */
+  inBuilding(buildingId: number, droppedBy = Number.POSITIVE_INFINITY): ItemRow[] {
+    return [...this.all().values()].filter((i) => i.buildingId === buildingId && (i.droppedAt ?? 0) <= droppedBy);
   }
 
   /** The items a player carries. */
@@ -69,11 +70,11 @@ export class ItemStore {
     if (item) this.all().set(id, { ...item, ownerId: playerId, buildingId: null });
   }
 
-  /** An item is put down in a building (it leaves its owner, if it had one). */
-  drop(id: number, buildingId: number): void {
-    this.sql.exec(ITEM_SQL.drop, buildingId, id);
+  /** An item is put down in a building at `at` (it leaves its owner, if it had one). */
+  drop(id: number, buildingId: number, at: number): void {
+    this.sql.exec(ITEM_SQL.drop, buildingId, at, id);
     const item = this.all().get(id);
-    if (item) this.all().set(id, { ...item, ownerId: null, buildingId });
+    if (item) this.all().set(id, { ...item, ownerId: null, buildingId, droppedAt: at });
   }
 
   /** An item is used up. */

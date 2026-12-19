@@ -13,6 +13,8 @@ export class RoomStats {
   readonly startedAt = Date.now();
   wsReceived = 0;
   trips = 0;
+  /** Arrivals into a building with nothing to pick up, whose row was not written. */
+  arrivalWritesSkipped = 0;
   duels = 0;
   rounds = 0;
   private statements = 0;
@@ -89,6 +91,7 @@ export class RoomStats {
       writesBy,
       readsBy,
       trips: this.trips,
+      arrivalWritesSkipped: this.arrivalWritesSkipped,
       duels: this.duels,
       rounds: this.rounds,
     };

@@ -29,7 +29,6 @@ import {
   type Spied,
   startDuels,
   travel,
-  whereabouts,
 } from "./room-support";
 
 const clock = useFakeClock();
@@ -255,9 +254,10 @@ describe("alarm ticks", () => {
     // Both arrivals are due by the time of that one alarm.
     vi.setSystemTime(alarm);
     await runDurableObjectAlarm(stub);
-    const after = (await whereabouts(stub)).players;
-    expect(after.find((p) => p.id === "a")).toMatchObject({ building: 1, travelTo: null });
-    expect(after.find((p) => p.id === "b")).toMatchObject({ building: 1, travelTo: null });
+    // An arrival into an empty building is not written, so ask the room, not the table.
+    const placed = (id: string) => runInDurableObject(stub, (room) => (room as unknown as Spied).rosterRow(id));
+    expect(await placed("a")).toMatchObject({ buildingId: 1, travelTo: null });
+    expect(await placed("b")).toMatchObject({ buildingId: 1, travelTo: null });
   });
 
   test("with no tick the alarm is set for the arrival itself", async () => {
