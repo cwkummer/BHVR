@@ -1,16 +1,15 @@
 /**
- * GameRoom tests (Workers runtime, controlled clock, no sockets) for the Rocket: when it can be fired, how it flies,
- * and what it does to the players inside the building it strikes.
+ * GameRoom tests (Workers runtime, controlled clock, no sockets) for the Rocket: when it can be fired, that it hits at
+ * once (the flight is only for show), and what it does to the players inside the building it hits.
  */
 
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { runInDurableObject } from "cloudflare:test";
 import { stepsBetween } from "shared/building-map";
 import { ITEM_CONFIG } from "shared/item-config";
 import { describe, expect, test, vi } from "vitest";
 import type { GameRoom } from "../src/game-room";
 import {
   at,
-  inspect,
   newMatch,
   PARKED,
   parkedMatch,
@@ -33,7 +32,7 @@ describe("rockets", () => {
     };
   };
 
-  /** Dice and coin that always answer 0: every die shows 1, so a rocket does 2 hit points (4 half-points). */
+  /** Dice and coin that always answer 0: every die shows 1, so a rocket does 5 hit points (10 half-points). */
   const lowest = { nextInt: () => 0 };
   const MAP = TEST_MAP;
   const [A_HOME, B_HOME, C_HOME] = PARKED;
@@ -57,13 +56,21 @@ describe("rockets", () => {
       const r = room as unknown as Internals;
       return r.fireRocket(r.rosterRow(id), to, Date.now());
     });
+  /** The rockets whose flight the room still remembers (nothing about a rocket is stored in the tables). */
   const rocketRows = (stub: DurableObjectStub<GameRoom>) =>
-    runInDurableObject(
-      stub,
-      (_room, state) =>
-        state.storage.sql
-          .exec("SELECT shooter_id AS shooter, to_building AS toBuilding, strikes_at AS strikesAt FROM rockets")
-          .toArray() as { shooter: string; toBuilding: number; strikesAt: number }[],
+    runInDurableObject(stub, (room) =>
+      (
+        room as unknown as {
+          rocketsInAir: { shooterId: string; toBuilding: number; strikesAt: number }[];
+        }
+      ).rocketsInAir.map((r) => ({ shooter: r.shooterId, toBuilding: r.toBuilding, strikesAt: r.strikesAt })),
+    );
+  const tables = (stub: DurableObjectStub<GameRoom>) =>
+    runInDurableObject(stub, (_room, state) =>
+      state.storage.sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        .toArray()
+        .map((r) => r.name as string),
     );
   const roster = (stub: DurableObjectStub<GameRoom>, id: string) =>
     runInDurableObject(
@@ -97,12 +104,6 @@ describe("rockets", () => {
     });
   const sentOf = (type: string) =>
     ((globalThis as { __sent?: Sent[] }).__sent ?? []).filter((s) => s.message.type === type);
-  const land = async (stub: DurableObjectStub<GameRoom>) => {
-    const [rocket] = await rocketRows(stub);
-    vi.setSystemTime(rocket.strikesAt);
-    await runDurableObjectAlarm(stub);
-  };
-
   test("the test map puts the parked buildings one step apart and the top-left corner out of range of the last", () => {
     expect(stepsBetween(MAP, A_HOME, B_HOME)).toBe(1);
     expect(stepsBetween(MAP, at(0, 0), C_HOME)).toBeGreaterThan(ITEM_CONFIG.ROCKET.RANGE_STEPS);
@@ -128,7 +129,7 @@ describe("rockets", () => {
     expect(row).toMatchObject({ shooter: "a", toBuilding: C_HOME });
   });
 
-  test("a fired rocket is public, uses up the item and wakes the room at its strike time", async () => {
+  test("a fired rocket is public, uses up the item and needs no alarm: it has already hit", async () => {
     const { stub } = await parkedMatch(120);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
     await record(stub);
@@ -136,20 +137,21 @@ describe("rockets", () => {
     expect(await fire(stub, "a", B_HOME)).toBe(true);
     const [row] = await rocketRows(stub);
     expect(row.strikesAt).toBeGreaterThan(now);
-    // A trip of one step takes 5 s; a rocket flies ten times faster.
-    expect(row.strikesAt - now).toBeGreaterThanOrEqual(500);
-    expect(row.strikesAt - now).toBeLessThan(510); // the clock may have moved a millisecond
-    // The socket handler sets the alarm after firing; do the same here.
-    await runInDurableObject(stub, (room) => (room as unknown as { syncNextAlarm(): Promise<void> }).syncNextAlarm());
-    const { alarm } = await inspect(stub);
-    expect(alarm).not.toBeNull();
-    expect(alarm!).toBeLessThanOrEqual(row.strikesAt);
+    // A trip of one step takes 5 s; the flight lasts a fifth of that, and only the screens care.
+    expect(row.strikesAt - now).toBeGreaterThanOrEqual(1000);
+    expect(row.strikesAt - now).toBeLessThan(1010); // the clock may have moved a millisecond
+    expect(await tables(stub)).not.toContain("rockets");
+    const flying = sentOf("ROCKETS_LAUNCHED");
+    expect(flying).toHaveLength(1);
+    expect(flying[0].message).toMatchObject({
+      rockets: [{ shooterName: "Name-a", to: B_HOME, strikesAt: row.strikesAt }],
+    });
     await runInDurableObject(stub, (_room, state) => {
       expect(state.storage.sql.exec("SELECT id FROM items").toArray()).toEqual([]);
     });
   });
 
-  test("a strike hurts everyone inside the target, ignoring armor, and tells the victims and the shooter", async () => {
+  test("a rocket hurts everyone inside the target at once, ignoring armor, and tells the victims and the shooter", async () => {
     const { stub } = await parkedMatch(120);
     await seedItems(stub, [[1, "rocket", 0, "a", null]]);
     await putIn(stub, "c", B_HOME); // b and c are both in the second parked building
@@ -157,13 +159,11 @@ describe("rockets", () => {
     await record(stub);
     await useRng(stub, lowest);
     expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await land(stub);
-    expect((await roster(stub, "b")).hp).toBe(before[0] - 4);
-    expect((await roster(stub, "c")).hp).toBe(before[1] - 4);
+    expect((await roster(stub, "b")).hp).toBe(before[0] - 10);
+    expect((await roster(stub, "c")).hp).toBe(before[1] - 10);
     expect((await roster(stub, "a")).hp).toBe((await roster(stub, "a")).hp); // the shooter is untouched
-    expect(await rocketRows(stub)).toEqual([]);
     expect(sentOf("ROCKET_HIT").map((s) => s.to)).toEqual([["b"], ["c"]]);
-    expect(sentOf("ROCKET_HIT")[0].message).toMatchObject({ shooterName: "Name-a", damageHalf: 4 });
+    expect(sentOf("ROCKET_HIT")[0].message).toMatchObject({ shooterName: "Name-a", damageHalf: 10 });
     expect(sentOf("ROCKET_STRUCK")).toEqual([{ to: ["a"], message: { type: "ROCKET_STRUCK", to: B_HOME } }]);
     expect(sentOf("PLAYER_KILLED")).toEqual([]);
   });
@@ -178,7 +178,6 @@ describe("rockets", () => {
     await record(stub);
     await useRng(stub, lowest);
     expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await land(stub);
     expect((await roster(stub, "b")).place).not.toBeNull();
     expect(sentOf("PLAYER_KILLED")[0].message).toMatchObject({ winnerName: "Name-a", loserName: "Name-b" });
     await runInDurableObject(stub, (_room, state) => {
@@ -198,13 +197,12 @@ describe("rockets", () => {
     await record(stub);
     await useRng(stub, lowest);
     expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await land(stub);
     const { battles, players } = await whereabouts(stub);
     expect(battles).toBe(1);
     expect(players.find((p) => p.id === "b")!.battleId).not.toBeNull();
     const used = sentOf("ITEM_USED");
     expect(used).toHaveLength(2);
-    expect(used[0].message).toMatchObject({ use: { kind: "rocket", healedHalf: -4 } });
+    expect(used[0].message).toMatchObject({ use: { kind: "rocket", healedHalf: -10 } });
     expect(sentOf("BATTLE_ENDED")).toEqual([]);
   });
 
@@ -224,7 +222,6 @@ describe("rockets", () => {
     await record(stub);
     await useRng(stub, lowest);
     expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await land(stub);
     const { battles, players } = await whereabouts(stub);
     expect(battles).toBe(0);
     expect(players.find((p) => p.id === "c")!.battleId).toBeNull();
@@ -240,44 +237,6 @@ describe("rockets", () => {
         .toArray()[0];
       expect(item).toEqual({ owner: null, building: B_HOME }); // dropped in the building, not taken by c
     });
-  });
-
-  test("a rocket that would strike after the time limit is removed without striking; one due before it still strikes late", async () => {
-    const { stub } = await parkedMatch(120);
-    await seedItems(stub, [
-      [1, "rocket", 0, "a", null],
-      [2, "rocket", 0, "a", null],
-    ]);
-    const endsAt = await runInDurableObject(
-      stub,
-      (_room, state) => state.storage.sql.exec("SELECT ends_at AS e FROM match_state").one().e as number,
-    );
-    const strike = (now: number) =>
-      runInDurableObject(stub, (room) =>
-        (room as unknown as { strikeDueRockets(n: number): void }).strikeDueRockets(now),
-      );
-    const setStrike = (to: number) =>
-      runInDurableObject(stub, (_room, state) => {
-        state.storage.sql.exec("UPDATE rockets SET strikes_at = ?", to);
-      });
-    await record(stub);
-    await useRng(stub, lowest);
-    const hp = (await roster(stub, "b")).hp;
-
-    expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await setStrike(endsAt + 100); // in the air when time runs out
-    await strike(endsAt + 100);
-    expect(await rocketRows(stub)).toEqual([]);
-    expect((await roster(stub, "b")).hp).toBe(hp);
-    expect(sentOf("ROCKET_HIT")).toEqual([]);
-    expect(sentOf("ROCKET_STRUCK")).toEqual([]);
-
-    expect(await fire(stub, "a", B_HOME)).toBe(true);
-    await setStrike(endsAt - 100); // due before the limit, handled late by the alarm
-    await strike(endsAt + 100);
-    expect(await rocketRows(stub)).toEqual([]);
-    expect((await roster(stub, "b")).hp).toBe(hp - 4);
-    expect(sentOf("ROCKET_STRUCK")).toHaveLength(1);
   });
 
   test("a rocket cannot be fired once the match time has passed", async () => {

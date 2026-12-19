@@ -69,7 +69,7 @@ export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
   },
   {
     title: "Rocket",
-    text: `Use it from a building, not in a duel: tap the Rocket badge, then a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away. It flies fast and everyone inside takes ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage, armor or not. Everyone sees it in the air, so players can run, and it can kill (you get the credit).`,
+    text: `Use it from a building, not in a duel: tap the Rocket badge, then a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away. Everyone inside takes ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage the moment you fire, armor or not, and it can kill (you get the credit). Everyone sees it fly, but that is only for show: nobody can run from it.`,
   },
 ];
 

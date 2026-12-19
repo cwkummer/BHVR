@@ -7,7 +7,7 @@
  * player's weapon or armor bonus (up to `DUEL_CONFIG.WEAPON_MAX` and `ARMOR_MAX`), but the item itself is still tracked,
  * because the winner of a duel can take it from the loser. Consumables are carried (up to `STACK_MAX` of each
  * kind) and used in duels, one per round. A heal costs the round nothing; haste locks Attack and chicken locks Flee for
- * the round. The rocket is the exception: it is fired from a building, never in a duel.
+ * the round. The rocket is the exception: it is fired from a building, never in a duel, and hits at once.
  */
 
 /** The only thing the loot code needs from a random source (`RandomSource` in the server satisfies it). */
@@ -92,10 +92,11 @@ export const ITEM_CONFIG = {
 
   /**
    * The rocket: used from inside a building (never in a duel) on another building at most `RANGE_STEPS` steps away in any
-   * direction. It flies `SPEED_MULTIPLIER` times as fast as a player walks, and on arrival hits every player inside the
-   * target building for `DAMAGE_DICE` dice of `DAMAGE_DIE_SIDES` sides, whole hit points, ignoring damage reduction.
+   * direction. It hits every player inside the target building at the moment it is fired, for `DAMAGE_DICE` dice of
+   * `DAMAGE_DIE_SIDES` sides, whole hit points, ignoring damage reduction. The flight everyone sees afterwards is only
+   * for show: it lasts as long as a trip there takes, divided by `SPEED_MULTIPLIER`.
    */
-  ROCKET: { RANGE_STEPS: 2, SPEED_MULTIPLIER: 10, DAMAGE_DICE: 2, DAMAGE_DIE_SIDES: 6 },
+  ROCKET: { RANGE_STEPS: 2, SPEED_MULTIPLIER: 5, DAMAGE_DICE: 5, DAMAGE_DIE_SIDES: 4 },
 
   /**
    * What is drawn at random from a player who loses a duel or forfeits, from what they hold: this many weapons, armor
@@ -123,7 +124,7 @@ export const ITEM_LABELS: Readonly<Record<ConsumableKind, { name: string; text: 
   chicken: { name: "Chicken", text: "You flee this round and nothing can hit you." },
   rocket: {
     name: "Rocket",
-    text: `Fire at a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away: ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage to everyone inside. Not usable in a duel.`,
+    text: `Fire at a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away: ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage to everyone inside, at once. Not usable in a duel.`,
   },
 };
 

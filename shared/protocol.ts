@@ -126,7 +126,8 @@ export type BattleOutcome = "defeat" | "fled" | "rocket";
 
 /**
  * A rocket in flight (public, like a trip): who fired it, from which building to which, and when it was fired and
- * strikes (epoch ms). The shooter's name is told, never their building's occupants.
+ * when its flight ends (`strikesAt`, epoch ms). The rocket hit when it was fired; the flight is only for show. The
+ * shooter's name is told, never their building's occupants.
  */
 export type Rocket = {
   id: string;

@@ -89,7 +89,7 @@ describe("the loot tables", () => {
     expect(ITEM_LABELS.heal_medium.name).toBe("6D4 Heal");
     expect(ITEM_LABELS.heal_large.name).toBe("9D4 Heal");
     expect(ITEM_LABELS.rocket.text).toBe(
-      "Fire at a building up to 2 steps away: 2d6 damage to everyone inside. Not usable in a duel.",
+      "Fire at a building up to 2 steps away: 5d4 damage to everyone inside, at once. Not usable in a duel.",
     );
   });
 
@@ -439,9 +439,9 @@ describe("haste and chicken in a round", () => {
 });
 
 describe("rollRocketDamageHalf", () => {
-  test("rolls two six-sided dice and gives back twice the points", () => {
-    expect(rollRocketDamageHalf(scripted(0, 0))).toBe(4); // two ones: 2 points
-    expect(rollRocketDamageHalf(scripted(5, 5))).toBe(24); // two sixes: 12 points
+  test("rolls five four-sided dice and gives back twice the points", () => {
+    expect(rollRocketDamageHalf(scripted(0, 0, 0, 0, 0))).toBe(10); // five ones: 5 points
+    expect(rollRocketDamageHalf(scripted(3, 3, 3, 3, 3))).toBe(40); // five fours: 20 points
   });
 
   test("draws exactly the dice of the config, each with the config's sides", () => {

@@ -1031,7 +1031,7 @@ A **Where** list names the files as they were when the entry was written. Later 
 
 ### A rocket that would strike after the time limit never strikes
 
-- **Date:** 2026-12-18.
+- **Date:** 2026-12-18. Superseded on 2026-12-19 by "The Rocket hits when it is fired": a rocket now hits at once, so it can no longer land after the limit.
 - **Decision:** when a rocket's strike time is at or after the match's time limit, the room removes it without striking: nobody is hurt and the shooter is not told it struck. A rocket due before the limit but handled late by the alarm still strikes.
 - **Why:** a match waits for its running duels before it ends, so a rocket fired just before the limit could land after it and knock a player out when time was up. The room already starts no new duel after the limit, for the same reason.
 - **Rejected:** letting it strike (a kill after time is up); cancelling the rockets at the limit instead of at their strike time (a rocket due earlier would be lost for a late alarm).
@@ -1183,3 +1183,12 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Behaviour change:** loot put down between a trip's arrival time and the moment the room handles that arrival (a late alarm) is no longer picked up by the arriver. It used to be, by accident of timing.
 - **Not done:** skipping the write for arrivals into buildings that hold items. The row would need a marker to tell a handled arrival from a pending one after a restart, and the marker is a write.
 - **Where:** `game-room.ts` (`completeArrivals`, `pickUpLoot`, the constructor), `room/queries.ts` (`completeArrivalInMemory`, `startTrip`, `eliminate`), `room/item-store.ts`, `db/do-schema.ts` and the room's migration `0001`.
+
+### The Rocket hits when it is fired, flies for twice as long on the screens, and does 5d4
+
+- **Date:** 2026-12-19.
+- **Decision:** `fireRocket` uses up the rocket and hits everyone inside the target building in one transaction, at the moment of firing. The flight is only for show: `ROCKETS_LAUNCHED` still goes out (the shooter and the room see it fly), `ROCKET_HIT` and `ROCKET_STRUCK` are sent at once, and the flight lasts the time a trip there takes divided by `ROCKET.SPEED_MULTIPLIER`, now 5 (was 10, so it lasts twice as long). Damage is 5d4 whole hit points (was 2d6).
+- **No table:** nothing waits on a rocket any more, so the `rockets` table is dropped (DO migration `0002`) and so are the alarm for the next strike, `strikeDueRockets` and the rule that a rocket landing after the time limit does nothing. The room keeps the rockets whose flight is still showing in memory (`rocketsInAir`) only so that a player who connects during a flight sees it; a restart forgets them, which does no harm. A rocket now costs one row written (the item) where it cost three, and sets no alarm.
+- **Bots:** a rocket fired in `runBots` can now kill other bots (or end the match) while the loop runs, so the loop reads each bot's row again and stops when the match is over.
+- **Behaviour change:** players can no longer run from a rocket. They could see it coming and leave in the 0.5 s to a few seconds of flight; now the damage lands at once. The Rocket help text says so.
+- **Where:** `shared/item-config.ts`, `shared/protocol.ts` (comments), `game-room.ts` (`fireRocket`, `strikeRocket`, `runBots`, `syncNextAlarm`), `room/queries.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0002_*`, `MatchHeader.tsx`, `README.md`, `docs/configuration.md`, tests `items.test.ts`, `config.test.ts`, `game-room-rockets.do.test.ts`.

@@ -158,13 +158,14 @@ The room is the authoritative game server for one match. It is created by the lo
     (`ITEM_USED`).
   - **Rocket.** The one consumable that is not used in a duel: a player in a building (not in a duel or on a trip) fires it
     (`FIRE_ROCKET { to }`, or the Rocket badge and then a click on the map) at **another building up to 2 steps away in any
-    direction**. It flies at ten times the speed of a trip (`ITEM_CONFIG.ROCKET`) and, when it lands, **everyone inside that
-    building** takes **2d6 hit points of damage, which ignores damage reduction**. A rocket in flight is public, like a trip
+    direction**. It **hits at the moment it is fired**: **everyone inside that
+    building** takes **5d4 hit points of damage, which ignores damage reduction** (`ITEM_CONFIG.ROCKET`). The flight everyone then sees (a fifth of the
+    time a trip there takes) is only for show, so nobody can run from it. A rocket in the air is public, like a trip
     (`ROCKETS_LAUNCHED`, `SYNC_STATE.rockets`); the players hit are told (`ROCKET_HIT`) and the shooter is only told that it
     struck (`ROCKET_STRUCK`). It can kill, and the shooter is credited ("Shooter killed Victim"); what the victim carried is
     drawn as for a defeat and left in the target building. A fighter in a duel is hit too (the damage is recorded in the duel
     as a use of kind `rocket`); if a fighter dies the duel just ends: the survivor neither wins nor loots (`BATTLE_ENDED`
-    with outcome `rocket`). A rocket that would strike at or after the match's time limit is removed without striking (like a new duel, it cannot knock anyone out once time is up); rockets still in the air when the match ends never land. Room bots that hunt fire a rocket at
+    with outcome `rocket`). A rocket cannot be fired once the match's time limit has passed. Room bots that hunt fire a rocket at
     the building of the nearest player they have heard of when it is within range.
   - **Pause (dev deployment only).** A real player (not a bot) may pause and resume their duel with `DUEL_PAUSE`; the
     round's clock stops for both fighters and no choice is accepted until it is resumed (`DUEL_PAUSE_CHANGED`). The
@@ -209,7 +210,6 @@ The room is the authoritative game server for one match. It is created by the lo
 | Lobby storage (per region) | queue, countdown, a match being started | The players waiting in the lobby                                                                                            |
 | Room SQLite (per match)    | `match_state`, `roster`, `battles`      | The match, its fixed roster (with each player's stats for this game) and places, transient room state and the running duels |
 | Room SQLite (per match)    | `items`                                 | The match's loot, one row per item, lying in a building or carried by a player; the room keeps a copy in memory             |
-| Room SQLite (per match)    | `rockets`                               | The rockets in flight, until they strike (a rocket that would strike after the time limit is removed instead)               |
 
 **Writes are kept to what changes.**
 

@@ -6,7 +6,6 @@
  *  - `battles`: active duels, played round by round: each row holds the fighters, the rounds resolved so far, the
  *    current round's deadline and what each player has chosen for it.
  *  - `items`: the match's loot, one row per item, lying in a building or carried by a player.
- *  - `rockets`: the rockets in flight, until they strike.
  */
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { BATTLE_STATUSES } from "shared/protocol";
@@ -114,17 +113,6 @@ export const items = sqliteTable("items", {
   droppedAt: integer("dropped_at").notNull().default(0),
 });
 
-/** A rocket in flight: fired from a building at another, striking at `strikesAt` (epoch ms). Deleted when it strikes. WITHOUT ROWID like the others (hand-edited migration). */
-export const rockets = sqliteTable("rockets", {
-  id: text("id").primaryKey(),
-  shooterId: text("shooter_id").notNull(),
-  shooterName: text("shooter_name").notNull(),
-  fromBuilding: integer("from_building").notNull(),
-  toBuilding: integer("to_building").notNull(),
-  firedAt: integer("fired_at").notNull(),
-  strikesAt: integer("strikes_at").notNull(),
-});
-
 export type MatchStateRow = typeof matchState.$inferSelect;
 /**
  * A roster row as the room uses it: the stored columns, and the duel the player is in, if any. The duel is not stored
@@ -133,4 +121,3 @@ export type MatchStateRow = typeof matchState.$inferSelect;
  */
 export type RosterRow = typeof roster.$inferSelect & { battleId: string | null };
 export type BattleRow = typeof battles.$inferSelect;
-export type RocketRow = typeof rockets.$inferSelect;

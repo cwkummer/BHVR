@@ -31,8 +31,8 @@
  *    takes what they can carry, unless the arrival started a duel: then they take it only if they win. The winner of a
  *    duel takes some of the loser's items and the rest are left in the building. Consumables are used with `USE_ITEM`,
  *    one per round, and a heal works at once. Items last for the match and nothing about them reaches D1.
- *  - Rockets (`FIRE_ROCKET`) fly for a while, stored in the `rockets` table, and strike everyone inside the target building
- *    when their time comes; one that would strike after the match's time limit never does.
+ *  - Rockets (`FIRE_ROCKET`) hit everyone inside the target building at the moment they are fired. The flight everyone
+ *    sees afterwards is only for show, so nothing about a rocket is stored.
  *  - Bots an admin added to the queue are played by this room (`runBots`, `botsPlayRound`): no socket, never absent.
  *  - The only thing written to D1 is the finished match's result, retried until it succeeds.
  */
@@ -79,15 +79,7 @@ import {
 } from "shared/protocol";
 import migrations from "../drizzle-do/migrations/migrations";
 import { d1Run, storageDeleteAlarm, storageDeleteAll } from "./cf-async";
-import {
-  type BattleRow,
-  battles,
-  type MatchStateRow,
-  matchState,
-  type RocketRow,
-  type RosterRow,
-  roster,
-} from "./db/do-schema";
+import { type BattleRow, battles, type MatchStateRow, matchState, type RosterRow, roster } from "./db/do-schema";
 import type { DuelConfig } from "./duel/config";
 import { cryptoRandom, type RandomSource } from "./duel/random";
 import type { Env } from "./index";
@@ -134,27 +126,22 @@ import {
   completeArrivalInMemory,
   connect,
   deleteBattle,
-  deleteRocket,
   dueArrivals,
   dueBattleIds,
   duelBuildingIds,
   duelStartedIn,
-  dueRockets,
   eliminate,
   insertBattle,
-  insertRocket,
   insideAnyBuilding,
   insideBuildings,
   leaveDuel,
   markAbsent,
   nextArrival,
-  nextRocketStrike,
   nextRound,
   nextRoundEnd,
   pausedBattleIds,
   playerRow,
   recordAction,
-  rocketsInFlight,
   rosterSize,
   setBattle,
   setPaused,
@@ -180,8 +167,22 @@ export type MatchSpec = {
 /** What eliminating a player did: their place, the results if it ended the match, and what a winner took from them. */
 type Elimination = { place: number; results: MatchResults | null; gains?: LootGain[] };
 
+/**
+ * A rocket that was fired. It hit when it was fired; `strikesAt` is when its flight ends on the screens, and the room
+ * remembers it only so a player who connects during the flight sees it (a restart forgets it, which is harmless).
+ */
+type RocketShot = {
+  id: string;
+  shooterId: string;
+  shooterName: string;
+  fromBuilding: number;
+  toBuilding: number;
+  firedAt: number;
+  strikesAt: number;
+};
+
 /** The public part of a rocket in flight: who fired it, from where to where and when. */
-const toPublicRocket = (r: RocketRow): Rocket => ({
+const toPublicRocket = (r: RocketShot): Rocket => ({
   id: r.id,
   shooterName: r.shooterName,
   from: r.fromBuilding,
@@ -214,6 +215,8 @@ export class GameRoom extends DurableObject<Env> {
   private duelBuildingsDirty = false;
   // Rockets fired but not yet announced (batched with the trips).
   private rocketBatch: Rocket[] = [];
+  // Rockets whose flight is still on the screens, for a player who connects during it (not stored).
+  private rocketsInAir: RocketShot[] = [];
   // What this room has done, logged as the match ends when `MATCH_STATS=1` (see `match-stats.ts`).
   private readonly stats = new RoomStats();
   // The roster's size and how many are still alive (see `rosterCounts`); null until counted, and again after an elimination.
@@ -480,7 +483,7 @@ export class GameRoom extends DurableObject<Env> {
   private sendInitialSync(server: WebSocket, entry: RosterRow, canPauseDuels: boolean): void {
     const rawBattle = entry.battleId ? (battleById(this.sql, entry.battleId) ?? null) : null;
     const duelBuildings = duelBuildingIds(this.sql);
-    const rockets = rocketsInFlight(this.sql).map(toPublicRocket);
+    const rockets = this.rocketsInAir.filter((r) => r.strikesAt > Date.now()).map(toPublicRocket);
 
     const syncMsg: ServerMessage = {
       type: "SYNC_STATE",
@@ -928,8 +931,9 @@ export class GameRoom extends DurableObject<Env> {
   /**
    * A player fires a rocket from the building they are in at building `to`. Allowed only while the match runs and its time has
    * not passed, from a building (not in a duel or on a trip), at a different building within `ROCKET.RANGE_STEPS` steps, and
-   * only with a rocket. The rocket is used up and flies for the time a trip there takes, divided by `ROCKET.SPEED_MULTIPLIER`;
-   * everyone is told it is in flight (like a trip). The caller sets the alarm. Returns whether it was fired.
+   * only with a rocket. The rocket is used up and hits everyone inside the target building at once (see `strikeRocket`).
+   * Everyone is told it is in the air (like a trip), for a flight that lasts as long as a trip there takes divided by
+   * `ROCKET.SPEED_MULTIPLIER`; the flight is only for show. The caller sets the alarm. Returns whether it was fired.
    */
   private fireRocket(entry: RosterRow, to: unknown, now: number): boolean {
     const match = this.getMatch();
@@ -942,7 +946,7 @@ export class GameRoom extends DurableObject<Env> {
     const item = this.items.ownedBy(entry.playerId).find((i) => i.kind === "rocket");
     if (!item) return false;
     const tripMs = travelDurationMs(distanceBetween(map, entry.buildingId, to), this.config.travelStepMs);
-    const row: RocketRow = {
+    const shot: RocketShot = {
       id: crypto.randomUUID(),
       shooterId: entry.playerId,
       shooterName: entry.username,
@@ -951,38 +955,21 @@ export class GameRoom extends DurableObject<Env> {
       firedAt: now,
       strikesAt: now + Math.max(1, Math.round(tripMs / rocketConfig.SPEED_MULTIPLIER)),
     };
-    this.transact(() => {
-      this.items.remove(item.id);
-      insertRocket(this.sql, row);
-    });
-    this.announceRocket(toPublicRocket(row));
+    this.rocketsInAir = [...this.rocketsInAir.filter((r) => r.strikesAt > now), shot];
+    this.announceRocket(toPublicRocket(shot));
     this.sendSelf(entry.playerId);
+    this.strikeRocket(shot, now, () => this.items.remove(item.id));
     return true;
   }
 
   /**
-   * Lands every rocket whose time has come, in the order they strike (see `strikeRocket`). A rocket that would strike at or
-   * after the match's time limit is removed without striking: no new duel starts after the limit either, so nobody can be
-   * knocked out once time is up.
-   */
-  private strikeDueRockets(now: number): void {
-    const match = this.getMatch();
-    if (match?.status !== "ACTIVE") return;
-    for (const rocket of dueRockets(this.sql, now)) {
-      if (this.getMatch()?.status !== "ACTIVE") return;
-      if (rocket.strikesAt >= match.endsAt) this.transact(() => deleteRocket(this.sql, rocket.id));
-      else this.strikeRocket(rocket, now);
-    }
-  }
-
-  /**
-   * A rocket strikes: everyone inside the target building (not travellers) takes the rocket's damage, which ignores damage
+   * A rocket hits: everyone inside the target building (not travellers) takes the rocket's damage, which ignores damage
    * reduction. A fighter in a duel loses the hit points from the duel (recorded as a use of kind `rocket` with the damage as a
    * negative heal, so both screens follow it). A player brought to 0 is eliminated, credited to the shooter, and what they
    * carried is drawn and left in the building. When a fighter dies the duel ends at once: the survivor neither wins nor loots.
-   * Everything is written in one transaction and announced after it.
+   * Everything is written in one transaction (with `beforeStrike`, which uses up the rocket) and announced after it.
    */
-  private strikeRocket(rocket: RocketRow, now: number): void {
+  private strikeRocket(rocket: RocketShot, now: number, beforeStrike: () => void): void {
     type Hit = { id: string; damageHalf: number; hpHalf: number };
     type Death = { id: string; name: string; elimination: Elimination | undefined };
     type Ended = { battle: BattleRow; deadIds: string[] };
@@ -995,7 +982,7 @@ export class GameRoom extends DurableObject<Env> {
       .map((r) => r.playerId);
 
     this.transact(() => {
-      deleteRocket(this.sql, rocket.id);
+      beforeStrike();
       for (const id of victimIds) {
         if (this.getMatch()?.status !== "ACTIVE") break;
         const row = this.rosterRow(id);
@@ -1461,8 +1448,15 @@ export class GameRoom extends DurableObject<Env> {
     }
     if (now >= match.endsAt) return; // time is up: nobody sets off now
     const pace = botPace(this.config.travelStepMs);
-    const aliveIds = new Set(alive.map((r) => r.playerId));
-    for (const bot of bots) {
+    // A rocket a bot fires can kill other bots (or end the match) while this loop runs, so each bot is read again.
+    const isIn = (trip: { playerId: string }) => this.rosterRow(trip.playerId)?.place === null;
+    for (const listed of bots) {
+      if (this.getMatch()?.status !== "ACTIVE") return;
+      const bot = this.rosterRow(listed.playerId);
+      if (!bot || bot.place !== null) {
+        this.botNextMoveAt.delete(listed.playerId);
+        continue;
+      }
       if (bot.battleId !== null || bot.travelTo !== null) {
         this.botNextMoveAt.delete(bot.playerId);
         continue;
@@ -1477,14 +1471,7 @@ export class GameRoom extends DurableObject<Env> {
       const hunting = this.botHunts(bot, now);
       // A hunting bot with a rocket fires it at the nearest player it has heard of when that is in range, then sets off.
       if (hunting && this.items.ownedBy(bot.playerId).some((i) => i.kind === "rocket")) {
-        const aim = chooseRocketTarget(
-          this.map(),
-          this.botMemory,
-          bot.playerId,
-          bot.buildingId,
-          (trip) => aliveIds.has(trip.playerId),
-          this.rng,
-        );
+        const aim = chooseRocketTarget(this.map(), this.botMemory, bot.playerId, bot.buildingId, isIn, this.rng);
         if (aim !== null) this.fireRocket(bot, aim, now);
       }
       const { to } = chooseDestination(
@@ -1492,7 +1479,7 @@ export class GameRoom extends DurableObject<Env> {
         this.botMemory,
         bot.playerId,
         bot.buildingId,
-        (trip) => aliveIds.has(trip.playerId),
+        isIn,
         hunting,
         now,
         this.rng,
@@ -1648,6 +1635,7 @@ export class GameRoom extends DurableObject<Env> {
     this.tripTimer = null;
     this.tripBatch = [];
     this.rocketBatch = [];
+    this.rocketsInAir = [];
     this.duelBuildingsDirty = false;
     this.rosterCache.clear();
     this.items.clear();
@@ -1663,13 +1651,12 @@ export class GameRoom extends DurableObject<Env> {
 
   /**
    * Arms (or clears) the alarm for the earliest of: the end of an active duel's current round, the next trip's
-   * arrival, the next rocket strike, the match's time limit (once no duel is running), a finished match's final D1 write,
+   * arrival, the match's time limit (once no duel is running), a finished match's final D1 write,
    * the next bot move, the next forfeit, or the next check for silent sockets while anyone is connected.
    */
   private async syncNextAlarm() {
     const nextRound = nextRoundEnd(this.sql);
     const nextTrip = nextArrival(this.sql, this.rosterCache);
-    const nextRocket = nextRocketStrike(this.sql);
 
     const match = this.getMatch();
     const finished = match?.status === "FINISHED";
@@ -1681,8 +1668,6 @@ export class GameRoom extends DurableObject<Env> {
         nextRound === null ? undefined : roundResolveAt(nextRound, this.duelConfig),
         // The next traveller to arrive.
         finished ? undefined : (nextTrip ?? undefined),
-        // The next rocket to strike.
-        finished ? undefined : (nextRocket ?? undefined),
         // A running match ends at its time limit, but not while a duel is still being played.
         match && !finished && nextRound === null ? match.endsAt : undefined,
         // A finished match waits only for its result to reach D1 before it wipes itself.
@@ -1698,8 +1683,7 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * Durable Object alarm handler: drops sockets that stopped pinging, resumes paused duels once time is up, lands the
-   * rockets that are due, resolves the rounds of duels whose deadline has passed, forfeits players who stayed away too long, completes the trips that have arrived, ends the match at
+   * Durable Object alarm handler: drops sockets that stopped pinging, resumes paused duels once time is up, resolves the rounds of duels whose deadline has passed, forfeits players who stayed away too long, completes the trips that have arrived, ends the match at
    * its time limit, starts any duel that became possible, moves the bots, writes a finished match's result, and
    * schedules the next alarm.
    */
@@ -1712,7 +1696,6 @@ export class GameRoom extends DurableObject<Env> {
       this.dropSilentSockets(now);
     }
     this.resumePausedDuelsIfTimeUp(now);
-    this.strikeDueRockets(now);
     const dueBattles = dueBattleIds(this.sql, now - this.duelConfig.ACTION_GRACE_MS);
 
     const settled = await Promise.allSettled(

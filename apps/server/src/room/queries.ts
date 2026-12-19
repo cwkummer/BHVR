@@ -7,7 +7,7 @@
  * Every write still goes to SQLite, which stays the source of truth. The statements are exported so that a test can
  * compare the rows with what the query builder returns.
  */
-import type { BattleRow, RocketRow, RosterRow } from "../db/do-schema";
+import type { BattleRow, RosterRow } from "../db/do-schema";
 import type { RosterCache } from "./roster-cache";
 
 type Row = Record<string, SqlStorageValue>;
@@ -26,9 +26,6 @@ export const READ_SQL = {
   battleById: "SELECT * FROM battles WHERE id = ?",
   duelStartedIn: "SELECT started_at FROM battles WHERE status = 'ACTIVE' AND building_id = ? LIMIT 1",
   duelBuildings: "SELECT DISTINCT building_id FROM battles WHERE status = 'ACTIVE' ORDER BY building_id",
-  allRockets: "SELECT * FROM rockets ORDER BY strikes_at, id",
-  dueRockets: "SELECT * FROM rockets WHERE strikes_at <= ? ORDER BY strikes_at, id",
-  nextRocketStrike: "SELECT MIN(strikes_at) AS next FROM rockets",
   battleForAction:
     "SELECT id, status, round, round_ends_at, player1_id, paused_at, uses_json, action1, action2 FROM battles WHERE id = ?",
 } as const;
@@ -51,9 +48,6 @@ export const WRITE_SQL = {
     "UPDATE battles SET rounds_json = ?, round = ?, round_started_at = ?, round_ends_at = ?, hp1_half = ?, hp2_half = ?, action1 = NULL, action2 = NULL, uses_json = '[]' WHERE id = ?",
   setUses: "UPDATE battles SET hp1_half = ?, hp2_half = ?, uses_json = ? WHERE id = ?",
   deleteBattle: "DELETE FROM battles WHERE id = ?",
-  insertRocket:
-    "INSERT INTO rockets (id, shooter_id, shooter_name, from_building, to_building, fired_at, strikes_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  deleteRocket: "DELETE FROM rockets WHERE id = ?",
   setPaused: "UPDATE battles SET paused_at = ?, round_started_at = ?, round_ends_at = ? WHERE id = ?",
 } as const;
 
@@ -341,46 +335,6 @@ export const duelBuildingIds = (sql: SqlStorage): number[] =>
     .exec(READ_SQL.duelBuildings)
     .toArray()
     .map((r) => r.building_id as number);
-
-const toRocket = (r: Row): RocketRow => ({
-  id: r.id as string,
-  shooterId: r.shooter_id as string,
-  shooterName: r.shooter_name as string,
-  fromBuilding: r.from_building as number,
-  toBuilding: r.to_building as number,
-  firedAt: r.fired_at as number,
-  strikesAt: r.strikes_at as number,
-});
-
-/** The rockets in flight, soonest strike first. */
-export const rocketsInFlight = (sql: SqlStorage): RocketRow[] => sql.exec(READ_SQL.allRockets).toArray().map(toRocket);
-
-/** The rockets whose strike time has come by `now`, in the order they strike. */
-export const dueRockets = (sql: SqlStorage, now: number): RocketRow[] =>
-  sql.exec(READ_SQL.dueRockets, now).toArray().map(toRocket);
-
-/** When the next rocket strikes (null when none is in flight). */
-export const nextRocketStrike = (sql: SqlStorage): number | null => single(sql, READ_SQL.nextRocketStrike);
-
-/** Stores a rocket that has just been fired. */
-export const insertRocket = (sql: SqlStorage, r: RocketRow): void => {
-  run(
-    sql,
-    WRITE_SQL.insertRocket,
-    r.id,
-    r.shooterId,
-    r.shooterName,
-    r.fromBuilding,
-    r.toBuilding,
-    r.firedAt,
-    r.strikesAt,
-  );
-};
-
-/** Removes a rocket (it has struck). */
-export const deleteRocket = (sql: SqlStorage, id: string): void => {
-  run(sql, WRITE_SQL.deleteRocket, id);
-};
 
 /** A duel by id. */
 export const battleById = (sql: SqlStorage, battleId: string): BattleRow | undefined => {

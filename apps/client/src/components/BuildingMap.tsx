@@ -7,7 +7,7 @@
  * than a phone) only the building takes clicks, not the empty part of its square.
  *
  * Rockets in flight are public like trips and are drawn the same way, as a small marker between the two buildings
- * from the firing to the strike. While the player is aiming a rocket (`targeting`), only the buildings within its
+ * from the firing to the end of its flight (it has already hit; the flight is only for show). While the player is aiming a rocket (`targeting`), only the buildings within its
  * range are clickable and a click fires the rocket there instead of starting a trip.
  */
 import { memo, useEffect, useState } from "react";
