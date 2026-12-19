@@ -7,6 +7,7 @@
  * shows nothing.
  */
 import { useState } from "react";
+import { MOVEMENT } from "shared/building-map";
 import { DUEL_CONFIG } from "shared/duel-config";
 import { CONSUMABLE_KINDS, ITEM_CONFIG, ITEM_LABELS } from "shared/item-config";
 import type { MatchInfo, SelfState } from "shared/protocol";
@@ -27,6 +28,9 @@ type Props = {
   onAimRocket?: () => void;
   /** True while the player is choosing a building to fire a rocket at. */
   aiming?: boolean;
+  /** How the player moves: Stealth (true) or Rapid (false, the default). */
+  stealth?: boolean;
+  onStealthChange?: (stealth: boolean) => void;
 };
 
 /** What the "?" button shows. */
@@ -68,6 +72,10 @@ export const RULES_SECTIONS: readonly { title: string; text: string }[] = [
     text: "You flee that round, always successfully, and nothing can hit you. Using it locks your choice to Flee.",
   },
   {
+    title: "Rapid and Stealth",
+    text: `The Move switch in the panel picks how you travel. Rapid is plain speed and everyone sees your trip. Stealth takes ${MOVEMENT.STEALTH_FACTOR} times as long, but nobody except you sees it, so nobody can aim for where you are going. Nothing else changes: if you arrive where a player stands, you still duel.`,
+  },
+  {
     title: "Rocket",
     text: `Use it from a building, not in a duel: tap the Rocket badge, then a building up to ${ITEM_CONFIG.ROCKET.RANGE_STEPS} steps away. Everyone inside takes ${ITEM_CONFIG.ROCKET.DAMAGE_DICE}d${ITEM_CONFIG.ROCKET.DAMAGE_DIE_SIDES} damage the moment you fire, armor or not, and it can kill (you get the credit). Everyone sees it fly, but that is only for show: nobody can run from it.`,
   },
@@ -83,6 +91,8 @@ export function MatchHeader({
   onReconnect,
   onAimRocket,
   aiming = false,
+  stealth = false,
+  onStealthChange,
 }: Props) {
   const [showRules, setShowRules] = useState(false);
   const hpHalf = Math.max(0, self?.hpHalf ?? 0);
@@ -157,6 +167,35 @@ export function MatchHeader({
           </MatchTimer>
         )}
       </div>
+
+      {/* How the player moves: Rapid (plain speed) or Stealth (slower, and nobody else sees the trip) */}
+      {onStealthChange && (
+        <fieldset className="flex items-center gap-2" data-testid="movement-choice">
+          <legend className="sr-only">Movement</legend>
+          <span className="text-xs text-slate-400" aria-hidden="true">
+            Move
+          </span>
+          <div className="flex flex-1 rounded-lg border border-slate-600 overflow-hidden text-sm font-semibold">
+            {(
+              [
+                [false, "Rapid", `Plain speed; everyone sees your trip.`],
+                [true, "Stealth", `${MOVEMENT.STEALTH_FACTOR}× the time, and only you see your trip.`],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={stealth === value}
+                title={hint}
+                onClick={() => onStealthChange(value)}
+                className={`flex-1 px-2 py-1 cursor-pointer ${stealth === value ? (value ? "bg-sky-400 text-slate-950" : "bg-amber-400 text-slate-950") : "bg-slate-900 text-slate-300 hover:bg-slate-800"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       {/* The consumables (the heals, then haste, chicken and the rules; in the side pane, the heals as the left column),
           with the kill feed beside them */}

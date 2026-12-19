@@ -15,6 +15,7 @@ import {
   stepsBetween,
   TRAVEL_STEP_MS,
   travelDurationMs,
+  tripDurationMs,
 } from "shared/building-map";
 
 describe("map size", () => {
@@ -180,5 +181,13 @@ describe("position along a trip", () => {
 
   test("moves along a diagonal", () => {
     expect(positionAlong(m, { from: 0, to: 20, departedAt: 0, arrivesAt: 10 }, 5)).toEqual({ col: 1, row: 1 });
+  });
+});
+
+describe("tripDurationMs", () => {
+  test("Rapid is the plain duration and Stealth takes 1.5 times as long", () => {
+    expect(tripDurationMs(1)).toBe(travelDurationMs(1));
+    expect(tripDurationMs(1, 5_000, { stealth: true })).toBe(7_500);
+    expect(tripDurationMs(Math.SQRT2, 5_000, { stealth: true })).toBe(Math.round(Math.SQRT2 * 7_500));
   });
 });

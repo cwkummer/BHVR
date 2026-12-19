@@ -16,6 +16,9 @@ export const BUILDINGS_PER_PLAYER = 6;
 /** How long a trip takes per cell of straight-line distance (milliseconds): 5 seconds to a building next door in a row or column, about 7.07 to one diagonally next door. */
 export const TRAVEL_STEP_MS = 5_000;
 
+/** How a player may choose to move. Stealth makes a trip take `STEALTH_FACTOR` times as long, and only the traveller sees it. */
+export const MOVEMENT = { STEALTH_FACTOR: 1.5 } as const;
+
 export type BuildingMap = { count: number; cols: number; rows: number };
 
 /**
@@ -69,6 +72,14 @@ export function travelDurationMs(cells: number, stepMs: number = TRAVEL_STEP_MS)
   return Math.round(cells * stepMs);
 }
 
+/** How a trip is made: the player's movement choice. Rapid (the default) is the plain `travelDurationMs`. */
+export type TripMods = { stealth?: boolean };
+
+/** How long a trip of `cells` cells takes, to the whole millisecond, for the way the player chose to move. */
+export function tripDurationMs(cells: number, stepMs: number = TRAVEL_STEP_MS, mods: TripMods = {}): number {
+  return Math.round(cells * stepMs * (mods.stealth ? MOVEMENT.STEALTH_FACTOR : 1));
+}
+
 /** The buildings one step from `id` (up to eight), in ascending order. */
 export function neighbours(map: BuildingMap, id: number): number[] {
   const { col, row } = cellOf(map, id);
@@ -91,6 +102,8 @@ export type Trip = {
   to: number;
   departedAt: number;
   arrivesAt: number;
+  /** Set only on a trip made in stealth, which is told to nobody but the traveller. */
+  stealth?: true;
 };
 
 /** Where a traveller is on the grid (fractional cell coordinates) at `now`; clamped to the trip's ends. */

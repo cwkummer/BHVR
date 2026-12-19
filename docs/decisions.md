@@ -1192,3 +1192,11 @@ A **Where** list names the files as they were when the entry was written. Later 
 - **Bots:** a rocket fired in `runBots` can now kill other bots (or end the match) while the loop runs, so the loop reads each bot's row again and stops when the match is over.
 - **Behaviour change:** players can no longer run from a rocket. They could see it coming and leave in the 0.5 s to a few seconds of flight; now the damage lands at once. The Rocket help text says so.
 - **Where:** `shared/item-config.ts`, `shared/protocol.ts` (comments), `game-room.ts` (`fireRocket`, `strikeRocket`, `runBots`, `syncNextAlarm`), `room/queries.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0002_*`, `MatchHeader.tsx`, `README.md`, `docs/configuration.md`, tests `items.test.ts`, `config.test.ts`, `game-room-rockets.do.test.ts`.
+
+### A Stealth / Rapid movement choice
+
+- **Date:** 2026-12-19.
+- **Decision:** a player chooses Rapid (today's movement) or Stealth with a slider in the match panel, and the choice goes with each `TRAVEL`. A stealth trip lasts `MOVEMENT.STEALTH_FACTOR` (1.5) times as long, via `tripDurationMs` in `shared/building-map.ts`. It is told only to the traveller: never in `TRIPS_STARTED`, never in another player's `SYNC_STATE`, never passed to the bots' memory. The traveller sees it in `SELF_UPDATE` (`trip.stealth`).
+- **Storage:** a roster column `trip_hidden`, written in the same UPDATE that starts the trip (DO migration `0003`), so it costs no extra row and survives a restart.
+- **Unchanged:** arrivals, duels and loot. A stealthy arrival where someone stands still starts a duel. Bots never use Stealth. The duel-avoid delay is added after the scaling.
+- **Where:** `shared/building-map.ts`, `shared/protocol.ts`, `game-room.ts` (`beginTrip`, `startTripInTx`, `currentTrips`), `room/queries.ts`, `room/snapshots.ts`, `db/do-schema.ts`, `drizzle-do/migrations/0003_*`, `MatchHeader.tsx`, `BuildingMap.tsx`, `App.tsx`, tests `building-map.test.ts`, `game-room-trips.do.test.ts`, `interactions-match.test.tsx`.

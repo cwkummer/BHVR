@@ -17,14 +17,15 @@ import {
   distanceBetween,
   positionAlong,
   stepsBetween,
-  travelDurationMs,
+  TRAVEL_STEP_MS,
+  tripDurationMs,
 } from "shared/building-map";
 import { ITEM_CONFIG } from "shared/item-config";
 import type { Rocket, Trip } from "shared/protocol";
 
-/** Seconds a trip from `from` to `to` takes, to a tenth of a second (5, 7.1, 14.1, …). */
-export const tripSeconds = (map: BuildingMapSize, from: number, to: number) =>
-  Math.round(travelDurationMs(distanceBetween(map, from, to)) / 100) / 10;
+/** Seconds a trip from `from` to `to` takes, to a tenth of a second (5, 7.1, 14.1, …); in stealth it takes longer. */
+export const tripSeconds = (map: BuildingMapSize, from: number, to: number, stealth = false) =>
+  Math.round(tripDurationMs(distanceBetween(map, from, to), TRAVEL_STEP_MS, { stealth }) / 100) / 10;
 
 type GridProps = {
   map: BuildingMapSize;
@@ -39,6 +40,8 @@ type GridProps = {
   /** True while the player is aiming a rocket: the click target is a building within range. */
   targeting: boolean;
   onFireRocket: (to: number) => void;
+  /** True while the player has chosen Stealth: the trip times shown are the longer ones. */
+  stealth: boolean;
 };
 
 const Grid = memo(function Grid({
@@ -50,6 +53,7 @@ const Grid = memo(function Grid({
   duelBuildings,
   targeting,
   onFireRocket,
+  stealth,
 }: GridProps) {
   const cells = Array.from({ length: map.cols * map.rows }, (_, id) => id);
   return (
@@ -65,7 +69,7 @@ const Grid = memo(function Grid({
         const label = buildingLabel(map, id);
         const isHere = id === here;
         const isHeading = id === heading;
-        const seconds = here !== null && !isHere ? tripSeconds(map, here, id) : null;
+        const seconds = here !== null && !isHere ? tripSeconds(map, here, id, stealth) : null;
         const hasDuel = duelBuildings.includes(id);
         const inRocketRange =
           targeting && here !== null && !isHere && stepsBetween(map, here, id) <= ITEM_CONFIG.ROCKET.RANGE_STEPS;
@@ -162,7 +166,10 @@ function Travellers({
             className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
             style={{ left: `${((col + 0.5) / map.cols) * 100}%`, top: `${((row + 0.5) / map.rows) * 100}%` }}
           >
-            <span className={`block w-3 h-3 rounded-full ${mine ? "bg-sky-400" : "bg-rose-500"}`} />
+            <span
+              className={`block w-3 h-3 rounded-full ${mine ? "bg-sky-400" : "bg-rose-500"}${t.stealth ? " opacity-60 ring-2 ring-dashed ring-sky-200" : ""}`}
+              {...(t.stealth ? { "data-stealth": "true" } : {})}
+            />
             <span className="text-[10px] text-white bg-slate-950/70 rounded px-1 whitespace-nowrap">{t.username}</span>
           </div>
         );
@@ -233,6 +240,8 @@ type Props = {
   /** True while the player is aiming a rocket. */
   targeting?: boolean;
   onFireRocket?: (to: number) => void;
+  /** True while the player has chosen Stealth, so the trip times shown are the longer ones. Default false. */
+  stealth?: boolean;
 };
 
 const NO_DUELS: readonly number[] = [];
@@ -252,6 +261,7 @@ export function BuildingMap({
   rockets = NO_ROCKETS,
   targeting = false,
   onFireRocket = NOOP,
+  stealth = false,
 }: Props) {
   return (
     // The map takes the space left under the panel above it (a size container), and the grid is as large as fits in
@@ -274,6 +284,7 @@ export function BuildingMap({
           duelBuildings={duelBuildings}
           targeting={targeting}
           onFireRocket={onFireRocket}
+          stealth={stealth}
         />
         <RocketMarkers map={map} rockets={rockets} clockOffsetMs={clockOffsetMs} />
         <Travellers map={map} trips={trips} selfId={selfId} ownTrip={ownTrip} clockOffsetMs={clockOffsetMs} />

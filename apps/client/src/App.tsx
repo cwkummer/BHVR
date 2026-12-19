@@ -483,6 +483,8 @@ function Screens() {
   // Aiming a rocket: allowed from a building, outside a duel, with a rocket in the pack; Esc cancels. A change in what
   // the player may do (a duel starts, the last rocket is gone, a trip begins) ends it.
   const [aimingRocket, setAimingRocket] = useState(false);
+  // How the player moves: Rapid (false) or Stealth (true), sent with each trip.
+  const [stealth, setStealth] = useState(false);
   const canAimRocket = canTravel && (self?.inventory.rocket ?? 0) > 0;
   useEffect(() => {
     if (!canAimRocket) setAimingRocket(false);
@@ -592,6 +594,8 @@ function Screens() {
         onReconnect={reconnectNow}
         onAimRocket={canAimRocket ? () => setAimingRocket((a) => !a) : undefined}
         aiming={aimingRocket}
+        stealth={stealth}
+        onStealthChange={setStealth}
       />
 
       {/* What the player picked up on arriving, until they close it; held while a duel or its result is on screen */}
@@ -614,7 +618,8 @@ function Screens() {
             duelBuildings={duelBuildings}
             clockOffsetMs={clockOffsetMs}
             canTravel={canTravel}
-            onTravel={sendTravel}
+            onTravel={(to) => sendTravel(to, stealth)}
+            stealth={stealth}
             rockets={rockets}
             targeting={aimingRocket}
             onFireRocket={fireRocket}

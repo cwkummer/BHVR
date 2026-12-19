@@ -58,6 +58,7 @@ import {
   isBuildingId,
   stepsBetween,
   travelDurationMs,
+  tripDurationMs,
 } from "shared/building-map";
 import { ITEM_CONFIG, isConsumableKind } from "shared/item-config";
 import {
@@ -469,9 +470,9 @@ export class GameRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Everyone who is travelling right now: the only thing about other players that is public. */
+  /** Everyone who is travelling right now, except in stealth: the only thing about other players that is public. */
   private currentTrips(): Trip[] {
-    const rows = travellers(this.sql, this.rosterCache);
+    const rows = travellers(this.sql, this.rosterCache).filter((r) => !r.tripHidden);
     return rows.map(toTrip).filter((t): t is Trip => t !== null);
   }
 
@@ -638,7 +639,7 @@ export class GameRoom extends DurableObject<Env> {
     } else if (msg.type === "DUEL_PAUSE") {
       if (SocketHub.canPauseDuels(ws)) await this.setDuelPaused(entry, msg, now);
     } else if (msg.type === "TRAVEL") {
-      await this.requestTravel(entry, msg.to, now);
+      await this.requestTravel(entry, msg.to, now, msg.stealth === true);
     } else if (msg.type === "FIRE_ROCKET") {
       if (this.fireRocket(entry, msg.to, now)) await this.syncNextAlarm();
     }
@@ -652,8 +653,8 @@ export class GameRoom extends DurableObject<Env> {
    * A player asks to go to building `to`. It is allowed only from a building (not during a duel or another trip),
    * to a different building that exists, while the match is running. Everyone is told that a trip started.
    */
-  private async requestTravel(entry: RosterRow, to: unknown, now: number): Promise<void> {
-    const trip = this.beginTrip(entry, to, now);
+  private async requestTravel(entry: RosterRow, to: unknown, now: number, stealth = false): Promise<void> {
+    const trip = this.beginTrip(entry, to, now, stealth);
     if (!trip) return;
     // A new trip adds one deadline, its arrival. While an alarm is already set for a time still to come, the alarm
     // only needs to be no later than that; the full recomputation happens when the alarm goes off.
@@ -663,9 +664,10 @@ export class GameRoom extends DurableObject<Env> {
 
   /**
    * Starts the trip if it is allowed, and tells everyone (the caller sets the alarm); returns the trip, or null when it
-   * is not allowed. A bot's trip is started the same way, by the room (see `runBots`).
+   * is not allowed. A bot's trip is started the same way, by the room (see `runBots`). A stealth trip takes longer and is
+   * told to nobody but the traveller (their own `SELF_UPDATE`): not announced, not in anyone's `SYNC_STATE`, not heard by the bots.
    */
-  private beginTrip(entry: RosterRow, to: unknown, now: number): Trip | null {
+  private beginTrip(entry: RosterRow, to: unknown, now: number, stealth = false): Trip | null {
     if (this.getMatch()?.status !== "ACTIVE") return null;
     if (entry.battleId !== null || entry.travelTo !== null) return null;
     const map = this.map();
@@ -677,16 +679,19 @@ export class GameRoom extends DurableObject<Env> {
     const trip = this.startTripInTx(
       entry,
       to,
-      travelDurationMs(distanceBetween(map, entry.buildingId, to), stepMs) + delayMs,
+      tripDurationMs(distanceBetween(map, entry.buildingId, to), stepMs, { stealth }) + delayMs,
       now,
+      undefined,
+      stealth,
     );
     if (delayMs > 0) this.hub.sendToPlayers([entry.playerId], { type: "TRAVEL_DELAYED", ms: delayMs });
-    this.announceTrip(trip);
+    if (!stealth) this.announceTrip(trip);
     this.sendSelf(entry.playerId, {
       ...entry,
       travelTo: trip.to,
       departedAt: trip.departedAt,
       arrivesAt: trip.arrivesAt,
+      tripHidden: stealth,
     });
     return trip;
   }
@@ -747,10 +752,17 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /** Writes the start of a trip (call inside `transactionSync` when it must commit with other writes). */
-  private startTripInTx(entry: RosterRow, to: number, durationMs: number, now: number, hpHalf?: number): Trip {
+  private startTripInTx(
+    entry: RosterRow,
+    to: number,
+    durationMs: number,
+    now: number,
+    hpHalf?: number,
+    stealth = false,
+  ): Trip {
     this.stats.trips++;
     const arrivesAt = now + durationMs;
-    startTrip(this.sql, this.rosterCache, entry, to, now, arrivesAt, hpHalf);
+    startTrip(this.sql, this.rosterCache, entry, to, now, arrivesAt, hpHalf, stealth);
     const trip: Trip = {
       playerId: entry.playerId,
       username: entry.username,
@@ -758,8 +770,9 @@ export class GameRoom extends DurableObject<Env> {
       to,
       departedAt: now,
       arrivesAt,
+      ...(stealth ? { stealth: true as const } : {}),
     };
-    this.botMemory.observe(trip);
+    if (!stealth) this.botMemory.observe(trip);
     return trip;
   }
 

@@ -115,7 +115,7 @@ export const breakD1 = (stub: DurableObjectStub<GameRoom>, broken: boolean) =>
 
 export type Internals = {
   rosterRow(id: string): object | undefined;
-  requestTravel(entry: object, to: unknown, now: number): Promise<void>;
+  requestTravel(entry: object, to: unknown, now: number, stealth?: boolean): Promise<void>;
   startDueDuels(now: number): void;
   checkAllBuildings: boolean;
   dirtyBuildings: Set<number>;
@@ -179,10 +179,10 @@ export const putIn = (stub: DurableObjectStub<GameRoom>, id: string, building: n
   });
 
 /** Asks the room to start a trip for `id`, as the player's message would. */
-export const travel = (stub: DurableObjectStub<GameRoom>, id: string, to: unknown) =>
+export const travel = (stub: DurableObjectStub<GameRoom>, id: string, to: unknown, stealth = false) =>
   runInDurableObject(stub, async (room) => {
     const internals = room as unknown as Internals;
-    await internals.requestTravel(internals.rosterRow(id)!, to, Date.now());
+    await internals.requestTravel(internals.rosterRow(id)!, to, Date.now(), stealth);
   });
 
 /**

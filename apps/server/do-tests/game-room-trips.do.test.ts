@@ -203,6 +203,36 @@ describe("trips", () => {
     expect(a.arrivesAt - Date.now()).toBe(travelDurationMs(distanceBetween(map, 0, map.count - 1), stepMs)); // across and down the whole grid
   });
 
+  test("a stealth trip takes 1.5 times as long, is told only to the traveller, and is not in anyone's sync", async () => {
+    const { stub } = await parkedMatch(120);
+    await putIn(stub, "a", at(0, 0));
+    const { messages } = await recording(stub, async (room) => {
+      const internals = room as unknown as Internals;
+      await internals.requestTravel(internals.rosterRow("a")!, at(1, 0), Date.now(), true);
+    });
+    const a = (await whereabouts(stub)).players.find((p) => p.id === "a")!;
+    expect(a.arrivesAt - Date.now()).toBe(stepMs * 1.5);
+    expect(messages.some((m) => m.type === "TRIPS_STARTED")).toBe(false);
+    const own = messages.find((m) => m.type === "SELF_UPDATE" && m.ids[0] === "a")!;
+    expect((own.self as { trip?: { stealth?: boolean } }).trip?.stealth).toBe(true);
+    const synced = await runInDurableObject(stub, (room) =>
+      (room as unknown as { currentTrips(): unknown[] }).currentTrips(),
+    );
+    expect(synced).toEqual([]);
+    // It stays hidden after the room restarts, and still arrives on time.
+    await evictDurableObject(stub);
+    const again = await runInDurableObject(stub, (room) =>
+      (room as unknown as { currentTrips(): unknown[] }).currentTrips(),
+    );
+    expect(again).toEqual([]);
+    clock.advance(stepMs * 1.5);
+    await runDurableObjectAlarm(stub);
+    expect((await whereabouts(stub)).players.find((p) => p.id === "a")).toMatchObject({
+      building: at(1, 0),
+      travelTo: null,
+    });
+  });
+
   test("a request to a building that does not exist, to the same building, or of the wrong type is ignored", async () => {
     const { stub } = await parkedMatch(120);
     await putIn(stub, "a", at(3, 0));

@@ -311,6 +311,17 @@ describe("MatchHeader", () => {
     expect(aiming.querySelector("[data-testid='badge-rocket'] button")?.textContent).toBe("Pick target");
   });
 
+  test("the movement slider offers Rapid and Stealth and reports the choice; without a handler it is not shown", async () => {
+    const chosen: boolean[] = [];
+    const host = await mount(<MatchHeader {...props} stealth={false} onStealthChange={(v) => chosen.push(v)} />);
+    const buttons = [...host.querySelectorAll("[data-testid='movement-choice'] button")] as HTMLElement[];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Rapid", "Stealth"]);
+    expect(buttons[0].getAttribute("aria-pressed")).toBe("true");
+    await click(buttons[1]);
+    expect(chosen).toEqual([true]);
+    expect((await mount(<MatchHeader {...props} />)).querySelector("[data-testid='movement-choice']")).toBeNull();
+  });
+
   test("the kill feed shows each kill with its time, newest last in reading order", async () => {
     const at = new Date(2026, 0, 1, 9, 5, 7).getTime();
     const announcements = [

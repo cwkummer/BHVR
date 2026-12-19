@@ -67,6 +67,8 @@ export type PlacedPlayer = {
   departedAt: number;
   arrivesAt: number;
   hpHalf: number;
+  /** Whether the current trip is a stealth trip (absent counts as no). */
+  tripHidden?: boolean;
 };
 
 /** The public trip of a player who is travelling, or null when they are inside a building. */
@@ -79,6 +81,7 @@ export function toTrip(p: PlacedPlayer): Trip | null {
     to: p.travelTo,
     departedAt: p.departedAt,
     arrivesAt: p.arrivesAt,
+    ...(p.tripHidden ? { stealth: true as const } : {}),
   };
 }
 

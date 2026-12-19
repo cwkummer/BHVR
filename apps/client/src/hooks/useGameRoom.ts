@@ -514,8 +514,11 @@ export function useGameRoom(
     [sendMessage],
   );
 
-  /** Asks the room to start a trip to building `to`. The room decides whether it is allowed. */
-  const sendTravel = useCallback((to: number) => sendMessage({ type: "TRAVEL", to }), [sendMessage]);
+  /** Asks the room to start a trip to building `to`, in stealth if asked. The room decides whether it is allowed. */
+  const sendTravel = useCallback(
+    (to: number, stealth = false) => sendMessage({ type: "TRAVEL", to, ...(stealth ? { stealth: true } : {}) }),
+    [sendMessage],
+  );
 
   /** Fires a rocket at building `to`. The room decides whether it is allowed; the answer is `ROCKETS_LAUNCHED`. */
   const sendFireRocket = useCallback((to: number) => sendMessage({ type: "FIRE_ROCKET", to }), [sendMessage]);

@@ -110,6 +110,10 @@ The room is the authoritative game server for one match. It is created by the lo
   trip and HP. A reconnecting client gets only the trips in progress. The room announces trips (`TRIPS_STARTED`)
   at once, one message to each player per trip (`MATCH_TRIP_ANNOUNCE_MS` can batch them, for example 1000 for one message a second; see
   `docs/decisions.md`); the traveller's own `SELF_UPDATE` is not delayed.
+  **Rapid and Stealth.** A slider in the match panel picks how the player moves (`TRAVEL {to, stealth?}`). Rapid is the movement
+  above. Stealth makes the trip take 1.5 times as long (5 seconds becomes 7.5), and the trip is told to nobody but the
+  traveller (their own `SELF_UPDATE`, whose `trip.stealth` is true): it is not announced, not in anyone's `SYNC_STATE` and not
+  heard by the bots. Arrivals, duels and loot work as usual. Bots always move at Rapid.
   The buildings with a running duel (`DUEL_BUILDINGS`) and the rockets in flight are announced the same way; the map draws them red and flashing every 5 seconds. A player who walked into
   a building with a running duel and leaves before it ends gets a trip `MATCH_DUEL_AVOID_DELAY_MS` (3 seconds) longer, and a notice ("Delayed avoiding the ongoing duel").
 - **Stats.** Every time a player joins a lobby they pick a build (5/4/3 assigned to Attack, Defense and

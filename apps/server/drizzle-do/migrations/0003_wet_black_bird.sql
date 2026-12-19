@@ -1,0 +1,1 @@
+ALTER TABLE `roster` ADD `trip_hidden` integer DEFAULT false NOT NULL;

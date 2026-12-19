@@ -191,8 +191,9 @@ export const CLOSE_MATCH_OVER = 4003;
  * Messages sent by connected clients over the room WebSocket.
  */
 export type ClientMessage =
-  // Start a trip to another building. Allowed only from a building, not during a duel or another trip.
-  | { type: "TRAVEL"; to: number }
+  // Start a trip to another building. Allowed only from a building, not during a duel or another trip. With `stealth`
+  // the trip takes `MOVEMENT.STEALTH_FACTOR` times as long and is shown to nobody but the traveller.
+  | { type: "TRAVEL"; to: number; stealth?: boolean }
   // The player's choice for the current round of their duel; the last choice before the round ends counts. Flee is
   // refused before round 3, and a choice cannot be changed after haste (Attack) or chicken (Flee) was used this round.
   | { type: "DUEL_ACTION"; battleId: string; round: number; action: DuelAction }
