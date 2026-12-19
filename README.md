@@ -16,20 +16,21 @@ out (there is no spectating), and the last player standing wins.
 
 This README describes the system and how to run it. The detail lives in `docs/`:
 
-| Document                                                 | What it covers                                                                                                                       |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [`docs/contributing.md`](docs/contributing.md)           | How a change is made: branches, one commit per change with its docs, which checks to run, CI and `main`.                             |
-| [`docs/configuration.md`](docs/configuration.md)         | Every secret, environment variable and binding the Worker and client read, with defaults and allowed values.                         |
-| [`docs/client.md`](docs/client.md)                       | The React client: its files, which screen is shown when, sessions, the match connection and its tests.                               |
-| [`docs/troubleshooting.md`](docs/troubleshooting.md)     | Common problems setting up, running and testing locally, and their fixes.                                                            |
-| [`docs/integration-tests.md`](docs/integration-tests.md) | The integration suite: how it works, how to run a file, how to write a test, the list of test files, and debugging.                  |
-| [`docs/bots.md`](docs/bots.md)                           | The scripted bots used by the load tests and one integration test, and why they act the way they do.                                 |
-| [`docs/admin.md`](docs/admin.md)                         | Marking a user as an admin in D1, and the admin's "Fill with bots" button that adds server-played bots to the queue.                 |
-| [`docs/load-tests.md`](docs/load-tests.md)               | The load tests: scripts, settings, examples, the report and the usage log.                                                           |
-| [`docs/ci-scripts.md`](docs/ci-scripts.md)               | Watching CI from the command line and fast-forwarding `main` once the branch CI is green.                                            |
-| [`docs/code-review.md`](docs/code-review.md)             | The plan for reviewing the whole repository in 18 chunks, what each chunk is checked for, and the status of each.                    |
-| [`docs/planned.md`](docs/planned.md)                     | Features and changes agreed but not built yet.                                                                                       |
-| [`docs/decisions.md`](docs/decisions.md)                 | The log of decisions that shape the code, the tests and the workflow, with the reason for each. Add to it when you decide something. |
+| Document                                                 | What it covers                                                                                                                               |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/contributing.md`](docs/contributing.md)           | How a change is made: branches, one commit per change with its docs, which checks to run, CI and `main`.                                     |
+| [`docs/configuration.md`](docs/configuration.md)         | Every secret, environment variable and binding the Worker and client read, with defaults and allowed values.                                 |
+| [`docs/client.md`](docs/client.md)                       | The React client: its files, which screen is shown when, sessions, the match connection and its tests.                                       |
+| [`docs/troubleshooting.md`](docs/troubleshooting.md)     | Common problems setting up, running and testing locally, and their fixes.                                                                    |
+| [`docs/integration-tests.md`](docs/integration-tests.md) | The integration suite: how it works, how to run a file, how to write a test, the list of test files, and debugging.                          |
+| [`docs/bots.md`](docs/bots.md)                           | The scripted bots used by the load tests and one integration test, and why they act the way they do.                                         |
+| [`docs/admin.md`](docs/admin.md)                         | Marking a user as an admin in D1, and the admin's "Fill with bots" button that adds server-played bots to the queue.                         |
+| [`docs/load-tests.md`](docs/load-tests.md)               | The load tests: scripts, settings, examples, the report and the usage log.                                                                   |
+| [`docs/cloudflare-costs.md`](docs/cloudflare-costs.md)   | What a match costs on Cloudflare: billing rules, measured usage per match, cost per 1,000 matches and how many fit in the Free and $5 plans. |
+| [`docs/ci-scripts.md`](docs/ci-scripts.md)               | Watching CI from the command line and fast-forwarding `main` once the branch CI is green.                                                    |
+| [`docs/code-review.md`](docs/code-review.md)             | The plan for reviewing the whole repository in 18 chunks, what each chunk is checked for, and the status of each.                            |
+| [`docs/planned.md`](docs/planned.md)                     | Features and changes agreed but not built yet.                                                                                               |
+| [`docs/decisions.md`](docs/decisions.md)                 | The log of decisions that shape the code, the tests and the workflow, with the reason for each. Add to it when you decide something.         |
 
 ---
 
