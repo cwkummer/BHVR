@@ -360,5 +360,5 @@ function randomBotStats(): PlayerDuelStats {
     [4, 4, 4],
   ];
   const [attack, defense, stamina] = spreads[cryptoRandom.nextInt(spreads.length)];
-  return { attack, defense, stamina, weaponBonus: 0, armorBonus: 0 };
+  return { attack, defense, stamina };
 }

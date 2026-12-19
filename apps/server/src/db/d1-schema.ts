@@ -14,10 +14,8 @@ export const users = sqliteTable(
     // The name folded for comparing (`usernameKey` in shared/username.ts), written with every username. A unique index on
     // it makes names unique ignoring case for every script, which SQLite's own `lower()` (A to Z only) cannot.
     usernameKey: text("username_key").notNull(),
-    // Equipment bonuses (weapon 0-7, armor 0-5); there is no way to earn gear yet, so they stay 0. Attack, Defense and
-    // Stamina are not stored: a player picks them each time they join the lobby, for that game only.
-    weaponBonus: integer("weapon_bonus").notNull().default(0),
-    armorBonus: integer("armor_bonus").notNull().default(0),
+    // Attack, Defense and Stamina are not stored: a player picks them each time they join the lobby, for that game only.
+    // Gear is not stored either: a match's weapons and armor are items in its room, and are gone when it ends.
     // The match the player is assigned to, or null when they are free to queue. It is set when the lobby builds
     // a match's roster and cleared when the player leaves the results or elimination screen, so a player always
     // returns to the same match until they have seen how it ended.

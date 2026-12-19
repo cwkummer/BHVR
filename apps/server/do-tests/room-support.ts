@@ -42,8 +42,6 @@ export const player = (id: string): MatchSpec["players"][number] => ({
   attack: 5,
   defense: 4,
   stamina: 3,
-  weaponBonus: 0,
-  armorBonus: 0,
 });
 
 /** A room for a match of three players, with its match recorded in D1 as the lobby would have. */

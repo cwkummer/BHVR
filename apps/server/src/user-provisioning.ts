@@ -84,8 +84,6 @@ export async function findOrCreateUser(
       googleSub: googleUser.googleSub,
       email: googleUser.email,
       username: candidateUsername(googleUser, attempt, hex),
-      weaponBonus: 0,
-      armorBonus: 0,
     });
     const created = await store.findByGoogleSub(googleUser.googleSub);
     if (created) return created;
@@ -134,7 +132,7 @@ export function d1UserStore(db: DrizzleD1Database): UserStore {
 }
 
 /** The part of a user row that is sent to the client. */
-export type PublicUserProfile = Pick<UserProfile, "id" | "username" | "weaponBonus" | "armorBonus">;
+export type PublicUserProfile = Pick<UserProfile, "id" | "username">;
 
 /**
  * Projects a D1 `UserProfile` row into `PublicUserProfile` for API responses. The e-mail address and Google
@@ -145,8 +143,6 @@ export function toPublicProfile(profile: UserProfile): PublicUserProfile {
   return {
     id: profile.id,
     username: profile.username,
-    weaponBonus: profile.weaponBonus,
-    armorBonus: profile.armorBonus,
   };
 }
 

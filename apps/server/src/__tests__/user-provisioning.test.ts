@@ -50,9 +50,9 @@ function sqliteStore(db: Database): UserStore {
     },
     async insertIgnoringConflicts(u: NewUser) {
       db.query(
-        `INSERT OR IGNORE INTO users (id, google_sub, email, username, username_key, weapon_bonus, armor_bonus)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(u.id, u.googleSub, u.email, u.username, usernameKey(u.username), u.weaponBonus ?? 0, u.armorBonus ?? 0);
+        `INSERT OR IGNORE INTO users (id, google_sub, email, username, username_key)
+         VALUES (?, ?, ?, ?, ?)`,
+      ).run(u.id, u.googleSub, u.email, u.username, usernameKey(u.username));
     },
     async updateUsername(id, username) {
       try {
@@ -267,8 +267,6 @@ describe("d1UserStore", () => {
       googleSub: "s",
       email: "e",
       username: "Hero-1",
-      weaponBonus: 0,
-      armorBonus: 0,
     });
     expect(calls).toEqual(["insert:Hero-1"]);
   });
@@ -328,13 +326,11 @@ describe("toPublicProfile", () => {
       googleSub: "sub-1",
       email: "player@example.com",
       username: "Hero",
-      weaponBonus: 2,
-      armorBonus: 1,
       matchId: null,
     };
     const profile = toPublicProfile(row as never);
-    expect(profile).toEqual({ id: "u1", username: "Hero", weaponBonus: 2, armorBonus: 1 });
-    expect(Object.keys(profile).sort()).toEqual(["armorBonus", "id", "username", "weaponBonus"]);
+    expect(profile).toEqual({ id: "u1", username: "Hero" });
+    expect(Object.keys(profile).sort()).toEqual(["id", "username"]);
   });
 });
 

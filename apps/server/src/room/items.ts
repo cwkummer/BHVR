@@ -93,6 +93,23 @@ export function withItem(carry: Carry, item: Pick<ItemRow, "kind" | "value">): C
   return { ...carry, inventory: { ...carry.inventory, [item.kind]: (carry.inventory[item.kind] ?? 0) + 1 } };
 }
 
+/**
+ * A player's weapon and armor bonuses: the sum of the weapons and armor they carry. They are not stored (picking
+ * something up writes the item only), so this is the one place they come from.
+ */
+export function gearOf(carried: readonly Pick<ItemRow, "kind" | "value">[]): {
+  weaponBonus: number;
+  armorBonus: number;
+} {
+  let weaponBonus = 0;
+  let armorBonus = 0;
+  for (const item of carried) {
+    if (item.kind === "weapon") weaponBonus += item.value;
+    else if (item.kind === "armor") armorBonus += item.value;
+  }
+  return { weaponBonus, armorBonus };
+}
+
 /** What an item is called when it is announced to its new owner. */
 export function gained(item: Pick<ItemRow, "kind" | "value">): GainedItem {
   return item.kind === "weapon" || item.kind === "armor"

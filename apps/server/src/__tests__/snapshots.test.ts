@@ -14,13 +14,12 @@ describe("trips and self state", () => {
     departedAt: 100,
     arrivesAt: 200,
     hpHalf: 30,
-    weaponBonus: 2,
-    armorBonus: 1,
   };
+  const gear = { weaponBonus: 2, armorBonus: 1 };
 
   test("a player inside a building has no public trip and knows their building", () => {
     expect(toTrip(base)).toBeNull();
-    expect(toSelfState(base, 38, { haste: 1 })).toEqual({
+    expect(toSelfState(base, 38, { haste: 1 }, gear)).toEqual({
       username: "Ann",
       buildingId: 3,
       trip: null,
@@ -36,7 +35,7 @@ describe("trips and self state", () => {
     const moving = { ...base, travelTo: 9 };
     const trip = { playerId: "p1", username: "Ann", from: 3, to: 9, departedAt: 100, arrivesAt: 200 };
     expect(toTrip(moving)).toEqual(trip);
-    expect(toSelfState(moving, 38, {})).toEqual({
+    expect(toSelfState(moving, 38, {}, gear)).toEqual({
       username: "Ann",
       buildingId: null,
       trip,

@@ -14,7 +14,7 @@ type Row = Record<string, SqlStorageValue>;
 
 // The roster's columns, and the active duel each player is in, taken from the battles table (the roster does not store it).
 const ROSTER_COLUMNS =
-  "player_id, username, attack, defense, stamina, weapon_bonus, armor_bonus, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, is_bot, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
+  "player_id, username, attack, defense, stamina, place, eliminated_at, absent_since, has_connected, building_id, arrived_at, travel_to, departed_at, arrives_at, hp_half, is_bot, (SELECT b.id FROM battles b WHERE b.status = 'ACTIVE' AND (b.player1_id = roster.player_id OR b.player2_id = roster.player_id) LIMIT 1) AS battle_id";
 
 /** The room's reads: the roster's rows, and the duels it looks up. */
 export const READ_SQL = {
@@ -40,7 +40,6 @@ export const WRITE_SQL = {
   completeArrival: "UPDATE roster SET building_id = ?, travel_to = NULL, arrived_at = ? WHERE player_id = ?",
   markAbsent: "UPDATE roster SET absent_since = ? WHERE player_id = ? AND absent_since IS NULL AND place IS NULL",
   leaveDuel: "UPDATE roster SET hp_half = ? WHERE player_id = ?",
-  setGear: "UPDATE roster SET weapon_bonus = ?, armor_bonus = ? WHERE player_id = ?",
   eliminate: "UPDATE roster SET place = ?, eliminated_at = ?, travel_to = NULL WHERE player_id = ?",
   insertBattle:
     "INSERT INTO battles (id, building_id, player1_id, player2_id, fighters_json, rounds_json, round, round_started_at, round_ends_at, hp1_half, hp2_half, action1, action2, status, uses_json, arriver_id, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -63,8 +62,6 @@ const toRoster = (r: Row): RosterRow => ({
   attack: r.attack as number,
   defense: r.defense as number,
   stamina: r.stamina as number,
-  weaponBonus: r.weapon_bonus as number,
-  armorBonus: r.armor_bonus as number,
   place: r.place as number | null,
   eliminatedAt: r.eliminated_at as number | null,
   absentSince: r.absent_since as number | null,
@@ -203,17 +200,6 @@ export const markAbsent = (sql: SqlStorage, cache: RosterCache, playerId: string
  */
 export const setBattle = (cache: RosterCache, playerId: string, battleId: string) => {
   cache.patch(playerId, { battleId });
-};
-
-/** Changes a player's weapon and armor bonuses (they picked something up). */
-export const setGear = (
-  sql: SqlStorage,
-  cache: RosterCache,
-  playerId: string,
-  gear: { weaponBonus: number; armorBonus: number },
-) => {
-  run(sql, WRITE_SQL.setGear, gear.weaponBonus, gear.armorBonus, playerId);
-  cache.patch(playerId, gear);
 };
 
 /** Takes a player out of their duel and keeps the hit points they have left (delete the duel's row too). */

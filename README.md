@@ -114,8 +114,8 @@ The room is the authoritative game server for one match. It is created by the lo
   a building with a running duel and leaves before it ends gets a trip `MATCH_DUEL_AVOID_DELAY_MS` (3 seconds) longer, and a notice ("Delayed avoiding the ongoing duel").
 - **Stats.** Every time a player joins a lobby they pick a build (5/4/3 assigned to Attack, Defense and
   Stamina in any order, or 4/4/4). The choice is sent with `/api/join`, kept in the lobby queue and then on the
-  match roster, and applies to **that game only**; the next lobby asks again. Weapon and armor bonuses stored on the
-  account are all 0 for now; in a match they come from the gear a player picks up (see **Items**).
+  match roster, and applies to **that game only**; the next lobby asks again. Weapon and armor bonuses are not stored
+  on the account: a player starts a match with none, and in a match they are the sum of the gear they carry (see **Items**).
 - **Duels.** Players waiting in a building (not in a duel) are ordered by arrival (ties: departure time, then id)
   and paired two by two at once; when a duel ends, the winner immediately fights the next waiting player. A waiting
   player who is not paired can leave at any time. Two unengaged players inside the same building start a duel (rules in `apps/server/src/duel/`,
@@ -149,7 +149,7 @@ The room is the authoritative game server for one match. It is created by the lo
     **A duel comes before the loot**: an arrival that starts a duel takes nothing until it wins (the winner who
     arrived then takes what was lying in the building, before looting the loser). Fleeing takes nothing.
   - **Gear** (weapons and armor) is not carried as inventory: it adds to the player's weapon bonus (up to +7) or armor
-    bonus (up to +5), and stacks. A piece that would pass the maximum stays in the building. It is still tracked as an
+    bonus (up to +5), and stacks (the bonus is worked out from the pieces the player owns, not stored). A piece that would pass the maximum stays in the building. It is still tracked as an
     item, because it can be taken from the loser of a duel.
   - **Consumables** are carried, at most 3 minor heals, 4 medium heals, 5 large heals, 2 haste, 2 chicken and 2 rockets, and listed in the duel screen. A player may use
     **one per round** (`USE_ITEM`). A heal is free: it works at once (never above the

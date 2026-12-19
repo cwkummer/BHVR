@@ -39,12 +39,11 @@ export const matchState = sqliteTable("match_state", {
 export const roster = sqliteTable("roster", {
   playerId: text("player_id").primaryKey(),
   username: text("username").notNull(),
-  // The stats this player chose for this game (their gear is the account's, read when the match was created).
+  // The stats this player chose for this game. Their gear is not stored: it is the sum of the weapons and armor they
+  // carry (`gearOf` in `room/items.ts`), so picking something up writes only the item.
   attack: integer("attack").notNull().default(0),
   defense: integer("defense").notNull().default(0),
   stamina: integer("stamina").notNull().default(0),
-  weaponBonus: integer("weapon_bonus").notNull().default(0),
-  armorBonus: integer("armor_bonus").notNull().default(0),
   place: integer("place"),
   eliminatedAt: integer("eliminated_at"),
   // When the player went away (epoch ms): from the start of the match until they first connect, and from the moment

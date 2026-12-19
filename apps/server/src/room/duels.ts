@@ -4,7 +4,7 @@
  * rules themselves live in `../duel/rules.ts`.
  */
 import type { DuelAction, DuelFighter, DuelItemUse, DuelRound } from "shared/protocol";
-import { DUEL_CONFIG, type DuelConfig } from "../duel/config";
+import { type CoreStats, DUEL_CONFIG, type DuelConfig } from "../duel/config";
 import type { RandomSource } from "../duel/random";
 import { createFighter, type DuelStats, type Fighter, type RoundEffects, resolveRound } from "../duel/rules";
 
@@ -106,8 +106,9 @@ export function publicFighter(f: StoredFighter): DuelFighter {
 export type Duelist = { id: string; username: string; stats: DuelStats; hpHalf: number; isBot?: boolean };
 
 /** A player's maximum hit points (half-points) for the stats they chose: what they start the match with. */
-export function maxHpHalfFor(stats: DuelStats, config: DuelConfig = DUEL_CONFIG): number {
-  return createFighter("max-hp", stats, config).maxHpHalf;
+export function maxHpHalfFor(stats: CoreStats, config: DuelConfig = DUEL_CONFIG): number {
+  // Gear does not change hit points, so none is passed.
+  return createFighter("max-hp", { ...stats, weaponBonus: 0, armorBonus: 0 }, config).maxHpHalf;
 }
 
 /** The two fighters of a new duel as sent to the players (and stored), each with the hit points they bring. */

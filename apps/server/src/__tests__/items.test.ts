@@ -21,6 +21,7 @@ import {
   drawLoot,
   drawSome,
   gained,
+  gearOf,
   type ItemRow,
   inventoryOf,
   layOutLoot,
@@ -192,6 +193,19 @@ describe("laying out the loot", () => {
 });
 
 describe("carrying", () => {
+  test("gear is the sum of the weapons and armor carried; consumables add nothing", () => {
+    expect(gearOf([])).toEqual({ weaponBonus: 0, armorBonus: 0 });
+    expect(
+      gearOf([
+        { kind: "weapon", value: 3 },
+        { kind: "weapon", value: 2 },
+        { kind: "armor", value: 1 },
+        { kind: "haste", value: 0 },
+        { kind: "heal_minor", value: 0 },
+      ]),
+    ).toEqual({ weaponBonus: 5, armorBonus: 1 });
+  });
+
   test("gear stops at its maximum and each consumable at its own stack limit", () => {
     expect(DUEL_CONFIG.WEAPON_MAX).toBe(7);
     expect(canTake({ kind: "weapon", value: 3 }, { ...empty, weaponBonus: 4 })).toBe(true);

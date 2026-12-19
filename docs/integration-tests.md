@@ -134,7 +134,7 @@ Rules that keep tests independent:
 - **A player stays in their match until it ends.** A user who is in a match cannot join another. So each test uses its own users (`alice1`, `bob1`, `cara1` for the first test, `alice2`... for the second). A file therefore creates a list of users big enough for all its tests.
 - **Each file has its own database.** Files never share users, rooms or state.
 - **Close clients after every test.** The usual `afterEach` closes every client the test opened and waits 200 ms.
-- **Gear** can be seeded (`weaponBonus`, `armorBonus`) or changed through `server.db`.
+- **Gear** is not stored anywhere: it is what a player's weapons and armor add up to, and they begin a match with none. Nothing can seed it from here (see Items below).
 - **Items** cannot be seeded from here: the room lays out random loot in its own SQLite when the match starts, and a client sees only its own inventory. Anything that needs known items is a Durable Object test (`do-tests/game-room-items.do.test.ts`), which writes the room's `items` table directly. The test client records what a player gets (`gains`, `useItem`), and the bots use items (see [bots.md](bots.md)).
 - **What a client sees of a duel** has no dice, totals or gear, so `expectConsistentRounds` checks only the damage, the hit points after each heal and attack, and that fleeing players do not attack. The attack formula is tested on the rules themselves (`duel.test.ts`).
 

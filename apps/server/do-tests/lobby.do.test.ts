@@ -14,7 +14,7 @@ import { LOBBY_STALE_MS } from "../src/lobby-config";
 import { useFakeClock } from "./clock";
 
 const COUNTDOWN_MS = Number(env.MATCH_START_WAIT_SECONDS) * 1_000;
-const STATS = { attack: 5, defense: 4, stamina: 3, weaponBonus: 0, armorBonus: 0 };
+const STATS = { attack: 5, defense: 4, stamina: 3 };
 
 let lobbyNumber = 0;
 let userNumber = 0;

@@ -30,6 +30,7 @@ describe("items", () => {
     recordDuelAction(entry: object, msg: object): void;
     shareOutItemsInTx(loser: string, building: number, winner: string | null, arriver: string | null): unknown;
     eliminateInTx(id: string, now: number): unknown;
+    selfState(entry: object): { weaponBonus: number; armorBonus: number };
   };
   /** Dice and coin that always answer 0: the first fighter in the duel goes first and every roll is a 1, so each hit does the least (1 half-point). */
   const noDamage = { nextInt: () => 0 };
@@ -58,24 +59,13 @@ describe("items", () => {
     (await itemRows(stub)).filter((i) => i.owner === owner).map((i) => i.id);
   const inBuilding = async (stub: DurableObjectStub<GameRoom>, building: number) =>
     (await itemRows(stub)).filter((i) => i.building === building).map((i) => i.id);
-  const setBonuses = (stub: DurableObjectStub<GameRoom>, id: string, weapon: number, armor: number) =>
-    runInDurableObject(stub, (room, state) => {
-      forgetRosterRows(room);
-      state.storage.sql.exec(
-        "UPDATE roster SET weapon_bonus = ?, armor_bonus = ? WHERE player_id = ?",
-        weapon,
-        armor,
-        id,
-      );
-    });
+  /** The gear the room tells a player they have (it is not stored: it is what their items add up to). */
   const bonusesOf = (stub: DurableObjectStub<GameRoom>, id: string) =>
-    runInDurableObject(
-      stub,
-      (_room, state) =>
-        state.storage.sql
-          .exec("SELECT weapon_bonus AS weapon, armor_bonus AS armor FROM roster WHERE player_id = ?", id)
-          .toArray()[0] as { weapon: number; armor: number },
-    );
+    runInDurableObject(stub, (room) => {
+      const r = room as unknown as ItemInternals;
+      const self = r.selfState(r.rosterRow(id));
+      return { weapon: self.weaponBonus, armor: self.armorBonus };
+    });
   const battleRow = (stub: DurableObjectStub<GameRoom>) =>
     runInDurableObject(
       stub,
@@ -144,8 +134,8 @@ describe("items", () => {
 
   test("what would pass a bonus or a stack stays in the building", async () => {
     const { stub } = await parkedMatch(120);
-    await setBonuses(stub, "a", 6, 0);
     await seedItems(stub, [
+      [9, "weapon", 6, "a", null], // a already carries +6
       [1, "weapon", 3, null, 5],
       [2, "weapon", 1, null, 5],
       [3, "chicken", 0, "a", null],
@@ -154,7 +144,7 @@ describe("items", () => {
     ]);
     await arrive(stub, "a", at(1, 1));
     expect(await inBuilding(stub, 5)).toEqual([1, 5]); // +3 would make 9; a third chicken does not fit (2 at most)
-    expect(await ownedBy(stub, "a")).toEqual([2, 3, 4]);
+    expect(await ownedBy(stub, "a")).toEqual([2, 3, 4, 9]);
     expect(await bonusesOf(stub, "a")).toEqual({ weapon: 7, armor: 0 });
   });
 
@@ -174,8 +164,8 @@ describe("items", () => {
 
   test("the winner who arrived takes the building's loot first, then what is drawn from the loser; a drawn item that does not fit is left behind and the rest is lost", async () => {
     const { stub } = await parkedMatch(120);
-    await setBonuses(stub, "a", 6, 0);
     await seedItems(stub, [
+      [9, "weapon", 6, "a", null], // a already carries +6
       [1, "armor", 2, null, 5], // lying in the building
       [2, "weapon", 3, "b", null], // the loser's weapon: a would pass +7
       [3, "armor", 1, "b", null],
@@ -192,7 +182,7 @@ describe("items", () => {
     expect(mine).toContain(1); // the loot that was in the building
     expect(mine).toContain(3); // the loser's only armor
     expect(mine).not.toContain(2); // the weapon would overcap, so it stays in the building
-    expect(mine.filter((id) => id >= 4)).toHaveLength(2); // two of the three consumables
+    expect(mine.filter((id) => id >= 4 && id < 9)).toHaveLength(2); // two of the three consumables
     // The consumable that was not drawn is lost: not taken, not left in the building, and out of reach on b's row.
     const lost = (await ownedBy(stub, "b"))[0];
     expect(await ownedBy(stub, "b")).toHaveLength(1);

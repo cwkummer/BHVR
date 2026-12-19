@@ -226,8 +226,6 @@ const app = baseApp
       d1
         .select({
           username: users.username,
-          weaponBonus: users.weaponBonus,
-          armorBonus: users.armorBonus,
           matchId: users.matchId,
           isAdmin: users.isAdmin,
         })
@@ -259,7 +257,7 @@ const app = baseApp
 
     let stats: PlayerDuelStats | null = null;
     if (rawBody !== null) {
-      stats = parseChosenStats(rawBody, user);
+      stats = parseChosenStats(rawBody);
       if (!stats) {
         return c.json(
           { error: "Invalid stats: use 5, 4 and 3 in any order, or 4, 4 and 4", code: "INVALID_STATS" },

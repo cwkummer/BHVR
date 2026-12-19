@@ -67,8 +67,6 @@ export type PlacedPlayer = {
   departedAt: number;
   arrivesAt: number;
   hpHalf: number;
-  weaponBonus: number;
-  armorBonus: number;
 };
 
 /** The public trip of a player who is travelling, or null when they are inside a building. */
@@ -85,7 +83,12 @@ export function toTrip(p: PlacedPlayer): Trip | null {
 }
 
 /** What a player is told about themselves: where they are, their hit points, their gear and the consumables they carry. */
-export function toSelfState(p: PlacedPlayer, maxHpHalf: number, inventory: Inventory): SelfState {
+export function toSelfState(
+  p: PlacedPlayer,
+  maxHpHalf: number,
+  inventory: Inventory,
+  gear: { weaponBonus: number; armorBonus: number },
+): SelfState {
   const trip = toTrip(p);
   return {
     username: p.username,
@@ -93,8 +96,8 @@ export function toSelfState(p: PlacedPlayer, maxHpHalf: number, inventory: Inven
     trip,
     hpHalf: p.hpHalf,
     maxHpHalf,
-    weaponBonus: p.weaponBonus,
-    armorBonus: p.armorBonus,
+    weaponBonus: gear.weaponBonus,
+    armorBonus: gear.armorBonus,
     inventory,
   };
 }

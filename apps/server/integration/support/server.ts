@@ -25,9 +25,6 @@ export type SeedUser = {
   username: string;
   /** The account's email; default `<id>@example.test`, which the room treats as a bot (a real player has their own address). */
   email?: string;
-  /** Gear (stats are chosen per game when joining a lobby). */
-  weaponBonus?: number;
-  armorBonus?: number;
 };
 
 /** What bots need to play against a Worker: where it is and how to sign in as a seeded user. */
@@ -108,19 +105,9 @@ async function boot(users: SeedUser[], options: StartOptions, started: Started):
   started.db = db;
   db.run("PRAGMA busy_timeout = 5000");
 
-  const insert = db.prepare(
-    "INSERT INTO users (id, google_sub, email, username, username_key, weapon_bonus, armor_bonus) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  );
+  const insert = db.prepare("INSERT INTO users (id, google_sub, email, username, username_key) VALUES (?, ?, ?, ?, ?)");
   for (const u of users) {
-    insert.run(
-      u.id,
-      `sub-${u.id}`,
-      u.email ?? `${u.id}@example.test`,
-      u.username,
-      usernameKey(u.username),
-      u.weaponBonus ?? 0,
-      u.armorBonus ?? 0,
-    );
+    insert.run(u.id, `sub-${u.id}`, u.email ?? `${u.id}@example.test`, u.username, usernameKey(u.username));
   }
 
   const port = await freePort();

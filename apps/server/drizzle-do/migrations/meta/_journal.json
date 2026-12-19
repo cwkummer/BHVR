@@ -36,6 +36,13 @@
       "when": 1797590343047,
       "tag": "0004_sudden_talisman",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797676928777,
+      "tag": "0005_outstanding_northstar",
+      "breakpoints": true
     }
   ]
 }

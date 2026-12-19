@@ -108,7 +108,7 @@ Duration is a small line only because the room hibernates between messages. If s
 - They come from one match. A human match will differ: people send fewer messages than bots and some matches end early. Message counts and alarms move the request and row lines.
 - The lobby's 222 RPC calls in that window include the load test's own polling, so DO requests may be overstated. A pull of a quiet hour on real traffic would tighten it.
 - Matches with room bots and no sockets cannot hibernate and cost much more duration (34 GB-s for one measured match).
-- A duel choice that changes nothing (Attack over an empty choice) is no longer written; see `decisions.md`. In a local run, choices had been 17% of the room's SQL rows written, so the per-match rows above are now somewhat high. Re-measure to update them.
+- A duel choice that changes nothing (Attack over an empty choice) is no longer written; see `decisions.md`. In a local run, choices had been 17% of the room's SQL rows written, so the per-match rows above are now somewhat high. Re-measure to update them. Gear is no longer written either (98 more rows per game in the same run); see `decisions.md`.
 - The biggest saving available is fewer alarms: about 740 per match, each one a request and a row written.
 
 Re-measure with `bun run cf:analytics <from> <to>` after a load run (see `load-tests.md`), then update the per-match table and recompute.

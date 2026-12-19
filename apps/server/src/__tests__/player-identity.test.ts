@@ -32,9 +32,7 @@ describe("bot accounts (isBotEmail)", () => {
 });
 
 describe("stats chosen for a game", () => {
-  const gear = { weaponBonus: 7, armorBonus: 5 };
-
-  test("accepts every build, adds the gear and drops unknown fields", () => {
+  test("accepts every build and drops unknown fields", () => {
     for (const [attack, defense, stamina] of [
       [5, 4, 3],
       [5, 3, 4],
@@ -44,29 +42,17 @@ describe("stats chosen for a game", () => {
       [3, 4, 5],
       [4, 4, 4],
     ]) {
-      expect(parseChosenStats({ attack, defense, stamina, extra: 1 }, gear)).toEqual({
-        attack,
-        defense,
-        stamina,
-        ...gear,
-      });
+      expect(parseChosenStats({ attack, defense, stamina, extra: 1 })).toEqual({ attack, defense, stamina });
     }
   });
 
   test("rejects 0/0/0, other arrays, impossible values and non-objects", () => {
-    expect(parseChosenStats(null, gear)).toBeNull();
-    expect(parseChosenStats("5/4/3", gear)).toBeNull();
-    expect(parseChosenStats({ attack: 0, defense: 0, stamina: 0 }, gear)).toBeNull();
-    expect(parseChosenStats({ attack: 5, defense: 5, stamina: 3 }, gear)).toBeNull();
-    expect(parseChosenStats({ attack: 4.5, defense: 4, stamina: 3.5 }, gear)).toBeNull();
-    expect(parseChosenStats({ attack: "4", defense: 4, stamina: 4 }, gear)).toBeNull();
-    expect(parseChosenStats({ attack: 5, defense: 4 }, gear)).toBeNull();
-  });
-
-  test("rejects gear outside 0–7 weapon and 0–5 armor", () => {
-    const ok = { attack: 5, defense: 4, stamina: 3 };
-    expect(parseChosenStats(ok, { weaponBonus: 8, armorBonus: 0 })).toBeNull();
-    expect(parseChosenStats(ok, { weaponBonus: 0, armorBonus: 6 })).toBeNull();
-    expect(parseChosenStats(ok, { weaponBonus: -1, armorBonus: 0 })).toBeNull();
+    expect(parseChosenStats(null)).toBeNull();
+    expect(parseChosenStats("5/4/3")).toBeNull();
+    expect(parseChosenStats({ attack: 0, defense: 0, stamina: 0 })).toBeNull();
+    expect(parseChosenStats({ attack: 5, defense: 5, stamina: 3 })).toBeNull();
+    expect(parseChosenStats({ attack: 4.5, defense: 4, stamina: 3.5 })).toBeNull();
+    expect(parseChosenStats({ attack: "4", defense: 4, stamina: 4 })).toBeNull();
+    expect(parseChosenStats({ attack: 5, defense: 4 })).toBeNull();
   });
 });

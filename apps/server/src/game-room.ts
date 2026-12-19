@@ -113,6 +113,7 @@ import { ItemStore } from "./room/item-store";
 import {
   drawLoot,
   gained,
+  gearOf,
   type ItemRow,
   inventoryOf,
   layOutLoot,
@@ -155,7 +156,6 @@ import {
   rocketsInFlight,
   rosterSize,
   setBattle,
-  setGear,
   setPaused,
   setUses,
   startTrip,
@@ -424,7 +424,8 @@ export class GameRoom extends DurableObject<Env> {
 
   /** What a player is told about themselves. */
   private selfState(entry: RosterRow): SelfState {
-    return toSelfState(entry, maxHpHalfFor(entry), inventoryOf(this.items.ownedBy(entry.playerId)));
+    const carried = this.items.ownedBy(entry.playerId);
+    return toSelfState(entry, maxHpHalfFor(entry), inventoryOf(carried), gearOf(carried));
   }
 
   /** Tells a player about themselves, from `row` when the caller has just written it, else from the database. */
@@ -797,11 +798,8 @@ export class GameRoom extends DurableObject<Env> {
 
   /** What a player can carry now: their gear bonuses and consumables. */
   private carryOf(entry: RosterRow) {
-    return {
-      weaponBonus: entry.weaponBonus,
-      armorBonus: entry.armorBonus,
-      inventory: inventoryOf(this.items.ownedBy(entry.playerId)),
-    };
+    const carried = this.items.ownedBy(entry.playerId);
+    return { ...gearOf(carried), inventory: inventoryOf(carried) };
   }
 
   /**
@@ -814,13 +812,10 @@ export class GameRoom extends DurableObject<Env> {
     if (!entry || entry.place !== null || entry.travelTo !== null) return false;
     const here = this.items.inBuilding(entry.buildingId);
     if (here.length === 0) return false;
-    const { taken, carry } = pickUpFromBuilding(here, this.carryOf(entry));
+    const { taken } = pickUpFromBuilding(here, this.carryOf(entry));
     if (taken.length === 0) return false;
     this.transact(() => {
       for (const item of taken) this.items.give(item.id, playerId);
-      if (carry.weaponBonus !== entry.weaponBonus || carry.armorBonus !== entry.armorBonus) {
-        setGear(this.sql, this.rosterCache, playerId, carry);
-      }
     });
     this.sendSelf(playerId);
     this.hub.sendToPlayers([playerId], { type: "ITEMS_GAINED", source: "building", items: taken.map(gained) });
@@ -863,9 +858,6 @@ export class GameRoom extends DurableObject<Env> {
       left = drawLoot(loserItems, this.rng);
     }
     for (const item of left) this.items.drop(item.id, buildingId);
-    if (winner && carry && (carry.weaponBonus !== winner.weaponBonus || carry.armorBonus !== winner.armorBonus)) {
-      setGear(this.sql, this.rosterCache, winner.playerId, carry);
-    }
     return gains;
   }
 
@@ -1116,11 +1108,17 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
-  /** A player as a duelist: their username, the stats they chose for this game and the hit points they have left. */
+  /** A player as a duelist: their username, the stats they chose for this game, the gear they carry and the hit points they have left. */
   private duelist(playerId: string): Duelist | null {
     const entry = this.rosterRow(playerId);
     return entry
-      ? { id: entry.playerId, username: entry.username, stats: entry, hpHalf: entry.hpHalf, isBot: entry.isBot }
+      ? {
+          id: entry.playerId,
+          username: entry.username,
+          stats: { ...entry, ...gearOf(this.items.ownedBy(playerId)) },
+          hpHalf: entry.hpHalf,
+          isBot: entry.isBot,
+        }
       : null;
   }
 

@@ -39,8 +39,6 @@ const player = (id: string) => ({
   attack: 5,
   defense: 4,
   stamina: 3,
-  weaponBonus: 0,
-  armorBonus: 0,
 });
 
 /** A room with players in every state the queries tell apart. */
